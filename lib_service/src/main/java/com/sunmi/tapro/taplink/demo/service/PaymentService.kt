@@ -223,6 +223,13 @@ interface PaymentService {
         onOfflineAcceptanceRequired: ((OfflineAcceptanceInfo, OfflineAcceptanceDecision) -> Unit)? = null,
         callback: PaymentCallback
     ) {
+        // ONLINE_ONLY is equivalent to an ordinary SALE for implementations that do
+        // not expose terminal SAF controls (for example the cloud service). Never
+        // silently downgrade an explicit OFFLINE_ONLY request.
+        if (safMode == SafModeOption.OFFLINE_ONLY) {
+            callback.onFailure("UNSUPPORTED", "Offline SAF is not supported in this payment mode")
+            return
+        }
         executeSale(
             referenceOrderId = referenceOrderId,
             transactionRequestId = transactionRequestId,

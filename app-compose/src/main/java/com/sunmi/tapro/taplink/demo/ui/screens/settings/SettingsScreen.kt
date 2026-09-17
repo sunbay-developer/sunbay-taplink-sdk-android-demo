@@ -78,6 +78,15 @@ fun SettingsScreen(
     val isPortraitDetail = !screenConfig.isLandscape && portraitSelectedSection != null
 
     val onIntent: (SettingsIntent) -> Unit = { viewModel.handleIntent(it) }
+    // SAF has its own full-screen configuration/management surface. Selecting
+    // SAF from either settings layout opens it immediately instead of showing
+    // an extra shortcut card first.
+    val selectSection: (SettingsSection) -> Unit = { section ->
+        if (section == SettingsSection.SAF) onNavigateToSaf() else selectedSection = section
+    }
+    val selectPortraitSection: (SettingsSection) -> Unit = { section ->
+        if (section == SettingsSection.SAF) onNavigateToSaf() else portraitSelectedSection = section
+    }
     val onNavigateUp = {
         if (isPortraitDetail) {
             portraitSelectedSection = null
@@ -139,7 +148,7 @@ fun SettingsScreen(
                     sidebar = {
                         SettingsCategorySidebar(
                             selectedSection = selectedSection,
-                            onSectionSelect = { selectedSection = it },
+                            onSectionSelect = selectSection,
                             isTesting = state.isTesting,
                             isConfigValid = state.isConfigurationValid(),
                             onConnect = { onIntent(SettingsIntent.TestConnection) },
@@ -180,7 +189,7 @@ fun SettingsScreen(
                 val section = portraitSelectedSection
                 if (section == null) {
                     PortraitSettingsList(
-                        onSectionSelect = { portraitSelectedSection = it },
+                        onSectionSelect = selectPortraitSection,
                         onExit = { onIntent(SettingsIntent.ExitApplication) }
                     )
                 } else {

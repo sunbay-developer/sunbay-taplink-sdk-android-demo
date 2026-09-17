@@ -494,20 +494,19 @@ private fun ModernTopBar(
                 IconButton(
                     onClick = rememberDebouncedClick(onClick = onSafClick),
                     colors = IconButtonDefaults.iconButtonColors(
-                        containerColor = if (safOfflineModeEnabled == true) {
-                            MaterialTheme.colorScheme.tertiaryContainer
-                        } else {
-                            Color.Transparent
-                        },
-                        contentColor = if (safOfflineModeEnabled == true) {
-                            MaterialTheme.colorScheme.onTertiaryContainer
-                        } else {
-                            MaterialTheme.colorScheme.onPrimary
-                        }
+                        // Keep the button surface unchanged; the SAF state is
+                        // communicated by the icon tint itself.
+                        containerColor = Color.Transparent,
+                        contentColor = MaterialTheme.colorScheme.onPrimary
                     )
                 ) {
                     Icon(
                         imageVector = Icons.Default.CloudUpload,
+                        tint = if (safOfflineModeEnabled == true) {
+                            Color(0xFF4CAF50)
+                        } else {
+                            MaterialTheme.colorScheme.onPrimary
+                        },
                         contentDescription = if (safOfflineModeEnabled == true) {
                             "SAF management enabled"
                         } else {

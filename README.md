@@ -271,6 +271,31 @@ lifecycle rules.
 
 ## Error Handling
 
+## SAF verification flow
+
+The Compose demo exposes a **Store-and-Forward** screen from Settings. It is a
+thin wrapper around the public `TaplinkClient` SAF API and is intended for
+manual verification against a connected Tapro terminal:
+
+- Terminal state: `getOfflineMode`, `setOfflineMode`, and
+  `getTerminalOnlineStatus`.
+- Configuration: `getSafConfig` / `saveSafConfig` (positive integer smallest
+  currency units; the UI validates cumulative limits and count).
+- Upload policy: `getSafUploadMode` / `setSafUploadMode` (`AUTO` or `MANUAL`).
+- Records: paged pending list, status-filtered history, and single-record
+  upload. Every row renders only the SDK's masked `SafUploadResult` fields.
+- Batch compensation: start an upload task with a unique operation ID and query
+  it by either upload-task ID or operation ID.
+- Push notifications: register/unregister the SAF result listener; uploaded and
+  final-result events update the local transaction view.
+
+On the main checkout screen, select `ONLINE_ONLY` or `OFFLINE_ONLY` for a SALE.
+When the terminal asks for offline acceptance, the demo presents an explicit
+accept/reject prompt. Local acceptance is shown as `PROCESSING` with
+`offlineApproved=true`; only a later `APPROVED` result is rendered as success.
+The app never displays PAN, ARQC, or encrypted card data. Query a timed-out
+transaction before retrying it, and use a new request ID for a new transaction.
+
 When `result.isFailed()`, inspect `result.code` and `result.message` for detailed error analysis:
 
 ```kotlin
@@ -304,4 +329,3 @@ override fun onSuccess(result: PaymentResult) {
 
 Commercial software.  
 Copyright © SUNMI / SUNBAY.
-
