@@ -1,8 +1,9 @@
 package com.sunmi.tapro.taplink.demo.model
 
 import com.sunmi.tapro.taplink.demo.service.HeadlessProgressEvent
-import com.sunmi.tapro.taplink.sdk.model.common.PaymentCategory
+import com.sunmi.tapro.taplink.demo.service.SafModeOption
 import com.sunmi.tapro.taplink.demo.service.SafStatusOption
+import com.sunmi.tapro.taplink.sdk.model.common.PaymentCategory
 import java.math.BigDecimal
 
 /**
@@ -40,6 +41,7 @@ import java.math.BigDecimal
  * @property paymentMethodId Original SALE payment method id, such as EBT.
  * @property subPaymentMethodId Original SALE sub-payment method id, such as SNAP.
  * @property cardNetworkType Original card network type for card-specific routing.
+ * @property safMode Original SALE Store-and-Forward routing mode.
  */
 data class Transaction(
     val transactionRequestId: String,
@@ -75,6 +77,7 @@ data class Transaction(
     val paymentMethodId: String? = null,
     val subPaymentMethodId: String? = null,
     val cardNetworkType: String? = null,
+    val safMode: SafModeOption? = null,
     val transactionBatchStatus: String? = null,
     val relatedTransactionStatus: String? = null,
     val receiptJson: String? = null,

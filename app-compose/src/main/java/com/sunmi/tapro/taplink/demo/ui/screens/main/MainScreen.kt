@@ -181,6 +181,7 @@ fun MainScreen(
         topBar = {
             ModernTopBar(
                 connectionState = state.connectionStatus,
+                safOfflineModeEnabled = state.safOfflineModeEnabled,
                 onSettingsClick = { viewModel.handleIntent(MainIntent.NavigateToSettings) },
                 onHistoryClick = { viewModel.handleIntent(MainIntent.NavigateToTransactionList) },
                 onSafClick = onNavigateToSaf
@@ -452,6 +453,7 @@ private fun buildSecondaryOrderState(state: MainState): SecondaryOrderState? {
 @Composable
 private fun ModernTopBar(
     connectionState: ConnectionState,
+    safOfflineModeEnabled: Boolean?,
     onSettingsClick: () -> Unit,
     onHistoryClick: () -> Unit,
     onSafClick: () -> Unit
@@ -492,12 +494,25 @@ private fun ModernTopBar(
                 IconButton(
                     onClick = rememberDebouncedClick(onClick = onSafClick),
                     colors = IconButtonDefaults.iconButtonColors(
-                        contentColor = MaterialTheme.colorScheme.onPrimary
+                        containerColor = if (safOfflineModeEnabled == true) {
+                            MaterialTheme.colorScheme.tertiaryContainer
+                        } else {
+                            Color.Transparent
+                        },
+                        contentColor = if (safOfflineModeEnabled == true) {
+                            MaterialTheme.colorScheme.onTertiaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.onPrimary
+                        }
                     )
                 ) {
                     Icon(
                         imageVector = Icons.Default.CloudUpload,
-                        contentDescription = "SAF management"
+                        contentDescription = if (safOfflineModeEnabled == true) {
+                            "SAF management enabled"
+                        } else {
+                            "SAF management"
+                        }
                     )
                 }
 
@@ -586,8 +601,8 @@ private fun ModernPaymentButton(
     selectedOption: PaymentOption,
     onPay: () -> Unit,
     onSelectOption: (PaymentOption) -> Unit,
-    selectedSafMode: SafModeOption?,
-    onSelectSafMode: (SafModeOption?) -> Unit
+    selectedSafMode: SafModeOption,
+    onSelectSafMode: (SafModeOption) -> Unit
 ) {
     var expanded by remember { mutableStateOf(false) }
     var safExpanded by remember { mutableStateOf(false) }
@@ -711,19 +726,12 @@ private fun ModernPaymentButton(
                 ) {
                     Text("SAF:", style = MaterialTheme.typography.labelMedium)
                     TextButton(onClick = { safExpanded = true }) {
-                        Text(selectedSafMode?.name ?: "Default")
+                        Text(selectedSafMode.name)
                     }
                     DropdownMenu(
                         expanded = safExpanded,
                         onDismissRequest = { safExpanded = false }
                     ) {
-                        DropdownMenuItem(
-                            text = { Text("Default / online-first") },
-                            onClick = {
-                                onSelectSafMode(null)
-                                safExpanded = false
-                            }
-                        )
                         SafModeOption.entries.forEach { mode ->
                             DropdownMenuItem(
                                 text = { Text(mode.name) },

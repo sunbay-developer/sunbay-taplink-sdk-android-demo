@@ -638,7 +638,7 @@ class TransactionProgressViewModel(
                     val tipConfig = com.sunmi.tapro.taplink.demo.util.TipConfigBuilder.buildFromPreferences(
                         DependencyProvider.requireContext()
                     )
-                    paymentService.executeSale(
+                    paymentService.executeSaleWithSaf(
                         referenceOrderId = transactionForRequest.referenceOrderId ?: "",
                         transactionRequestId = transactionForRequest.transactionRequestId,
                         amount = requestedAmount,
@@ -657,7 +657,8 @@ class TransactionProgressViewModel(
                         staffInfo = StaffInfoPreferences.buildSdkStaffInfo(DependencyProvider.requireContext()),
                         tipConfig = tipConfig,
                         callback = callback,
-                        signatureConfig = resolveSignatureForSaleOrAuth()
+                        signatureConfig = resolveSignatureForSaleOrAuth(),
+                        safMode = transactionForRequest.safMode,
                     )
                 }
 
@@ -872,7 +873,7 @@ class TransactionProgressViewModel(
                 val tipConfig = com.sunmi.tapro.taplink.demo.util.TipConfigBuilder.buildFromPreferences(
                     com.sunmi.tapro.taplink.demo.di.DependencyProvider.requireContext()
                 )
-                paymentService.executeSale(
+                paymentService.executeSaleWithSaf(
                     referenceOrderId = transaction.referenceOrderId ?: "",
                     transactionRequestId = transaction.transactionRequestId,
                     amount = transaction.amount,
@@ -891,7 +892,8 @@ class TransactionProgressViewModel(
                     staffInfo = StaffInfoPreferences.buildSdkStaffInfo(DependencyProvider.requireContext()),
                     tipConfig = tipConfig,
                     callback = callback,
-                    signatureConfig = resolveSignatureForSaleOrAuth()
+                    signatureConfig = resolveSignatureForSaleOrAuth(),
+                    safMode = transaction.safMode,
                 )
             }
             TransactionType.AUTH -> {
@@ -1026,18 +1028,6 @@ class TransactionProgressViewModel(
                     return
                 }
 
-                if (result.isProcessing()) {
-                    Log.d(TAG, "Transaction is processing: $transactionRequestId")
-
-                    transactionRepository.updateTransactionStatus(
-                        transactionRequestId = transactionRequestId,
-                        status = TransactionStatus.PROCESSING,
-                        transactionId = result.transactionId ?: result.originalTransactionId
-                    )
-                    return
-                }
-                
-                // Convert SDK CardInfo to model CardInfo
                 val cardInfo = result.cardInfo?.let { sdkCard ->
                     CardInfo(
                         maskedPan = sdkCard.maskedPan,
@@ -1052,6 +1042,29 @@ class TransactionProgressViewModel(
                         cardBrand = sdkCard.cardBrand
                     )
                 }
+
+                if (result.isProcessing()) {
+                    Log.d(TAG, "Transaction is processing: $transactionRequestId")
+
+                    transactionRepository.updateTransactionWithAmounts(
+                        transactionRequestId = transactionRequestId,
+                        status = TransactionStatus.PROCESSING,
+                        transactionId = result.transactionId ?: result.originalTransactionId,
+                        orderAmount = result.amount?.orderAmount,
+                        totalAmount = result.amount?.transAmount?.takeIf { it.signum() > 0 },
+                        tipAmount = result.amount?.tipAmount ?: result.tipAmount,
+                        taxAmount = result.amount?.taxAmount,
+                        cashbackAmount = result.amount?.cashbackAmount,
+                        serviceFee = result.amount?.serviceFee,
+                        completeTime = result.completeTime,
+                        cardInfo = cardInfo,
+                        receiptJson = result.receiptJson,
+                        offlineApproved = result.offlineApproved,
+                        safStatus = result.safStatus,
+                        safDetail = result.safDetail
+                    )
+                    return
+                }
                 
                 // Update transaction with success result
                 // TIP_ADJUST response has tipAmount at top level (not nested in amount object),
@@ -1062,14 +1075,17 @@ class TransactionProgressViewModel(
                     transactionId = result.transactionId ?: result.originalTransactionId,
                     authCode = result.authCode,
                     orderAmount = result.amount?.orderAmount,
-                    totalAmount = result.amount?.transAmount,
+                    totalAmount = result.amount?.transAmount?.takeIf { it.signum() > 0 },
                     tipAmount = result.amount?.tipAmount ?: result.tipAmount,
                     taxAmount = result.amount?.taxAmount,
                     cashbackAmount = result.amount?.cashbackAmount,
                     serviceFee = result.amount?.serviceFee,
                     completeTime = result.completeTime,
                     cardInfo = cardInfo,
-                    receiptJson = result.receiptJson
+                    receiptJson = result.receiptJson,
+                    offlineApproved = result.offlineApproved,
+                    safStatus = result.safStatus,
+                    safDetail = result.safDetail
                 )
             }
             

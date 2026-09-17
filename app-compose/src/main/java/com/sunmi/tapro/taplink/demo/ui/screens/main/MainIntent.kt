@@ -32,7 +32,7 @@ sealed class MainIntent {
     object ProcessPayment : MainIntent()
     object BeginCheckoutFlow : MainIntent()
     data class SelectPaymentOption(val option: PaymentOption) : MainIntent()
-    data class SelectSafMode(val mode: com.sunmi.tapro.taplink.demo.service.SafModeOption?) : MainIntent()
+    data class SelectSafMode(val mode: com.sunmi.tapro.taplink.demo.service.SafModeOption) : MainIntent()
     data object AcceptOfflineAcceptance : MainIntent()
     data object RejectOfflineAcceptance : MainIntent()
     object StartSecondaryTipSelection : MainIntent()
