@@ -203,7 +203,11 @@ private fun TransactionRow(
         // Transaction type and time
         Column(modifier = Modifier.weight(1f)) {
             Text(
-                text = transaction.getDisplayName(),
+                text = buildString {
+                    append(transaction.getDisplayName())
+                    transaction.safStatus?.let { append(" · SAF ${it.name}") }
+                    if (transaction.offlineApproved) append(" · Offline approved")
+                },
                 fontSize = 14.sp,
                 fontWeight = FontWeight.Medium,
                 color = MaterialTheme.colorScheme.onSurface

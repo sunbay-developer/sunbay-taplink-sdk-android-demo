@@ -47,4 +47,9 @@ sealed class Screen(val route: String) {
      * Settings screen - Connection configuration
      */
     object Settings : Screen("settings")
+
+    /**
+     * Store-and-Forward management screen.
+     */
+    object Saf : Screen("saf")
 }

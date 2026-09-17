@@ -18,6 +18,21 @@ import com.sunmi.tapro.taplink.sdk.model.common.SignatureConfig
 import com.sunmi.tapro.taplink.sdk.model.common.StaffInfo
 import com.sunmi.tapro.taplink.sdk.model.common.TipConfig
 import com.sunmi.tapro.taplink.sdk.enums.TipMode
+import com.sunmi.tapro.taplink.sdk.enums.SafMode
+import com.sunmi.tapro.taplink.sdk.enums.SafStatus
+import com.sunmi.tapro.taplink.sdk.enums.SafUploadMode
+import com.sunmi.tapro.taplink.sdk.enums.SafUploadTaskStatus
+import com.sunmi.tapro.taplink.sdk.callback.OfflineAcceptanceDecision as SdkOfflineAcceptanceDecision
+import com.sunmi.tapro.taplink.sdk.callback.SafResultCallback as SdkSafResultCallback
+import com.sunmi.tapro.taplink.sdk.callback.SafCallback as SdkSafCallback
+import com.sunmi.tapro.taplink.sdk.callback.OfflineModeCallback
+import com.sunmi.tapro.taplink.sdk.callback.TerminalOnlineStatusCallback
+import com.sunmi.tapro.taplink.sdk.callback.SafConfigCallback
+import com.sunmi.tapro.taplink.sdk.callback.SafUploadModeCallback
+import com.sunmi.tapro.taplink.sdk.callback.SafPendingCallback
+import com.sunmi.tapro.taplink.sdk.callback.SafTransactionsCallback
+import com.sunmi.tapro.taplink.sdk.callback.SafUploadCallback
+import com.sunmi.tapro.taplink.sdk.callback.SafUploadTaskCallback
 import com.sunmi.tapro.taplink.sdk.model.request.PaymentRequest
 import com.sunmi.tapro.taplink.sdk.model.request.QueryRequest
 import com.sunmi.tapro.taplink.sdk.model.request.transaction.AbortRequest
@@ -45,6 +60,18 @@ import com.sunmi.tapro.taplink.sdk.error.ConnectionError as SdkConnectionError
 import com.sunmi.tapro.taplink.sdk.error.PaymentError as SdkPaymentError
 import com.sunmi.tapro.taplink.sdk.model.common.PaymentEvent as SdkPaymentEvent
 import com.sunmi.tapro.taplink.sdk.model.response.PaymentResult as SdkPaymentResult
+import com.sunmi.tapro.taplink.sdk.model.request.saf.SafPageRequest
+import com.sunmi.tapro.taplink.sdk.model.request.saf.SafTransactionsQuery
+import com.sunmi.tapro.taplink.sdk.model.request.saf.SaveSafConfigRequest
+import com.sunmi.tapro.taplink.sdk.model.request.saf.SetOfflineModeRequest
+import com.sunmi.tapro.taplink.sdk.model.request.saf.SetSafUploadModeRequest
+import com.sunmi.tapro.taplink.sdk.model.request.saf.UploadSafTransactionRequest
+import com.sunmi.tapro.taplink.sdk.model.request.saf.SafUploadAllRequest
+import com.sunmi.tapro.taplink.sdk.model.request.saf.SafUploadTaskQuery
+import com.sunmi.tapro.taplink.sdk.model.response.saf.SafUploadResult as SdkSafUploadResult
+import com.sunmi.tapro.taplink.sdk.model.response.saf.SafPendingPage as SdkSafPendingPage
+import com.sunmi.tapro.taplink.sdk.model.response.saf.SafTransactionsPage as SdkSafTransactionsPage
+import com.sunmi.tapro.taplink.sdk.model.response.saf.SafUploadTaskResult as SdkSafUploadTaskResult
 import com.sunmi.tapro.taplink.demo.service.HeadlessProgressEvent
 
 /**
@@ -532,6 +559,71 @@ class TaplinkPaymentService : PaymentService {
         callback.onFailure(error.code, error.message)
     }
 
+    private fun mapSafStatus(status: SafStatus): SafStatusOption = when (status) {
+        SafStatus.PENDING -> SafStatusOption.PENDING
+        SafStatus.PROCESSING -> SafStatusOption.PROCESSING
+        SafStatus.APPROVED -> SafStatusOption.APPROVED
+        SafStatus.DECLINED -> SafStatusOption.DECLINED
+        SafStatus.VOIDED -> SafStatusOption.VOIDED
+    }
+
+    private fun mapSafUploadMode(mode: SafUploadMode): SafUploadModeOption =
+        when (mode) {
+            SafUploadMode.AUTO -> SafUploadModeOption.AUTO
+            SafUploadMode.MANUAL -> SafUploadModeOption.MANUAL
+        }
+
+    private fun mapSafTaskStatus(status: SafUploadTaskStatus): SafUploadTaskStatusOption =
+        when (status) {
+            SafUploadTaskStatus.RUNNING -> SafUploadTaskStatusOption.RUNNING
+            SafUploadTaskStatus.COMPLETED -> SafUploadTaskStatusOption.COMPLETED
+            SafUploadTaskStatus.COMPLETED_WITH_PENDING -> SafUploadTaskStatusOption.COMPLETED_WITH_PENDING
+        }
+
+    private fun mapSafSummary(item: SdkSafUploadResult): SafUploadSummary =
+        SafUploadSummary(
+            transactionRequestId = item.transactionRequestId,
+            safStatus = mapSafStatus(item.safStatus),
+            offlineApproved = item.offlineApproved,
+            referenceOrderId = item.referenceOrderId,
+            transactionId = item.transactionId,
+            baseAmount = item.baseAmount,
+            amount = item.amount,
+            tipAmount = item.tipAmount,
+            totalAmount = item.totalAmount,
+            createTime = item.createTime,
+            receivedAt = item.receivedAt,
+            finalResultAt = item.finalResultAt,
+            transactionResultCode = item.transactionResultCode,
+            transactionResultMsg = item.transactionResultMsg,
+            maskedPan = item.maskedPan,
+            rrn = item.rrn,
+            authCode = item.authCode,
+            batchNo = item.batchNo,
+            statusDescription = item.statusDescription,
+            receptionUnknown = item.receptionUnknown,
+            lastError = item.lastError
+        )
+
+    private fun mapSafError(error: SdkPaymentError): SafOperationError =
+        SafOperationError(
+            code = error.code,
+            message = error.message,
+            safPendingSummary = error.safPendingSummary?.let {
+                SafPendingSummary(
+                    pendingCount = it.pendingCount,
+                    totalAmount = it.totalAmount,
+                    receiveUnknownCount = it.receiveUnknownCount
+                )
+            },
+            operationId = error.operationId,
+            uploadTaskId = error.uploadTaskId
+        )
+
+    private fun <T> unsupportedSafCallback(callback: SafCallback<T>) {
+        callback.onFailure(SafOperationError("UNSUPPORTED", "SAF operation is not supported"))
+    }
+
     private fun handleConnectionLost(reason: String) {
         if (connected) {
             connected = false
@@ -624,6 +716,9 @@ class TaplinkPaymentService : PaymentService {
             merchantRefundNo = sdkResult.merchantRefundNo,
             originalTransactionId = sdkResult.originalTransactionId,
             originalTransactionRequestId = sdkResult.originalTransactionRequestId,
+            offlineApproved = sdkResult.offlineApproved,
+            safStatus = sdkResult.safStatus?.let(::mapSafStatus),
+            safDetail = sdkResult.safDetail?.statusDescription,
             batchCloseInfo = sdkResult.batchCloseInfo?.let { bci ->
                 BatchCloseInfo(
                     totalCount = bci.totalCount ?: 0,
@@ -800,6 +895,338 @@ class TaplinkPaymentService : PaymentService {
             override fun onFailure(error: SdkPaymentError) { handlePaymentFailure("SALE", error, callback) }
             override fun onProgress(event: SdkPaymentEvent) { forwardProgress(callback, event, "SALE", tipConfig) }
         })
+    }
+
+    override fun executeSaleWithSaf(
+        referenceOrderId: String,
+        transactionRequestId: String,
+        amount: BigDecimal,
+        currency: String,
+        description: String,
+        paymentCategory: PaymentCategory,
+        paymentMethodId: String?,
+        subPaymentMethodId: String?,
+        cardNetworkType: String?,
+        tipAmount: BigDecimal?,
+        taxAmount: BigDecimal?,
+        cashbackAmount: BigDecimal?,
+        serviceFee: BigDecimal?,
+        surchargeAmount: BigDecimal?,
+        staffInfo: StaffInfo?,
+        tipConfig: TipConfig?,
+        attach: String?,
+        signatureConfig: SignatureConfig?,
+        safMode: SafModeOption?,
+        onOfflineAcceptanceRequired: ((OfflineAcceptanceInfo, OfflineAcceptanceDecision) -> Unit)?,
+        callback: PaymentCallback
+    ) {
+        val sdkPaymentMethodId = paymentMethodId?.let { PaymentMethodId.valueOf(it) }
+        val sdkSubPaymentMethodId = subPaymentMethodId?.let { PaymentMethodSubId.valueOf(it) }
+        val sdkCardNetworkType = cardNetworkType?.let { CardNetworkType.fromValue(it) }
+        val amountInfo = buildAmountInfo(
+            amount,
+            currency,
+            tipAmount,
+            taxAmount,
+            cashbackAmount,
+            serviceFee,
+            surchargeAmount
+        )
+        val saleRequest = SaleRequest(
+            referenceOrderId = referenceOrderId,
+            transactionRequestId = transactionRequestId,
+            amount = amountInfo,
+            description = description,
+            paymentMethod = buildPaymentMethodInfo(paymentCategory, sdkPaymentMethodId, sdkSubPaymentMethodId),
+            cardNetworkType = sdkCardNetworkType,
+            attach = attach,
+            staffInfo = staffInfo,
+            tipConfig = tipConfig,
+            printReceipt = printReceipt,
+            signatureConfig = signatureConfig,
+            safMode = safMode?.let { SafMode.valueOf(it.name) }
+        )
+        logSdkRequest("SALE_SAF", saleRequest)
+        getClient().sale(saleRequest, object : SdkPaymentCallback {
+            override fun onOfflineAcceptanceRequired(
+                info: com.sunmi.tapro.taplink.sdk.model.common.OfflineAcceptanceInfo,
+                decision: SdkOfflineAcceptanceDecision
+            ) {
+                onOfflineAcceptanceRequired?.invoke(
+                    OfflineAcceptanceInfo(
+                        transactionRequestId = info.transactionRequestId,
+                        referenceOrderId = info.referenceOrderId,
+                        amount = info.amount,
+                        timeoutSeconds = info.timeoutSeconds
+                    ),
+                    object : OfflineAcceptanceDecision {
+                        override fun accept() = decision.accept()
+                        override fun reject() = decision.reject()
+                    }
+                )
+            }
+
+            override fun onSuccess(result: SdkPaymentResult) {
+                handlePaymentResult(result, callback)
+            }
+
+            override fun onFailure(error: SdkPaymentError) {
+                handlePaymentFailure("SALE_SAF", error, callback)
+            }
+
+            override fun onProgress(event: SdkPaymentEvent) {
+                forwardProgress(callback, event, "SALE", tipConfig)
+            }
+        })
+    }
+
+    override fun getOfflineMode(callback: SafCallback<Boolean>) {
+        getClient().getOfflineMode(object : OfflineModeCallback {
+            override fun onSuccess(result: com.sunmi.tapro.taplink.sdk.model.response.saf.OfflineModeResult) {
+                callback.onSuccess(result.enabled)
+            }
+
+            override fun onFailure(error: SdkPaymentError) {
+                callback.onFailure(mapSafError(error))
+            }
+        })
+    }
+
+    override fun setOfflineMode(enabled: Boolean, callback: SafCallback<Boolean>) {
+        val request = SetOfflineModeRequest.builder().setEnabled(enabled).build()
+        getClient().setOfflineMode(request, object : OfflineModeCallback {
+            override fun onSuccess(result: com.sunmi.tapro.taplink.sdk.model.response.saf.OfflineModeResult) {
+                callback.onSuccess(result.enabled)
+            }
+
+            override fun onFailure(error: SdkPaymentError) {
+                callback.onFailure(mapSafError(error))
+            }
+        })
+    }
+
+    override fun getTerminalOnlineStatus(callback: SafCallback<TerminalOnlineStatusInfo>) {
+        getClient().getTerminalOnlineStatus(object : TerminalOnlineStatusCallback {
+            override fun onSuccess(result: com.sunmi.tapro.taplink.sdk.model.response.saf.TerminalOnlineStatus) {
+                callback.onSuccess(
+                    TerminalOnlineStatusInfo(
+                        canProcessOnline = result.canProcessOnline,
+                        offlineModeEnabled = result.offlineModeEnabled,
+                        reason = result.reason
+                    )
+                )
+            }
+
+            override fun onFailure(error: SdkPaymentError) {
+                callback.onFailure(mapSafError(error))
+            }
+        })
+    }
+
+    override fun getSafConfig(callback: SafCallback<SafConfig>) {
+        getClient().getSafConfig(object : SafConfigCallback {
+            override fun onSuccess(result: com.sunmi.tapro.taplink.sdk.model.response.saf.SafConfigResult) {
+                callback.onSuccess(
+                    SafConfig(
+                        result.singleTransactionLimit,
+                        result.cumulativeAmountLimit,
+                        result.cumulativeCountLimit
+                    )
+                )
+            }
+
+            override fun onFailure(error: SdkPaymentError) {
+                callback.onFailure(mapSafError(error))
+            }
+        })
+    }
+
+    override fun saveSafConfig(config: SafConfig, callback: SafCallback<SafConfig>) {
+        val request = SaveSafConfigRequest.builder()
+            .setSingleTransactionLimit(config.singleTransactionLimit)
+            .setCumulativeAmountLimit(config.cumulativeAmountLimit)
+            .setCumulativeCountLimit(config.cumulativeCountLimit)
+            .build()
+        getClient().saveSafConfig(request, object : SafConfigCallback {
+            override fun onSuccess(result: com.sunmi.tapro.taplink.sdk.model.response.saf.SafConfigResult) {
+                callback.onSuccess(
+                    SafConfig(
+                        result.singleTransactionLimit,
+                        result.cumulativeAmountLimit,
+                        result.cumulativeCountLimit
+                    )
+                )
+            }
+
+            override fun onFailure(error: SdkPaymentError) {
+                callback.onFailure(mapSafError(error))
+            }
+        })
+    }
+
+    override fun getSafUploadMode(callback: SafCallback<SafUploadModeOption>) {
+        getClient().getSafUploadMode(object : SafUploadModeCallback {
+            override fun onSuccess(result: com.sunmi.tapro.taplink.sdk.model.response.saf.SafUploadModeResult) {
+                callback.onSuccess(mapSafUploadMode(result.mode))
+            }
+
+            override fun onFailure(error: SdkPaymentError) {
+                callback.onFailure(mapSafError(error))
+            }
+        })
+    }
+
+    override fun setSafUploadMode(mode: SafUploadModeOption, callback: SafCallback<SafUploadModeOption>) {
+        val request = SetSafUploadModeRequest.builder()
+            .setMode(SafUploadMode.valueOf(mode.name))
+            .build()
+        getClient().setSafUploadMode(request, object : SafUploadModeCallback {
+            override fun onSuccess(result: com.sunmi.tapro.taplink.sdk.model.response.saf.SafUploadModeResult) {
+                callback.onSuccess(mapSafUploadMode(result.mode))
+            }
+
+            override fun onFailure(error: SdkPaymentError) {
+                callback.onFailure(mapSafError(error))
+            }
+        })
+    }
+
+    override fun listSafPending(pageNo: Int, pageSize: Int, callback: SafCallback<SafPendingPage>) {
+        val request = SafPageRequest.builder().setPageNo(pageNo).setPageSize(pageSize).build()
+        getClient().listSafPending(request, object : SafPendingCallback {
+            override fun onSuccess(result: SdkSafPendingPage) {
+                callback.onSuccess(
+                    SafPendingPage(
+                        items = result.items.map(::mapSafSummary),
+                        totalCount = result.totalCount,
+                        totalAmount = result.totalAmount,
+                        totalTip = result.totalTip,
+                        receiveUnknownCount = result.receiveUnknownCount,
+                        pageNo = result.pageNo,
+                        pageSize = result.pageSize
+                    )
+                )
+            }
+
+            override fun onFailure(error: SdkPaymentError) {
+                callback.onFailure(mapSafError(error))
+            }
+        })
+    }
+
+    override fun listSafTransactions(
+        pageNo: Int,
+        pageSize: Int,
+        fromTime: Long?,
+        toTime: Long?,
+        statuses: List<SafStatusOption>?,
+        callback: SafCallback<SafTransactionsPage>
+    ) {
+        val request = SafTransactionsQuery.builder()
+            .setPageNo(pageNo)
+            .setPageSize(pageSize)
+            .setFromTime(fromTime)
+            .setToTime(toTime)
+            .setStatuses(statuses?.map { SafStatus.valueOf(it.name) })
+            .build()
+        getClient().listSafTransactions(request, object : SafTransactionsCallback {
+            override fun onSuccess(result: SdkSafTransactionsPage) {
+                callback.onSuccess(
+                    SafTransactionsPage(
+                        items = result.items.map(::mapSafSummary),
+                        totalCount = result.totalCount,
+                        pageNo = result.pageNo,
+                        pageSize = result.pageSize,
+                        totalAmount = result.totalAmount
+                    )
+                )
+            }
+
+            override fun onFailure(error: SdkPaymentError) {
+                callback.onFailure(mapSafError(error))
+            }
+        })
+    }
+
+    override fun uploadSafTransaction(
+        transactionRequestId: String,
+        callback: SafCallback<SafUploadSummary>
+    ) {
+        val request = UploadSafTransactionRequest.builder()
+            .setTransactionRequestId(transactionRequestId)
+            .build()
+        getClient().uploadSafTransaction(request, object : SafUploadCallback {
+            override fun onSuccess(result: SdkSafUploadResult) {
+                callback.onSuccess(mapSafSummary(result))
+            }
+
+            override fun onFailure(error: SdkPaymentError) {
+                callback.onFailure(mapSafError(error))
+            }
+        })
+    }
+
+    override fun startSafUploadAll(operationId: String, callback: SafCallback<SafUploadTask>) {
+        val request = SafUploadAllRequest.builder().setOperationId(operationId).build()
+        getClient().startSafUploadAll(request, object : SafUploadTaskCallback {
+            override fun onSuccess(result: SdkSafUploadTaskResult) {
+                callback.onSuccess(mapSafTask(result))
+            }
+
+            override fun onFailure(error: SdkPaymentError) {
+                callback.onFailure(mapSafError(error))
+            }
+        })
+    }
+
+    override fun getSafUploadTask(
+        uploadTaskId: String?,
+        operationId: String?,
+        callback: SafCallback<SafUploadTask>
+    ) {
+        val request = SafUploadTaskQuery.builder()
+            .setUploadTaskId(uploadTaskId)
+            .setOperationId(operationId)
+            .build()
+        getClient().getSafUploadTask(request, object : SafUploadTaskCallback {
+            override fun onSuccess(result: SdkSafUploadTaskResult) {
+                callback.onSuccess(mapSafTask(result))
+            }
+
+            override fun onFailure(error: SdkPaymentError) {
+                callback.onFailure(mapSafError(error))
+            }
+        })
+    }
+
+    private fun mapSafTask(result: SdkSafUploadTaskResult): SafUploadTask =
+        SafUploadTask(
+            uploadTaskId = result.uploadTaskId,
+            status = mapSafTaskStatus(result.status),
+            operationId = result.operationId,
+            totalCount = result.totalCount,
+            processedCount = result.processedCount,
+            receivedCount = result.receivedCount,
+            finalCount = result.finalCount,
+            pendingCount = result.pendingCount,
+            failedCount = result.failedCount,
+            items = result.items.map(::mapSafSummary)
+        )
+
+    override fun registerSafResultListener(listener: SafResultListener) {
+        getClient().registerSafResultCallback(object : SdkSafResultCallback {
+            override fun onUploaded(result: SdkSafUploadResult) {
+                listener.onUploaded(mapSafSummary(result))
+            }
+
+            override fun onFinalResult(result: SdkSafUploadResult) {
+                listener.onFinalResult(mapSafSummary(result))
+            }
+        })
+    }
+
+    override fun removeSafResultListener() {
+        getClient().removeSafResultCallback()
     }
 
     override fun executeAuth(

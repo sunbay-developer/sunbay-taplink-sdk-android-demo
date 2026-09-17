@@ -2,6 +2,7 @@ package com.sunmi.tapro.taplink.demo.model
 
 import com.sunmi.tapro.taplink.demo.service.HeadlessProgressEvent
 import com.sunmi.tapro.taplink.sdk.model.common.PaymentCategory
+import com.sunmi.tapro.taplink.demo.service.SafStatusOption
 import java.math.BigDecimal
 
 /**
@@ -76,7 +77,10 @@ data class Transaction(
     val cardNetworkType: String? = null,
     val transactionBatchStatus: String? = null,
     val relatedTransactionStatus: String? = null,
-    val receiptJson: String? = null
+    val receiptJson: String? = null,
+    val offlineApproved: Boolean = false,
+    val safStatus: SafStatusOption? = null,
+    val safDetail: String? = null
 ) {
     /**
      * Check if transaction is successful

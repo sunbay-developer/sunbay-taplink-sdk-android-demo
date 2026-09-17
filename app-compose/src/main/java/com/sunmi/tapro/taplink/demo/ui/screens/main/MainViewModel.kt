@@ -22,6 +22,7 @@ import com.sunmi.tapro.taplink.demo.service.HeadlessProgressEvent
 import com.sunmi.tapro.taplink.demo.service.PaymentCallback
 import com.sunmi.tapro.taplink.demo.service.PaymentResult
 import com.sunmi.tapro.taplink.demo.service.PaymentService
+import com.sunmi.tapro.taplink.demo.service.SafModeOption
 import com.sunmi.tapro.taplink.sdk.model.common.PaymentCategory
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -108,6 +109,9 @@ class MainViewModel(
             is MainIntent.ProcessPayment -> processPayment()
             is MainIntent.BeginCheckoutFlow -> beginCheckoutFlow()
             is MainIntent.SelectPaymentOption -> selectPaymentOption(intent.option)
+            is MainIntent.SelectSafMode -> _state.update { it.copy(selectedSafMode = intent.mode) }
+            MainIntent.AcceptOfflineAcceptance -> decideOfflineAcceptance(true)
+            MainIntent.RejectOfflineAcceptance -> decideOfflineAcceptance(false)
             is MainIntent.StartSecondaryTipSelection -> startSecondaryTipSelection()
             is MainIntent.CancelSecondaryTipSelection -> cancelSecondaryTipSelection()
             is MainIntent.ApplyTipFromSecondary -> applyTipFromSecondary(intent.tipAmount)
@@ -399,6 +403,12 @@ class MainViewModel(
         _state.update { it.copy(selectedPaymentOption = option) }
     }
 
+    private fun decideOfflineAcceptance(accept: Boolean) {
+        val prompt = _state.value.offlineAcceptancePrompt ?: return
+        if (accept) prompt.decision.accept() else prompt.decision.reject()
+        _state.update { it.copy(offlineAcceptancePrompt = null) }
+    }
+
     /**
      * Mark the UI as waiting for tip selection from the secondary display.
      */
@@ -618,7 +628,7 @@ class MainViewModel(
                 val tipConfig = com.sunmi.tapro.taplink.demo.util.TipConfigBuilder.buildFromPreferences(
                     getApplication()
                 )
-                paymentService.executeSale(
+                paymentService.executeSaleWithSaf(
                     referenceOrderId = referenceOrderId,
                     transactionRequestId = transactionRequestId,
                     amount = payableAmount,
@@ -636,7 +646,16 @@ class MainViewModel(
                     staffInfo = StaffInfoPreferences.buildSdkStaffInfo(getApplication()),
                     tipConfig = tipConfig,
                     callback = createNavigatingPaymentCallback(transactionRequestId),
-                    signatureConfig = resolveSignatureForSaleOrAuth()
+                    signatureConfig = resolveSignatureForSaleOrAuth(),
+                    safMode = _state.value.selectedSafMode,
+                    onOfflineAcceptanceRequired = { info, decision ->
+                        _state.update {
+                            it.copy(
+                                offlineAcceptancePrompt = MainState.OfflineAcceptancePrompt(info, decision),
+                                isInitiatingPayment = false
+                            )
+                        }
+                    }
                 )
 
                 // Clear order after initiating payment
@@ -1058,7 +1077,10 @@ class MainViewModel(
                     serviceFee = result.amount?.serviceFee,
                     completeTime = result.completeTime,
                     cardInfo = cardInfo,
-                    receiptJson = result.receiptJson
+                    receiptJson = result.receiptJson,
+                    offlineApproved = result.offlineApproved,
+                    safStatus = result.safStatus,
+                    safDetail = result.safDetail
                 )
             }
             

@@ -1,0 +1,295 @@
+package com.sunmi.tapro.taplink.demo.ui.screens.saf
+
+import android.app.Application
+import androidx.lifecycle.AndroidViewModel
+import com.sunmi.tapro.taplink.demo.di.DependencyProvider
+import com.sunmi.tapro.taplink.demo.model.Message
+import com.sunmi.tapro.taplink.demo.model.MessageAction
+import com.sunmi.tapro.taplink.demo.model.MessageType
+import com.sunmi.tapro.taplink.demo.service.PaymentService
+import com.sunmi.tapro.taplink.demo.service.SafCallback
+import com.sunmi.tapro.taplink.demo.service.SafConfig
+import com.sunmi.tapro.taplink.demo.service.SafOperationError
+import com.sunmi.tapro.taplink.demo.service.SafResultListener
+import com.sunmi.tapro.taplink.demo.service.SafStatusOption
+import com.sunmi.tapro.taplink.demo.service.SafUploadModeOption
+import com.sunmi.tapro.taplink.demo.service.SafUploadSummary
+import com.sunmi.tapro.taplink.demo.service.SafUploadTask
+import com.sunmi.tapro.taplink.demo.service.TerminalOnlineStatusInfo
+import com.sunmi.tapro.taplink.demo.util.ErrorHandler
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import java.math.BigDecimal
+import java.util.concurrent.atomic.AtomicInteger
+
+class SafViewModel(
+    application: Application,
+    private val paymentService: PaymentService = DependencyProvider.paymentService
+) : AndroidViewModel(application) {
+    private val _state = MutableStateFlow(SafState())
+    val state: StateFlow<SafState> = _state.asStateFlow()
+    private val refreshGeneration = AtomicInteger(0)
+
+    init {
+        paymentService.registerSafResultListener(object : SafResultListener {
+            override fun onUploaded(result: SafUploadSummary) {
+                _state.update { it.copy(lastUpload = result, message = infoMessage("SAF Uploaded", result.transactionRequestId)) }
+            }
+
+            override fun onFinalResult(result: SafUploadSummary) {
+                _state.update { it.copy(lastUpload = result, message = infoMessage("SAF Final Result", result.transactionRequestId)) }
+            }
+        })
+        _state.update { it.copy(isRegistered = true) }
+        refresh()
+    }
+
+    override fun onCleared() {
+        paymentService.removeSafResultListener()
+        super.onCleared()
+    }
+
+    fun handleIntent(intent: SafIntent) {
+        when (intent) {
+            SafIntent.Refresh -> refresh()
+            is SafIntent.SetOfflineMode -> setOfflineMode(intent.enabled)
+            is SafIntent.SaveConfig -> saveConfig(intent)
+            is SafIntent.SetUploadMode -> setUploadMode(intent.modeName)
+            is SafIntent.ToggleStatus -> toggleStatus(intent.status)
+            SafIntent.QueryTransactions -> queryTransactions()
+            is SafIntent.UploadOne -> uploadOne(intent.transactionRequestId)
+            is SafIntent.StartUploadAll -> startUploadAll(intent.operationId)
+            is SafIntent.QueryTask -> queryTask(intent.uploadTaskId, intent.operationId)
+            SafIntent.DismissMessage -> _state.update { it.copy(message = null) }
+        }
+    }
+
+    private fun refresh() {
+        val generation = refreshGeneration.incrementAndGet()
+        val remaining = AtomicInteger(5)
+        val completeRequest = {
+            if (refreshGeneration.get() == generation && remaining.decrementAndGet() == 0) {
+                _state.update { it.copy(isLoading = false) }
+            }
+        }
+        _state.update { it.copy(isLoading = true) }
+        paymentService.getOfflineMode(refreshCallback(generation, completeRequest) { value ->
+            _state.update { it.copy(offlineModeEnabled = value) }
+        })
+        paymentService.getTerminalOnlineStatus(refreshCallback(generation, completeRequest) { value ->
+            _state.update { it.copy(terminalOnlineStatus = value) }
+        })
+        paymentService.getSafConfig(refreshCallback(generation, completeRequest) { value ->
+            _state.update { it.copy(safConfig = value) }
+        })
+        paymentService.getSafUploadMode(refreshCallback(generation, completeRequest) { value ->
+            _state.update { it.copy(uploadMode = value) }
+        })
+        paymentService.listSafPending(1, 20, refreshCallback(generation, completeRequest) { value ->
+            _state.update { it.copy(pendingPage = value) }
+        })
+    }
+
+    private fun setOfflineMode(enabled: Boolean) {
+        _state.update { it.copy(isLoading = true) }
+        paymentService.setOfflineMode(enabled, callback { value ->
+            _state.update {
+                it.copy(
+                    offlineModeEnabled = value,
+                    isLoading = false,
+                    message = successMessage("Offline mode updated")
+                )
+            }
+        })
+    }
+
+    private fun saveConfig(intent: SafIntent.SaveConfig) {
+        val single = parseAmount(intent.singleTransactionLimit)
+        val cumulative = parseAmount(intent.cumulativeAmountLimit)
+        val count = intent.cumulativeCountLimit.trim().takeIf { it.isNotEmpty() }?.toIntOrNull()
+        if (single == null && intent.singleTransactionLimit.isNotBlank() ||
+            cumulative == null && intent.cumulativeAmountLimit.isNotBlank() ||
+            intent.cumulativeCountLimit.isNotBlank() && count == null
+        ) {
+            _state.update {
+                it.copy(
+                    message = ErrorHandler.handleValidationError(
+                        "SAF configuration",
+                        "Use positive integer smallest-unit amounts and a positive count."
+                    )
+                )
+            }
+            return
+        }
+        if (single != null && cumulative != null && cumulative < single) {
+            _state.update {
+                it.copy(
+                    message = ErrorHandler.handleValidationError(
+                        "Cumulative amount limit",
+                        "Must not be lower than the single-transaction limit."
+                    )
+                )
+            }
+            return
+        }
+        _state.update { it.copy(isSavingConfig = true) }
+        paymentService.saveSafConfig(
+            SafConfig(single, cumulative, count),
+            callback { value ->
+                _state.update { it.copy(safConfig = value, isSavingConfig = false, message = successMessage("SAF configuration saved")) }
+            }
+        )
+    }
+
+    private fun setUploadMode(modeName: String) {
+        val mode = runCatching { SafUploadModeOption.valueOf(modeName) }.getOrNull() ?: return
+        paymentService.setSafUploadMode(mode, callback { value ->
+            _state.update { it.copy(uploadMode = value, message = successMessage("SAF upload mode updated")) }
+        })
+    }
+
+    private fun toggleStatus(status: SafStatusOption) {
+        _state.update {
+            it.copy(
+                selectedStatuses = if (status in it.selectedStatuses) {
+                    it.selectedStatuses - status
+                } else {
+                    it.selectedStatuses + status
+                }
+            )
+        }
+    }
+
+    private fun queryTransactions() {
+        paymentService.listSafTransactions(
+            pageNo = 1,
+            pageSize = 20,
+            fromTime = null,
+            toTime = null,
+            statuses = _state.value.selectedStatuses.toList(),
+            callback = callback { value -> _state.update { it.copy(transactionsPage = value) } }
+        )
+    }
+
+    private fun uploadOne(transactionRequestId: String) {
+        _state.update { it.copy(isUploading = true) }
+        paymentService.uploadSafTransaction(transactionRequestId, callback { value ->
+            _state.update { it.copy(lastUpload = value, isUploading = false, message = successMessage("Upload request accepted")) }
+        })
+    }
+
+    private fun startUploadAll(operationId: String) {
+        if (operationId.isBlank()) {
+            _state.update {
+                it.copy(
+                    message = ErrorHandler.handleValidationError(
+                        "Operation ID",
+                        "Enter a globally unique operation ID."
+                    )
+                )
+            }
+            return
+        }
+        _state.update { it.copy(isUploading = true) }
+        paymentService.startSafUploadAll(operationId, callback { value ->
+            _state.update { it.copy(uploadTask = value, isUploading = false, message = successMessage("Upload task started")) }
+        })
+    }
+
+    private fun queryTask(uploadTaskId: String?, operationId: String?) {
+        _state.update { it.copy(isRefreshingTask = true) }
+        paymentService.getSafUploadTask(uploadTaskId, operationId, callback { value ->
+            _state.update { it.copy(uploadTask = value, isRefreshingTask = false) }
+        })
+    }
+
+    private fun parseAmount(value: String): BigDecimal? =
+        value.trim().takeIf { it.isNotEmpty() }?.toBigDecimalOrNull()?.takeIf { it.signum() > 0 && it.stripTrailingZeros().scale() <= 0 }
+
+    private fun <T> refreshCallback(
+        generation: Int,
+        onComplete: () -> Unit,
+        onSuccess: (T) -> Unit
+    ): SafCallback<T> = callback(
+        onSuccess = { result ->
+            if (refreshGeneration.get() == generation) {
+                onSuccess(result)
+            }
+        },
+        onFailure = { error ->
+            if (refreshGeneration.get() == generation) {
+                showError(error)
+            }
+        },
+        onComplete = onComplete
+    )
+
+    private fun <T> callback(
+        onFailure: (SafOperationError) -> Unit = ::showError,
+        onComplete: () -> Unit = {},
+        onSuccess: (T) -> Unit
+    ): SafCallback<T> =
+        object : SafCallback<T> {
+            override fun onSuccess(result: T) {
+                onSuccess(result)
+                onComplete()
+            }
+
+            override fun onFailure(error: SafOperationError) {
+                onFailure(error)
+                onComplete()
+            }
+        }
+
+    private fun showError(error: SafOperationError) {
+        _state.update {
+            it.copy(
+                isLoading = false,
+                isSavingConfig = false,
+                isUploading = false,
+                isRefreshingTask = false,
+                message = safErrorMessage(error)
+            )
+        }
+    }
+
+    private fun safErrorMessage(error: SafOperationError): Message {
+        val category = ErrorHandler.classifyError(error.code, error.message)
+        val retryable = error.code != "306" && error.code != "317" &&
+            ErrorHandler.isRetryable(error.code, category)
+        val base = ErrorHandler.handlePaymentError(error.code, error.message)
+        val details = buildList {
+            error.safPendingSummary?.let {
+                add("Pending transactions: ${it.pendingCount}")
+                add("Pending amount: ${it.totalAmount.toPlainString()}")
+                add("Unknown reception status: ${it.receiveUnknownCount}")
+            }
+            error.operationId?.takeIf(String::isNotBlank)?.let { add("Operation ID: $it") }
+            error.uploadTaskId?.takeIf(String::isNotBlank)?.let { add("Upload task ID: $it") }
+        }
+        return base.copy(
+            title = if (error.code == "317") "Pending SAF Transactions" else base.title,
+            content = buildString {
+                append(base.content)
+                if (details.isNotEmpty()) {
+                    append("\n\n")
+                    append(details.joinToString("\n"))
+                }
+            },
+            actions = if (retryable) {
+                listOf(MessageAction.RETRY, MessageAction.DISMISS)
+            } else {
+                listOf(MessageAction.DISMISS)
+            }
+        )
+    }
+
+    private fun infoMessage(title: String, content: String) =
+        Message(MessageType.INFO, title, content, listOf(MessageAction.DISMISS))
+
+    private fun successMessage(content: String) =
+        Message(MessageType.SUCCESS, "SAF", content, listOf(MessageAction.DISMISS))
+
+}
