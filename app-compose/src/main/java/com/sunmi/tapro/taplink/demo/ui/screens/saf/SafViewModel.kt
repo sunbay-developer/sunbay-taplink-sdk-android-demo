@@ -257,10 +257,14 @@ class SafViewModel(
 
     private fun safErrorMessage(error: SafOperationError): Message {
         val category = ErrorHandler.classifyError(error.code, error.message)
-        val retryable = error.code != "306" && error.code != "317" &&
-            ErrorHandler.isRetryable(error.code, category)
+        val pendingBlocked = error.safPendingBlocked || error.code == "317"
+        val retryable = error.code != "306" && !pendingBlocked && (
+            error.canRetryWithSameId ||
+                error.transactionRequestId == null && ErrorHandler.isRetryable(error.code, category)
+            )
         val base = ErrorHandler.handlePaymentError(error.code, error.message)
         val details = buildList {
+            error.suggestion?.takeIf(String::isNotBlank)?.let { add("Suggestion: $it") }
             error.safPendingSummary?.let {
                 add("Pending transactions: ${it.pendingCount}")
                 add("Pending amount: ${it.totalAmount.toPlainString()}")
@@ -268,9 +272,15 @@ class SafViewModel(
             }
             error.operationId?.takeIf(String::isNotBlank)?.let { add("Operation ID: $it") }
             error.uploadTaskId?.takeIf(String::isNotBlank)?.let { add("Upload task ID: $it") }
+            error.referenceOrderId?.takeIf(String::isNotBlank)?.let { add("Reference order ID: $it") }
+            error.transactionId?.takeIf(String::isNotBlank)?.let { add("Transaction ID: $it") }
+            error.transactionRequestId?.takeIf(String::isNotBlank)?.let {
+                add("Transaction request ID: $it")
+            }
+            error.traceId?.takeIf(String::isNotBlank)?.let { add("Trace ID: $it") }
         }
         return base.copy(
-            title = if (error.code == "317") "Pending SAF Transactions" else base.title,
+            title = if (pendingBlocked) "Pending SAF Transactions" else base.title,
             content = buildString {
                 append(base.content)
                 if (details.isNotEmpty()) {

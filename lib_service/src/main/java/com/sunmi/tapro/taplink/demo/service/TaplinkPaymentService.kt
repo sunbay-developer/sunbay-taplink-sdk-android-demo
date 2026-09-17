@@ -609,6 +609,9 @@ class TaplinkPaymentService : PaymentService {
         SafOperationError(
             code = error.code,
             message = error.message,
+            suggestion = error.suggestion.takeIf(String::isNotBlank),
+            canRetryWithSameId = error.canRetryWithSameId,
+            safPendingBlocked = error.safPendingBlocked,
             safPendingSummary = error.safPendingSummary?.let {
                 SafPendingSummary(
                     pendingCount = it.pendingCount,
@@ -617,7 +620,11 @@ class TaplinkPaymentService : PaymentService {
                 )
             },
             operationId = error.operationId,
-            uploadTaskId = error.uploadTaskId
+            uploadTaskId = error.uploadTaskId,
+            traceId = error.traceId,
+            referenceOrderId = error.referenceOrderId,
+            transactionId = error.transactionId,
+            transactionRequestId = error.transactionRequestId
         )
 
     private fun <T> unsupportedSafCallback(callback: SafCallback<T>) {

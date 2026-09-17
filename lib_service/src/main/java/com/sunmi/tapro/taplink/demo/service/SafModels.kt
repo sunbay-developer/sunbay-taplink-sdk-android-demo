@@ -108,9 +108,16 @@ data class SafPendingSummary(
 data class SafOperationError(
     val code: String,
     val message: String,
+    val suggestion: String? = null,
+    val canRetryWithSameId: Boolean = false,
+    val safPendingBlocked: Boolean = false,
     val safPendingSummary: SafPendingSummary? = null,
     val operationId: String? = null,
-    val uploadTaskId: String? = null
+    val uploadTaskId: String? = null,
+    val traceId: String? = null,
+    val referenceOrderId: String? = null,
+    val transactionId: String? = null,
+    val transactionRequestId: String? = null
 )
 
 interface SafResultListener {
