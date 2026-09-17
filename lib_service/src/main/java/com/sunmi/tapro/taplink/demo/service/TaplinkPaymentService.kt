@@ -1416,7 +1416,9 @@ class TaplinkPaymentService : PaymentService {
         val voidRequest = VoidRequest(
             originalTransactionId = null,
             originalTransactionRequestId = originalTransactionRequestId,
-            transactionRequestId = "SAF_VOID_${java.util.UUID.randomUUID()}",
+            // Tapro limits transactionRequestId to 32 characters. Keep the
+            // generated SAF void request ID within that protocol limit.
+            transactionRequestId = "SV_${java.util.UUID.randomUUID().toString().replace("-", "").take(29)}",
             description = "Void pending SAF transaction",
             attach = null,
             notifyUrl = null,
