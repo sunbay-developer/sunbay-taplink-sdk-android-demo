@@ -1409,6 +1409,35 @@ class TaplinkPaymentService : PaymentService {
         })
     }
 
+    override fun voidPendingSafTransaction(
+        originalTransactionRequestId: String,
+        callback: PaymentCallback,
+    ) {
+        val voidRequest = VoidRequest(
+            originalTransactionId = null,
+            originalTransactionRequestId = originalTransactionRequestId,
+            transactionRequestId = "SAF_VOID_${java.util.UUID.randomUUID()}",
+            description = "Void pending SAF transaction",
+            attach = null,
+            notifyUrl = null,
+            printReceipt = printReceipt,
+        )
+        logSdkRequest("VOID_SAF_PENDING", voidRequest)
+        getClient().void(voidRequest, object : SdkPaymentCallback {
+            override fun onSuccess(result: SdkPaymentResult) {
+                handlePaymentResult(result, callback)
+            }
+
+            override fun onFailure(error: SdkPaymentError) {
+                handlePaymentFailure("VOID_SAF_PENDING", error, callback)
+            }
+
+            override fun onProgress(event: SdkPaymentEvent) {
+                forwardProgress(callback, event, "VOID_SAF_PENDING")
+            }
+        })
+    }
+
     override fun executePostAuth(
         referenceOrderId: String,
         transactionRequestId: String,

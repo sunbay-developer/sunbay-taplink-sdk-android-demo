@@ -13,6 +13,7 @@ import com.sunmi.tapro.taplink.demo.model.Product
 import com.sunmi.tapro.taplink.demo.model.Transaction
 import com.sunmi.tapro.taplink.demo.model.TransactionStatus
 import com.sunmi.tapro.taplink.demo.model.TransactionType
+import com.sunmi.tapro.taplink.demo.model.resolveSafTransactionStatus
 import com.sunmi.tapro.taplink.demo.repository.TransactionRepository
 import com.sunmi.tapro.taplink.demo.service.ConnectionManager
 import com.sunmi.tapro.taplink.demo.service.ConnectionState
@@ -1076,17 +1077,6 @@ class MainViewModel(
                     }
                 }
 
-                if (result.isFailed()) {
-                    transactionRepository.updateTransactionStatus(
-                        transactionRequestId = transactionRequestId,
-                        status = TransactionStatus.FAILED,
-                        transactionId = result.transactionId ?: result.originalTransactionId,
-                        errorCode = result.transactionResultCode ?: result.code,
-                        errorMessage = result.message
-                    )
-                    return
-                }
-
                 val cardInfo = result.cardInfo?.let { sdkCard ->
                     com.sunmi.tapro.taplink.demo.model.CardInfo(
                         maskedPan = sdkCard.maskedPan,
@@ -1100,6 +1090,45 @@ class MainViewModel(
                         issuerBank = sdkCard.issuerBank,
                         cardBrand = sdkCard.cardBrand
                     )
+                }
+
+                val safTransactionStatus = resolveSafTransactionStatus(
+                    offlineApproved = result.offlineApproved,
+                    safStatus = result.safStatus,
+                )
+                if (safTransactionStatus != null) {
+                    transactionRepository.updateTransactionWithAmounts(
+                        transactionRequestId = transactionRequestId,
+                        status = safTransactionStatus,
+                        transactionId = result.transactionId ?: result.originalTransactionId,
+                        authCode = result.authCode,
+                        errorCode = result.transactionResultCode,
+                        errorMessage = result.transactionResultMsg,
+                        orderAmount = result.amount?.orderAmount,
+                        totalAmount = result.amount?.transAmount?.takeIf { it.signum() > 0 },
+                        tipAmount = result.amount?.tipAmount ?: result.tipAmount,
+                        taxAmount = result.amount?.taxAmount,
+                        cashbackAmount = result.amount?.cashbackAmount,
+                        serviceFee = result.amount?.serviceFee,
+                        completeTime = result.completeTime,
+                        cardInfo = cardInfo,
+                        receiptJson = result.receiptJson,
+                        offlineApproved = true,
+                        safStatus = result.safStatus,
+                        safDetail = result.safDetail
+                    )
+                    return
+                }
+
+                if (result.isFailed()) {
+                    transactionRepository.updateTransactionStatus(
+                        transactionRequestId = transactionRequestId,
+                        status = TransactionStatus.FAILED,
+                        transactionId = result.transactionId ?: result.originalTransactionId,
+                        errorCode = result.transactionResultCode ?: result.code,
+                        errorMessage = result.message
+                    )
+                    return
                 }
 
                 if (result.isProcessing()) {

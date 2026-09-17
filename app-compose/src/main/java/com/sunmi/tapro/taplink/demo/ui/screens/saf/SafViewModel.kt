@@ -6,7 +6,11 @@ import com.sunmi.tapro.taplink.demo.di.DependencyProvider
 import com.sunmi.tapro.taplink.demo.model.Message
 import com.sunmi.tapro.taplink.demo.model.MessageAction
 import com.sunmi.tapro.taplink.demo.model.MessageType
+import com.sunmi.tapro.taplink.demo.model.resolveSafTransactionStatus
+import com.sunmi.tapro.taplink.demo.repository.TransactionRepository
 import com.sunmi.tapro.taplink.demo.service.PaymentService
+import com.sunmi.tapro.taplink.demo.service.PaymentCallback
+import com.sunmi.tapro.taplink.demo.service.PaymentResult
 import com.sunmi.tapro.taplink.demo.service.SafCallback
 import com.sunmi.tapro.taplink.demo.service.SafConfig
 import com.sunmi.tapro.taplink.demo.service.SafOperationError
@@ -26,7 +30,8 @@ import java.util.concurrent.atomic.AtomicInteger
 
 class SafViewModel(
     application: Application,
-    private val paymentService: PaymentService = DependencyProvider.paymentService
+    private val paymentService: PaymentService = DependencyProvider.paymentService,
+    private val transactionRepository: TransactionRepository = DependencyProvider.transactionRepository,
 ) : AndroidViewModel(application) {
     private val _state = MutableStateFlow(SafState())
     val state: StateFlow<SafState> = _state.asStateFlow()
@@ -35,15 +40,41 @@ class SafViewModel(
     init {
         paymentService.registerSafResultListener(object : SafResultListener {
             override fun onUploaded(result: SafUploadSummary) {
+                syncTransactionStatus(result)
                 _state.update { it.copy(lastUpload = result, message = infoMessage("SAF Uploaded", result.transactionRequestId)) }
+                refresh()
             }
 
             override fun onFinalResult(result: SafUploadSummary) {
+                syncTransactionStatus(result)
                 _state.update { it.copy(lastUpload = result, message = infoMessage("SAF Final Result", result.transactionRequestId)) }
+                refresh()
             }
         })
         _state.update { it.copy(isRegistered = true) }
         refresh()
+    }
+
+    private fun syncTransactionStatus(result: SafUploadSummary) {
+        val transactionStatus = resolveSafTransactionStatus(
+            offlineApproved = result.offlineApproved,
+            safStatus = result.safStatus,
+        ) ?: return
+        transactionRepository.updateTransactionWithAmounts(
+            transactionRequestId = result.transactionRequestId,
+            status = transactionStatus,
+            transactionId = result.transactionId,
+            authCode = result.authCode,
+            errorCode = result.transactionResultCode,
+            errorMessage = result.transactionResultMsg,
+            orderAmount = result.baseAmount ?: result.amount,
+            totalAmount = result.totalAmount?.takeIf { it.signum() > 0 },
+            tipAmount = result.tipAmount,
+            batchNo = result.batchNo,
+            offlineApproved = result.offlineApproved,
+            safStatus = result.safStatus,
+            safDetail = result.statusDescription,
+        )
     }
 
     override fun onCleared() {
@@ -60,6 +91,7 @@ class SafViewModel(
             is SafIntent.ToggleStatus -> toggleStatus(intent.status)
             SafIntent.QueryTransactions -> queryTransactions()
             is SafIntent.UploadOne -> uploadOne(intent.transactionRequestId)
+            is SafIntent.VoidPending -> voidPending(intent.transactionRequestId)
             is SafIntent.StartUploadAll -> startUploadAll(intent.operationId)
             is SafIntent.QueryTask -> queryTask(intent.uploadTaskId, intent.operationId)
             SafIntent.DismissMessage -> _state.update { it.copy(message = null) }
@@ -180,6 +212,51 @@ class SafViewModel(
         })
     }
 
+    private fun voidPending(transactionRequestId: String) {
+        _state.update { it.copy(isVoiding = true) }
+        paymentService.voidPendingSafTransaction(
+            originalTransactionRequestId = transactionRequestId,
+            callback = object : PaymentCallback {
+                override fun onSuccess(result: PaymentResult) {
+                    val status = resolveSafTransactionStatus(
+                        offlineApproved = result.offlineApproved,
+                        safStatus = result.safStatus,
+                    )
+                    if (status != null) {
+                        transactionRepository.updateTransactionWithAmounts(
+                            transactionRequestId = transactionRequestId,
+                            status = status,
+                            transactionId = result.transactionId ?: result.originalTransactionId,
+                            errorCode = result.transactionResultCode,
+                            errorMessage = result.transactionResultMsg,
+                            offlineApproved = result.offlineApproved,
+                            safStatus = result.safStatus,
+                            safDetail = result.safDetail,
+                        )
+                    }
+                    _state.update {
+                        it.copy(
+                            isVoiding = false,
+                            message = if (status != null) {
+                                successMessage("Pending SAF transaction voided")
+                            } else {
+                                infoMessage(
+                                    "SAF Void",
+                                    "Void response received without an offline SAF status. Refreshing the host list."
+                                )
+                            },
+                        )
+                    }
+                    refresh()
+                }
+
+                override fun onFailure(code: String, message: String) {
+                    showError(SafOperationError(code = code, message = message))
+                }
+            }
+        )
+    }
+
     private fun startUploadAll(operationId: String) {
         if (operationId.isBlank()) {
             _state.update {
@@ -249,6 +326,7 @@ class SafViewModel(
                 isLoading = false,
                 isSavingConfig = false,
                 isUploading = false,
+                isVoiding = false,
                 isRefreshingTask = false,
                 message = safErrorMessage(error)
             )

@@ -24,6 +24,7 @@ data class SafState(
     val isLoading: Boolean = false,
     val isSavingConfig: Boolean = false,
     val isUploading: Boolean = false,
+    val isVoiding: Boolean = false,
     val isRefreshingTask: Boolean = false,
     val isRegistered: Boolean = false,
     val message: Message? = null

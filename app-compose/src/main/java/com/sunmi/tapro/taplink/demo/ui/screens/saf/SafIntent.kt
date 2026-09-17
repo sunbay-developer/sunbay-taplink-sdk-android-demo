@@ -14,6 +14,7 @@ sealed class SafIntent {
     data class ToggleStatus(val status: SafStatusOption) : SafIntent()
     data object QueryTransactions : SafIntent()
     data class UploadOne(val transactionRequestId: String) : SafIntent()
+    data class VoidPending(val transactionRequestId: String) : SafIntent()
     data class StartUploadAll(val operationId: String) : SafIntent()
     data class QueryTask(val uploadTaskId: String?, val operationId: String?) : SafIntent()
     data object DismissMessage : SafIntent()

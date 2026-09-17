@@ -26,6 +26,7 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material3.Button
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -392,6 +393,7 @@ private fun PendingTransactionsCard(
     onIntent: (SafIntent) -> Unit
 ) {
     val pending = state.pendingPage
+    var pendingVoidId by remember { mutableStateOf<String?>(null) }
     SafSectionCard(
         title = "Pending Transactions",
         subtitle = "Review locally accepted transactions and upload an individual record.",
@@ -442,6 +444,41 @@ private fun PendingTransactionsCard(
             enabled = transactionRequestId.isNotBlank(),
             onClick = { onIntent(SafIntent.UploadOne(transactionRequestId.trim())) }
         )
+        LoadingButton(
+            text = "Void pending transaction",
+            loadingText = "Voiding...",
+            isLoading = state.isVoiding,
+            enabled = transactionRequestId.isNotBlank(),
+            outlined = true,
+            onClick = { pendingVoidId = transactionRequestId.trim() }
+        )
+        pendingVoidId?.let { requestId ->
+            AlertDialog(
+                onDismissRequest = { pendingVoidId = null },
+                title = { Text("Void pending SAF transaction?") },
+                text = {
+                    Text(
+                        "This removes the locally pending transaction before upload. " +
+                            "Transaction request ID: $requestId"
+                    )
+                },
+                confirmButton = {
+                    Button(
+                        onClick = {
+                            pendingVoidId = null
+                            onIntent(SafIntent.VoidPending(requestId))
+                        }
+                    ) {
+                        Text("Void transaction")
+                    }
+                },
+                dismissButton = {
+                    OutlinedButton(onClick = { pendingVoidId = null }) {
+                        Text("Cancel")
+                    }
+                }
+            )
+        }
     }
 }
 

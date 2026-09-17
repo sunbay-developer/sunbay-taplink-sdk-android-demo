@@ -13,7 +13,8 @@ class SafViewModelFactory(
         if (modelClass.isAssignableFrom(SafViewModel::class.java)) {
             return SafViewModel(
                 application = application,
-                paymentService = DependencyProvider.paymentService
+                paymentService = DependencyProvider.paymentService,
+                transactionRepository = DependencyProvider.transactionRepository,
             ) as T
         }
         throw IllegalArgumentException("Unknown ViewModel class: ${modelClass.name}")

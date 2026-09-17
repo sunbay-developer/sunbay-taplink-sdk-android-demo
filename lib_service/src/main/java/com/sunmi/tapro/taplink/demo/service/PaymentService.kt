@@ -464,6 +464,13 @@ interface PaymentService {
         callback.onFailure(SafOperationError("UNSUPPORTED", "SAF is not supported in this payment mode"))
     }
 
+    fun voidPendingSafTransaction(
+        originalTransactionRequestId: String,
+        callback: PaymentCallback,
+    ) {
+        callback.onFailure("UNSUPPORTED", "SAF is not supported in this payment mode")
+    }
+
     fun startSafUploadAll(operationId: String, callback: SafCallback<SafUploadTask>) {
         callback.onFailure(SafOperationError("UNSUPPORTED", "SAF is not supported in this payment mode"))
     }
