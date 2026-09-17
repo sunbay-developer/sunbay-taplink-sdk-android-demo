@@ -21,6 +21,7 @@ import com.sunmi.tapro.taplink.demo.service.SafUploadSummary
 import com.sunmi.tapro.taplink.demo.service.SafUploadTask
 import com.sunmi.tapro.taplink.demo.service.TerminalOnlineStatusInfo
 import com.sunmi.tapro.taplink.demo.util.ErrorHandler
+import com.sunmi.tapro.taplink.demo.util.SafAmountFormatter
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -149,7 +150,7 @@ class SafViewModel(
                 it.copy(
                     message = ErrorHandler.handleValidationError(
                         "SAF configuration",
-                        "Use positive integer smallest-unit amounts and a positive count."
+                        "Use positive USD amounts with up to two decimals and a positive count."
                     )
                 )
             }
@@ -282,8 +283,7 @@ class SafViewModel(
         })
     }
 
-    private fun parseAmount(value: String): BigDecimal? =
-        value.trim().takeIf { it.isNotEmpty() }?.toBigDecimalOrNull()?.takeIf { it.signum() > 0 && it.stripTrailingZeros().scale() <= 0 }
+    private fun parseAmount(value: String): BigDecimal? = SafAmountFormatter.usdToCents(value)
 
     private fun <T> refreshCallback(
         generation: Int,
@@ -345,7 +345,7 @@ class SafViewModel(
             error.suggestion?.takeIf(String::isNotBlank)?.let { add("Suggestion: $it") }
             error.safPendingSummary?.let {
                 add("Pending transactions: ${it.pendingCount}")
-                add("Pending amount: ${it.totalAmount.toPlainString()}")
+                add("Pending amount: ${SafAmountFormatter.centsToUsdCurrency(it.totalAmount)}")
                 add("Unknown reception status: ${it.receiveUnknownCount}")
             }
             error.operationId?.takeIf(String::isNotBlank)?.let { add("Operation ID: $it") }

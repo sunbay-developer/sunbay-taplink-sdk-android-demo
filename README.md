@@ -279,8 +279,8 @@ manual verification against a connected Tapro terminal:
 
 - Terminal state: `getOfflineMode`, `setOfflineMode`, and
   `getTerminalOnlineStatus`.
-- Configuration: `getSafConfig` / `saveSafConfig` (positive integer smallest
-  currency units; the UI validates cumulative limits and count).
+- Configuration: `getSafConfig` / `saveSafConfig` (the UI shows USD and converts
+  to positive integer smallest currency units on submission).
 - Upload policy: `getSafUploadMode` / `setSafUploadMode` (`AUTO` or `MANUAL`).
 - Records: paged pending list, status-filtered history, and single-record
   upload. Every row renders only the SDK's masked `SafUploadResult` fields.

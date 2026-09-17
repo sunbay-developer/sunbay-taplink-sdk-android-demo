@@ -66,6 +66,7 @@ import com.sunmi.tapro.taplink.demo.service.SafUploadSummary
 import com.sunmi.tapro.taplink.demo.ui.components.MessageCard
 import com.sunmi.tapro.taplink.demo.ui.utils.rememberDebouncedClick
 import com.sunmi.tapro.taplink.demo.ui.utils.rememberScreenConfig
+import com.sunmi.tapro.taplink.demo.util.SafAmountFormatter
 import java.math.BigDecimal
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -81,10 +82,10 @@ fun SafScreen(
     val state by viewModel.state.collectAsState()
     val screenConfig = rememberScreenConfig()
     var singleLimit by remember(state.safConfig) {
-        mutableStateOf(state.safConfig?.singleTransactionLimit?.toPlainString().orEmpty())
+        mutableStateOf(SafAmountFormatter.centsToUsd(state.safConfig?.singleTransactionLimit))
     }
     var cumulativeLimit by remember(state.safConfig) {
-        mutableStateOf(state.safConfig?.cumulativeAmountLimit?.toPlainString().orEmpty())
+        mutableStateOf(SafAmountFormatter.centsToUsd(state.safConfig?.cumulativeAmountLimit))
     }
     var cumulativeCount by remember(state.safConfig) {
         mutableStateOf(state.safConfig?.cumulativeCountLimit?.toString().orEmpty())
@@ -329,7 +330,7 @@ private fun SafConfigurationCard(
 ) {
     SafSectionCard(
         title = "SAF Configuration",
-        subtitle = "Amounts use the smallest currency unit and must be positive integers.",
+        subtitle = "Amounts are shown in USD (for example, 10.00). They are converted to cents when saved.",
         icon = Icons.Default.Settings
     ) {
         SafNumberField(
@@ -410,7 +411,7 @@ private fun PendingTransactionsCard(
             )
             SummaryValue(
                 label = "Amount",
-                value = (pending?.totalAmount ?: BigDecimal.ZERO).toPlainString(),
+                value = SafAmountFormatter.centsToUsdCurrency(pending?.totalAmount ?: BigDecimal.ZERO),
                 modifier = Modifier.weight(1f)
             )
             SummaryValue(
@@ -786,7 +787,7 @@ private fun SafTransactionRow(
                     buildString {
                         append(item.safStatus.name)
                         append(" · ")
-                        append((item.totalAmount ?: item.amount ?: BigDecimal.ZERO).toPlainString())
+                        append(SafAmountFormatter.centsToUsdCurrency(item.totalAmount ?: item.amount))
                         item.maskedPan?.let {
                             append(" · ")
                             append(it)
