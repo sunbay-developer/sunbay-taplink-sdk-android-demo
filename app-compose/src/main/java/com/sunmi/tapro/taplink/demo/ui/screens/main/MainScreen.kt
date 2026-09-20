@@ -26,7 +26,6 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.sunmi.tapro.taplink.demo.model.*
 import com.sunmi.tapro.taplink.demo.service.ConnectionState
-import com.sunmi.tapro.taplink.demo.service.SafModeOption
 import com.sunmi.tapro.taplink.demo.di.DependencyProvider
 import com.sunmi.tapro.taplink.demo.ui.components.*
 import com.sunmi.tapro.taplink.demo.ui.secondary.SecondaryOrderLine
@@ -325,9 +324,7 @@ fun MainScreen(
                         isLoading = state.isInitiatingPayment,
                         selectedOption = state.selectedPaymentOption,
                         onPay = onPayClick,
-                        onSelectOption = { option -> viewModel.handleIntent(MainIntent.SelectPaymentOption(option)) },
-                        selectedSafMode = state.selectedSafMode,
-                        onSelectSafMode = { viewModel.handleIntent(MainIntent.SelectSafMode(it)) }
+                        onSelectOption = { option -> viewModel.handleIntent(MainIntent.SelectPaymentOption(option)) }
                     )
                 }
             }
@@ -347,31 +344,6 @@ fun MainScreen(
                     modifier = Modifier
                         .align(Alignment.Center)
                         .padding(16.dp)
-                )
-            }
-
-            state.offlineAcceptancePrompt?.let { prompt ->
-                AlertDialog(
-                    onDismissRequest = { viewModel.handleIntent(MainIntent.RejectOfflineAcceptance) },
-                    title = { Text("Offline acceptance required") },
-                    text = {
-                        Text(
-                            "The terminal wants to store this sale offline.\n" +
-                                "Order: ${prompt.info.referenceOrderId}\n" +
-                                "Amount: ${prompt.info.amount}\n" +
-                                "Expires in ${prompt.info.timeoutSeconds} seconds."
-                        )
-                    },
-                    confirmButton = {
-                        Button(onClick = { viewModel.handleIntent(MainIntent.AcceptOfflineAcceptance) }) {
-                            Text("Accept")
-                        }
-                    },
-                    dismissButton = {
-                        TextButton(onClick = { viewModel.handleIntent(MainIntent.RejectOfflineAcceptance) }) {
-                            Text("Reject")
-                        }
-                    }
                 )
             }
         }
@@ -569,12 +541,9 @@ private fun ModernPaymentButton(
     isLoading: Boolean,
     selectedOption: PaymentOption,
     onPay: () -> Unit,
-    onSelectOption: (PaymentOption) -> Unit,
-    selectedSafMode: SafModeOption,
-    onSelectSafMode: (SafModeOption) -> Unit
+    onSelectOption: (PaymentOption) -> Unit
 ) {
     var expanded by remember { mutableStateOf(false) }
-    var safExpanded by remember { mutableStateOf(false) }
     val groupedOptions = PaymentOption.entries
         .groupBy { it.group }
 
@@ -688,28 +657,6 @@ private fun ModernPaymentButton(
                                 }
                             } else null
                         )
-                    }
-                }
-                Row(
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text("SAF:", style = MaterialTheme.typography.labelMedium)
-                    TextButton(onClick = { safExpanded = true }) {
-                        Text(selectedSafMode.name)
-                    }
-                    DropdownMenu(
-                        expanded = safExpanded,
-                        onDismissRequest = { safExpanded = false }
-                    ) {
-                        SafModeOption.entries.forEach { mode ->
-                            DropdownMenuItem(
-                                text = { Text(mode.name) },
-                                onClick = {
-                                    onSelectSafMode(mode)
-                                    safExpanded = false
-                                }
-                            )
-                        }
                     }
                 }
             }
