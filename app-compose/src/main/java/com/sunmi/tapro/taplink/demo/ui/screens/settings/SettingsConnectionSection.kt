@@ -1026,6 +1026,16 @@ private fun SdkSectionContent(
             )
         }
     )
+    Spacer(modifier = Modifier.height(8.dp))
+    OutlinedTextField(
+        value = state.sdkTimeout,
+        onValueChange = { onIntent(SettingsIntent.UpdateSdkTimeout(it)) },
+        label = { Text("Timeout (seconds)") },
+        modifier = Modifier.fillMaxWidth(),
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+        supportingText = { Text("TaplinkConfig timeout; empty or invalid falls back to 180s") }
+    )
     Spacer(modifier = Modifier.height(16.dp))
     Button(
         onClick = rememberDebouncedClick { onIntent(SettingsIntent.ApplySdkConfig) },

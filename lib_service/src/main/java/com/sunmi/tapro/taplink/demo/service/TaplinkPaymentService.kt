@@ -5,10 +5,23 @@ import android.content.Context
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
+import com.fasterxml.jackson.databind.ObjectMapper
+import com.fasterxml.jackson.databind.SerializationFeature
+import com.fasterxml.jackson.module.kotlin.registerKotlinModule
 import com.sunmi.tapro.taplink.sdk.TaplinkSDK
+import com.sunmi.tapro.taplink.sdk.callback.OfflineModeCallback
+import com.sunmi.tapro.taplink.sdk.callback.SafConfigCallback
+import com.sunmi.tapro.taplink.sdk.callback.SafPendingCallback
+import com.sunmi.tapro.taplink.sdk.callback.SafTransactionsCallback
+import com.sunmi.tapro.taplink.sdk.callback.SafUploadCallback
+import com.sunmi.tapro.taplink.sdk.callback.SafUploadModeCallback
+import com.sunmi.tapro.taplink.sdk.callback.SafUploadTaskCallback
+import com.sunmi.tapro.taplink.sdk.callback.TerminalOnlineStatusCallback
 import com.sunmi.tapro.taplink.sdk.config.ConnectionConfig
 import com.sunmi.tapro.taplink.sdk.enums.CardNetworkType
 import com.sunmi.tapro.taplink.sdk.enums.PrintReceipt
+import com.sunmi.tapro.taplink.sdk.enums.*
+import com.sunmi.tapro.taplink.sdk.model.*
 import com.sunmi.tapro.taplink.sdk.model.common.AmountInfo
 import com.sunmi.tapro.taplink.sdk.model.common.PaymentCategory
 import com.sunmi.tapro.taplink.sdk.model.common.PaymentMethodId
@@ -17,24 +30,15 @@ import com.sunmi.tapro.taplink.sdk.model.common.PaymentMethodSubId
 import com.sunmi.tapro.taplink.sdk.model.common.SignatureConfig
 import com.sunmi.tapro.taplink.sdk.model.common.StaffInfo
 import com.sunmi.tapro.taplink.sdk.model.common.TipConfig
-import com.sunmi.tapro.taplink.sdk.enums.TipMode
-import com.sunmi.tapro.taplink.sdk.enums.SafMode
-import com.sunmi.tapro.taplink.sdk.enums.SafStatus
-import com.sunmi.tapro.taplink.sdk.enums.SafUploadMode
-import com.sunmi.tapro.taplink.sdk.enums.SafUploadTaskStatus
-import com.sunmi.tapro.taplink.sdk.callback.OfflineAcceptanceDecision as SdkOfflineAcceptanceDecision
-import com.sunmi.tapro.taplink.sdk.callback.SafResultCallback as SdkSafResultCallback
-import com.sunmi.tapro.taplink.sdk.callback.SafCallback as SdkSafCallback
-import com.sunmi.tapro.taplink.sdk.callback.OfflineModeCallback
-import com.sunmi.tapro.taplink.sdk.callback.TerminalOnlineStatusCallback
-import com.sunmi.tapro.taplink.sdk.callback.SafConfigCallback
-import com.sunmi.tapro.taplink.sdk.callback.SafUploadModeCallback
-import com.sunmi.tapro.taplink.sdk.callback.SafPendingCallback
-import com.sunmi.tapro.taplink.sdk.callback.SafTransactionsCallback
-import com.sunmi.tapro.taplink.sdk.callback.SafUploadCallback
-import com.sunmi.tapro.taplink.sdk.callback.SafUploadTaskCallback
-import com.sunmi.tapro.taplink.sdk.model.request.PaymentRequest
 import com.sunmi.tapro.taplink.sdk.model.request.QueryRequest
+import com.sunmi.tapro.taplink.sdk.model.request.saf.SafPageRequest
+import com.sunmi.tapro.taplink.sdk.model.request.saf.SafTransactionsQuery
+import com.sunmi.tapro.taplink.sdk.model.request.saf.SafUploadAllRequest
+import com.sunmi.tapro.taplink.sdk.model.request.saf.SafUploadTaskQuery
+import com.sunmi.tapro.taplink.sdk.model.request.saf.SaveSafConfigRequest
+import com.sunmi.tapro.taplink.sdk.model.request.saf.SetOfflineModeRequest
+import com.sunmi.tapro.taplink.sdk.model.request.saf.SetSafUploadModeRequest
+import com.sunmi.tapro.taplink.sdk.model.request.saf.UploadSafTransactionRequest
 import com.sunmi.tapro.taplink.sdk.model.request.transaction.AbortRequest
 import com.sunmi.tapro.taplink.sdk.model.request.transaction.AuthAmountInfo
 import com.sunmi.tapro.taplink.sdk.model.request.transaction.AuthRequest
@@ -48,31 +52,20 @@ import com.sunmi.tapro.taplink.sdk.model.request.transaction.VoidRequest
 import com.sunmi.tapro.taplink.sdk.model.request.transaction.settlement.BatchCloseRequest
 import java.math.BigDecimal
 import java.math.RoundingMode
-import com.google.gson.GsonBuilder
-import com.fasterxml.jackson.databind.ObjectMapper
-import com.fasterxml.jackson.databind.SerializationFeature
-import com.fasterxml.jackson.module.kotlin.registerKotlinModule
 import com.sunmi.tapro.taplink.sdk.callback.ConnectionListener as SdkConnectionListener
 import com.sunmi.tapro.taplink.sdk.callback.DiscoveryListener as SdkDiscoveryListener
+import com.sunmi.tapro.taplink.sdk.callback.OfflineAcceptanceDecision as SdkOfflineAcceptanceDecision
 import com.sunmi.tapro.taplink.sdk.callback.PaymentCallback as SdkPaymentCallback
+import com.sunmi.tapro.taplink.sdk.callback.SafResultCallback as SdkSafResultCallback
 import com.sunmi.tapro.taplink.sdk.callback.TerminalInfoCallback as SdkTerminalInfoCallback
 import com.sunmi.tapro.taplink.sdk.error.ConnectionError as SdkConnectionError
 import com.sunmi.tapro.taplink.sdk.error.PaymentError as SdkPaymentError
 import com.sunmi.tapro.taplink.sdk.model.common.PaymentEvent as SdkPaymentEvent
 import com.sunmi.tapro.taplink.sdk.model.response.PaymentResult as SdkPaymentResult
-import com.sunmi.tapro.taplink.sdk.model.request.saf.SafPageRequest
-import com.sunmi.tapro.taplink.sdk.model.request.saf.SafTransactionsQuery
-import com.sunmi.tapro.taplink.sdk.model.request.saf.SaveSafConfigRequest
-import com.sunmi.tapro.taplink.sdk.model.request.saf.SetOfflineModeRequest
-import com.sunmi.tapro.taplink.sdk.model.request.saf.SetSafUploadModeRequest
-import com.sunmi.tapro.taplink.sdk.model.request.saf.UploadSafTransactionRequest
-import com.sunmi.tapro.taplink.sdk.model.request.saf.SafUploadAllRequest
-import com.sunmi.tapro.taplink.sdk.model.request.saf.SafUploadTaskQuery
-import com.sunmi.tapro.taplink.sdk.model.response.saf.SafUploadResult as SdkSafUploadResult
 import com.sunmi.tapro.taplink.sdk.model.response.saf.SafPendingPage as SdkSafPendingPage
 import com.sunmi.tapro.taplink.sdk.model.response.saf.SafTransactionsPage as SdkSafTransactionsPage
+import com.sunmi.tapro.taplink.sdk.model.response.saf.SafUploadResult as SdkSafUploadResult
 import com.sunmi.tapro.taplink.sdk.model.response.saf.SafUploadTaskResult as SdkSafUploadTaskResult
-import com.sunmi.tapro.taplink.demo.service.HeadlessProgressEvent
 
 /**
  * Unified payment service implementation supporting multiple connection modes.
@@ -555,6 +548,23 @@ class TaplinkPaymentService : PaymentService {
         // 交易失败也视作交易结束，按需求在结束时再次请求副屏播放器就绪。
         if (secondaryDisplayEnabled) {
             ensureUsbScreenPlayerReady()
+        }
+        // 批结被本地 SAF Pending 阻断（317）：透传结构化摘要给调用方，
+        // 由其引导"先上传清空 Pending 再以原请求 ID 重试"。默认实现回退到 onFailure。
+        if (error.safPendingBlocked || error.code == "317") {
+            callback.onSafPendingBlocked(
+                code = error.code,
+                message = error.message,
+                summary = error.safPendingSummary?.let {
+                    SafPendingSummary(
+                        pendingCount = it.pendingCount,
+                        totalAmount = it.totalAmount,
+                        receiveUnknownCount = it.receiveUnknownCount
+                    )
+                },
+                canRetryWithSameId = error.canRetryWithSameId
+            )
+            return
         }
         callback.onFailure(error.code, error.message)
     }

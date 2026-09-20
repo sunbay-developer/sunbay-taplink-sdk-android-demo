@@ -5,6 +5,7 @@ import com.sunmi.tapro.taplink.demo.model.Message
 import com.sunmi.tapro.taplink.demo.util.CloudPreferences
 import com.sunmi.tapro.taplink.demo.util.ConnectionPreferences
 import com.sunmi.tapro.taplink.demo.util.EnvironmentDefaults
+import com.sunmi.tapro.taplink.demo.util.TaplinkSdkPreferences
 import com.sunmi.tapro.taplink.demo.util.TipConfigPreferences
 import com.sunmi.tapro.taplink.demo.service.TerminalInfo
 
@@ -120,6 +121,7 @@ data class SettingsState(
     val sdkAppId: String = "",
     val sdkMerchantId: String = "",
     val sdkSecretKey: String = "",
+    val sdkTimeout: String = TaplinkSdkPreferences.DEFAULT_TIMEOUT_SECONDS.toString(),
     val sdkSecretKeyChanged: Boolean = false, // Track if user has entered a new secret key
     val hasExistingSecretKey: Boolean = false, // Track if there's a saved secret key
     val isApplyingSdkConfig: Boolean = false,

@@ -9,7 +9,6 @@ import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -75,7 +74,6 @@ fun MainScreen(
     ),
     onNavigateToTransactionList: () -> Unit,
     onNavigateToSettings: () -> Unit,
-    onNavigateToSaf: () -> Unit,
     onNavigateToProgress: (String) -> Unit
 ) {
     val state by viewModel.state.collectAsState()
@@ -181,10 +179,8 @@ fun MainScreen(
         topBar = {
             ModernTopBar(
                 connectionState = state.connectionStatus,
-                safOfflineModeEnabled = state.safOfflineModeEnabled,
                 onSettingsClick = { viewModel.handleIntent(MainIntent.NavigateToSettings) },
-                onHistoryClick = { viewModel.handleIntent(MainIntent.NavigateToTransactionList) },
-                onSafClick = onNavigateToSaf
+                onHistoryClick = { viewModel.handleIntent(MainIntent.NavigateToTransactionList) }
             )
         },
         containerColor = MaterialTheme.colorScheme.surfaceVariant
@@ -453,10 +449,8 @@ private fun buildSecondaryOrderState(state: MainState): SecondaryOrderState? {
 @Composable
 private fun ModernTopBar(
     connectionState: ConnectionState,
-    safOfflineModeEnabled: Boolean?,
     onSettingsClick: () -> Unit,
-    onHistoryClick: () -> Unit,
-    onSafClick: () -> Unit
+    onHistoryClick: () -> Unit
 ) {
     Surface(
         modifier = Modifier
@@ -491,30 +485,6 @@ private fun ModernTopBar(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                IconButton(
-                    onClick = rememberDebouncedClick(onClick = onSafClick),
-                    colors = IconButtonDefaults.iconButtonColors(
-                        // Keep the button surface unchanged; the SAF state is
-                        // communicated by the icon tint itself.
-                        containerColor = Color.Transparent,
-                        contentColor = MaterialTheme.colorScheme.onPrimary
-                    )
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.CloudUpload,
-                        tint = if (safOfflineModeEnabled == true) {
-                            Color(0xFF4CAF50)
-                        } else {
-                            MaterialTheme.colorScheme.onPrimary
-                        },
-                        contentDescription = if (safOfflineModeEnabled == true) {
-                            "SAF management enabled"
-                        } else {
-                            "SAF management"
-                        }
-                    )
-                }
-
                 // Settings button
                 IconButton(
                     onClick = rememberDebouncedClick(onClick = onSettingsClick),
@@ -754,7 +724,6 @@ fun MainScreenPreview() {
         MainScreen(
             onNavigateToTransactionList = {},
             onNavigateToSettings = {},
-            onNavigateToSaf = {},
             onNavigateToProgress = {}
         )
     }

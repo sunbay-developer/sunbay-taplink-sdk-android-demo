@@ -35,12 +35,14 @@ object TaplinkSdkInitializer {
             Log.d(TAG, "App ID: ${config.appId}")
             Log.d(TAG, "Merchant ID: ${config.merchantId ?: "(not provided)"}")
             Log.d(TAG, "Secret Key: ${maskSecret(config.secretKey)}")
+            Log.d(TAG, "Timeout (seconds): ${config.timeoutSeconds}")
             Log.d(TAG, "Auto open USB screen player: $secondaryDisplayEnabled")
 
             val taplinkConfig = TaplinkConfig(
                 appId = config.appId,
                 merchantId = config.merchantId,
-                secretKey = config.secretKey
+                secretKey = config.secretKey,
+                timeout = config.timeoutSeconds
             )
                 .setLogEnabled(true)
                 .setLogLevel(LogLevel.DEBUG)

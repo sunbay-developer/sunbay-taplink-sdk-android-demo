@@ -559,6 +559,26 @@ interface PaymentCallback {
     fun onProgress(status: String, message: String) {}
 
     /**
+     * Batch close was blocked by local SAF Pending items (error code 317).
+     *
+     * The terminal did not start the batch close and returned a retryable 317 with a
+     * [SafPendingSummary]. Integrators should clear Pending by uploading first, then retry batch
+     * close with the same request ID (`canRetryWithSameId == true`). The default implementation
+     * falls back to [onFailure] so existing callbacks keep working.
+     *
+     * @param summary Pending count / amount / receive-unknown count; null when not provided.
+     * @param canRetryWithSameId Whether the original batch-close request ID can be reused.
+     */
+    fun onSafPendingBlocked(
+        code: String,
+        message: String,
+        summary: SafPendingSummary?,
+        canRetryWithSameId: Boolean
+    ) {
+        onFailure(code, message)
+    }
+
+    /**
      * Headless mode structured progress event.
      *
      * This callback is only used when Taplink emits the richer Headless event payload.

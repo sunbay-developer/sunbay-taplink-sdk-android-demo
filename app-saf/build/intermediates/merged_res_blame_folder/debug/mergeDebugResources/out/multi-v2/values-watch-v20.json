@@ -1,0 +1,20 @@
+{
+    "logs": [
+        {
+            "outputFile": "com.sunmi.tapro.taplink.saf.app-saf-mergeDebugResources-74:/values-watch-v20/values-watch-v20.xml",
+            "map": [
+                {
+                    "source": "/Users/sm4306/.gradle/caches/8.13/transforms/cdad0f3ec4efafa7d027cff41e2f6deb/transformed/appcompat-1.7.1/res/values-watch-v20/values-watch-v20.xml",
+                    "from": {
+                        "startLines": "2,5,8",
+                        "startColumns": "4,4,4",
+                        "startOffsets": "55,214,385",
+                        "endLines": "4,7,10",
+                        "endColumns": "12,12,12",
+                        "endOffsets": "209,380,553"
+                    }
+                }
+            ]
+        }
+    ]
+}

@@ -980,6 +980,45 @@ class TransactionListViewModel(
                     )
                 }
             }
+
+            override fun onSafPendingBlocked(
+                code: String,
+                message: String,
+                summary: com.sunmi.tapro.taplink.demo.service.SafPendingSummary?,
+                canRetryWithSameId: Boolean
+            ) {
+                android.util.Log.w(
+                    TAG,
+                    "Batch close blocked by SAF Pending ($code): $transactionRequestId, " +
+                        "pending=${summary?.pendingCount}, retryable=$canRetryWithSameId"
+                )
+                // 317 = 本地仍有待上传/接收未知的 SAF 交易，批结未启动。
+                // 引导：先上传清空 Pending，再用原批结请求 ID 重试。
+                transactionRepository.updateTransactionStatus(
+                    transactionRequestId = transactionRequestId,
+                    status = TransactionStatus.FAILED,
+                    errorCode = code,
+                    errorMessage = message
+                )
+                val guidance = buildString {
+                    append("Batch close blocked: local SAF transactions are still pending.")
+                    summary?.let {
+                        append("\nPending count: ${it.pendingCount}")
+                        append("\nPending amount: ${com.sunmi.tapro.taplink.demo.util.SafAmountFormatter.centsToUsdCurrency(it.totalAmount)}")
+                        append("\nUnknown reception: ${it.receiveUnknownCount}")
+                    }
+                    append("\nUpload all pending SAF transactions first, then retry batch close")
+                    if (canRetryWithSameId) append(" with the same request ID.")
+                }
+                _state.update {
+                    it.copy(
+                        batchCloseInProgress = false,
+                        showBatchCloseResultDialog = true,
+                        batchCloseResult = null,
+                        batchCloseError = guidance
+                    )
+                }
+            }
             
             override fun onProgress(status: String, message: String) {
                 android.util.Log.d(TAG, "Batch close progress: $transactionRequestId - $status: $message")

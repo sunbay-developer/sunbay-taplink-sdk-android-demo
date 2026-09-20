@@ -113,6 +113,7 @@ class SettingsViewModel(
             is SettingsIntent.UpdateSdkAppId -> updateSdkAppId(intent.appId)
             is SettingsIntent.UpdateSdkMerchantId -> updateSdkMerchantId(intent.merchantId)
             is SettingsIntent.UpdateSdkSecretKey -> updateSdkSecretKey(intent.secretKey)
+            is SettingsIntent.UpdateSdkTimeout -> updateSdkTimeout(intent.timeout)
             is SettingsIntent.SwitchSdkEnvironment -> switchSdkEnvironment(intent.environment)
             is SettingsIntent.ApplySdkConfig -> applySdkConfig()
             is SettingsIntent.RefreshProfile -> refreshProfile()
@@ -278,6 +279,7 @@ class SettingsViewModel(
                         sdkAppId = sdkConfig.appId,
                         sdkMerchantId = sdkConfig.merchantId,
                         sdkSecretKey = "", // Don't load existing secret key for security
+                        sdkTimeout = sdkConfig.timeoutSeconds.toString(),
                         sdkSecretKeyChanged = false,
                         hasExistingSecretKey = sdkConfig.secretKey.isNotBlank(), // Track if secret key exists
                         tipConfigEnabled = tipConfig.enabled,
@@ -471,6 +473,12 @@ class SettingsViewModel(
                 sdkSecretKeyChanged = true // Mark that user has entered a new secret key
             ) 
         }
+    }
+
+    private fun updateSdkTimeout(timeout: String) {
+        // Only accept digits so the value stays a valid seconds count; allow empty while editing.
+        val sanitized = timeout.filter { it.isDigit() }
+        _state.update { it.copy(sdkTimeout = sanitized) }
     }
 
     private fun switchSdkEnvironment(environment: SdkEnvironment) {
@@ -871,6 +879,11 @@ class SettingsViewModel(
             val currentState = _state.value
             val appId = currentState.sdkAppId.trim()
             val merchantId = currentState.sdkMerchantId.trim()
+
+            // Parse timeout (seconds). Empty or invalid falls back to the SDK default.
+            val timeoutSeconds = currentState.sdkTimeout.trim().toIntOrNull()
+                ?.takeIf { it > 0 }
+                ?: TaplinkSdkPreferences.DEFAULT_TIMEOUT_SECONDS
             
             // Determine which secret key to use:
             // - If user entered a new key, use it
@@ -904,7 +917,8 @@ class SettingsViewModel(
                 val config = TaplinkSdkPreferences.SdkConfig(
                     appId = appId,
                     merchantId = merchantId,
-                    secretKey = secretKey
+                    secretKey = secretKey,
+                    timeoutSeconds = timeoutSeconds
                 )
 
                 TaplinkSdkPreferences.saveConfig(context, config)
@@ -920,6 +934,7 @@ class SettingsViewModel(
                         isApplyingSdkConfig = false,
                         sdkSecretKey = "", // Clear the secret key field after saving
                         sdkSecretKeyChanged = false,
+                        sdkTimeout = timeoutSeconds.toString(),
                         hasExistingSecretKey = secretKey.isNotBlank(),
                         message = Message(
                             type = if (initOk) MessageType.SUCCESS else MessageType.ERROR,
