@@ -71,6 +71,14 @@ sealed class TransactionDetailIntent {
      * Query transaction status from payment terminal
      */
     object QueryTransaction : TransactionDetailIntent()
+
+    object UploadSafTransaction : TransactionDetailIntent()
+
+    object RequestVoidSafTransaction : TransactionDetailIntent()
+
+    object ConfirmVoidSafTransaction : TransactionDetailIntent()
+
+    object DismissSafVoidConfirmation : TransactionDetailIntent()
     
     /**
      * Toggle card information expanded state

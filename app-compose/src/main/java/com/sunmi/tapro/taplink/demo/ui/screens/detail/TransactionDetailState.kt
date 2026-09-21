@@ -5,6 +5,7 @@ import com.sunmi.tapro.taplink.demo.model.OrderItem
 import com.sunmi.tapro.taplink.demo.model.Transaction
 import com.sunmi.tapro.taplink.demo.model.TransactionStatus
 import com.sunmi.tapro.taplink.demo.model.TransactionType
+import com.sunmi.tapro.taplink.demo.service.SafStatusOption
 
 /**
  * Transaction Detail Screen State
@@ -30,6 +31,8 @@ data class TransactionDetailState(
     val showOperationDialog: Boolean = false,
     val currentOperationType: TransactionType? = null,
     val isCardInfoExpanded: Boolean = false,
+    val isSafOperationInProgress: Boolean = false,
+    val showSafVoidConfirmation: Boolean = false,
     
     // Error/Info messages
     val message: Message? = null,
@@ -74,6 +77,11 @@ data class TransactionDetailState(
     fun hasAdditionalAmounts(): Boolean {
         return transaction?.hasAdditionalAmounts() == true
     }
+
+    fun canManagePendingSaf(): Boolean =
+        transaction?.let {
+            it.offlineApproved && it.safStatus == SafStatusOption.PENDING
+        } == true
     
     /**
      * Check if operation requires amount input

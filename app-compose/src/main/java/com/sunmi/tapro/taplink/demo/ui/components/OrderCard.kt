@@ -109,7 +109,16 @@ fun OrderCard(
                         }
                         Spacer(modifier = Modifier.width(10.dp))
                         Text(
-                            text = "${orderGroup.primaryTransaction.getDisplayName()} • ${formatTime(orderGroup.latestTimestamp)}",
+                            text = buildString {
+                                append(orderGroup.primaryTransaction.getDisplayName())
+                                orderGroup.primaryTransaction.safStatus?.let {
+                                    append(" · SAF ${it.name}")
+                                }
+                                if (orderGroup.primaryTransaction.offlineApproved) {
+                                    append(" · Offline")
+                                }
+                                append(" • ${formatTime(orderGroup.latestTimestamp)}")
+                            },
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Normal,
                             color = MaterialTheme.colorScheme.onSurfaceVariant

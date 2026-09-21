@@ -32,10 +32,14 @@ fun TransactionDetailTableScreen(
     availableOperations: List<TransactionType>,
     isLoading: Boolean,
     isQuerying: Boolean,
+    canManagePendingSaf: Boolean,
+    isSafOperationInProgress: Boolean,
     labelOverrides: Map<TransactionType, String>,
     onToggleCardInfo: () -> Unit,
     onPerformOperation: (TransactionType) -> Unit,
-    onQueryTransaction: () -> Unit
+    onQueryTransaction: () -> Unit,
+    onUploadSaf: () -> Unit,
+    onVoidSaf: () -> Unit
 ) {
     Column(modifier = Modifier.fillMaxSize()) {
         TransactionHeader(transaction = transaction, compact = true)
@@ -97,6 +101,10 @@ fun TransactionDetailTableScreen(
                             labelOverrides = labelOverrides,
                             onPerformOperation = onPerformOperation,
                             onQueryClick = onQueryTransaction,
+                            showSafActions = canManagePendingSaf,
+                            isSafOperationInProgress = isSafOperationInProgress,
+                            onUploadSaf = onUploadSaf,
+                            onVoidSaf = onVoidSaf,
                             modifier = Modifier.fillMaxWidth()
                         )
                     }
