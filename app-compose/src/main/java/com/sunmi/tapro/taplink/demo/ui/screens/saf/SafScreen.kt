@@ -60,6 +60,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.sunmi.tapro.taplink.demo.model.MessageAction
+import com.sunmi.tapro.taplink.demo.service.SafModeOption
 import com.sunmi.tapro.taplink.demo.service.SafStatusOption
 import com.sunmi.tapro.taplink.demo.service.SafUploadModeOption
 import com.sunmi.tapro.taplink.demo.service.SafUploadSummary
@@ -306,6 +307,40 @@ private fun TerminalStateCard(
             )
         }
         HorizontalDivider()
+        Text(
+            text = "Sale SAF mode",
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.SemiBold
+        )
+        Text(
+            text = "Applied to Sale requests started from the home screen.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        SafModeOption.entries.forEach { mode ->
+            FilterChip(
+                selected = state.selectedSaleMode == mode,
+                onClick = { onIntent(SafIntent.SelectSaleMode(mode)) },
+                label = {
+                    Text(
+                        when (mode) {
+                            SafModeOption.DEFAULT -> "DEFAULT - online, then confirm offline"
+                            SafModeOption.ONLINE_ONLY -> "ONLINE ONLY"
+                            SafModeOption.OFFLINE_ONLY -> "OFFLINE ONLY"
+                        }
+                    )
+                },
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+        if (state.selectedSaleMode == SafModeOption.OFFLINE_ONLY && !state.offlineModeEnabled) {
+            Text(
+                text = "Enable terminal Offline mode before testing OFFLINE ONLY.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error
+            )
+        }
+        HorizontalDivider()
         val onlineStatus = state.terminalOnlineStatus
         KeyValueRow(
             label = "Online processing",
@@ -319,21 +354,10 @@ private fun TerminalStateCard(
             KeyValueRow(label = "Reason", value = it)
         }
         HorizontalDivider()
-        SettingRow(
-            title = "SAF result callback",
-            description = if (state.isResultCallbackRegistered) {
-                "Listening for SAF_UPLOADED and SAF_FINAL_RESULT events."
-            } else {
-                "Result events are disabled. Use queries to inspect status."
-            }
-        ) {
-            Switch(
-                checked = state.isResultCallbackRegistered,
-                onCheckedChange = {
-                    onIntent(SafIntent.SetResultCallbackRegistered(it))
-                }
-            )
-        }
+        KeyValueRow(
+            label = "SAF result callback",
+            value = "Active for app lifecycle",
+        )
     }
 }
 

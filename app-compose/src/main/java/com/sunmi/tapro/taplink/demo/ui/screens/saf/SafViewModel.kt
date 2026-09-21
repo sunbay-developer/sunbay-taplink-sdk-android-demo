@@ -13,8 +13,10 @@ import com.sunmi.tapro.taplink.demo.service.PaymentCallback
 import com.sunmi.tapro.taplink.demo.service.PaymentResult
 import com.sunmi.tapro.taplink.demo.service.SafCallback
 import com.sunmi.tapro.taplink.demo.service.SafConfig
+import com.sunmi.tapro.taplink.demo.service.SafModeOption
 import com.sunmi.tapro.taplink.demo.service.SafOperationError
-import com.sunmi.tapro.taplink.demo.service.SafResultListener
+import com.sunmi.tapro.taplink.demo.service.SafResultCoordinator
+import com.sunmi.tapro.taplink.demo.service.SafResultEventType
 import com.sunmi.tapro.taplink.demo.service.SafStatusOption
 import com.sunmi.tapro.taplink.demo.service.SafUploadModeOption
 import com.sunmi.tapro.taplink.demo.service.SafUploadSummary
@@ -22,6 +24,7 @@ import com.sunmi.tapro.taplink.demo.service.SafUploadTask
 import com.sunmi.tapro.taplink.demo.service.TerminalOnlineStatusInfo
 import com.sunmi.tapro.taplink.demo.util.ErrorHandler
 import com.sunmi.tapro.taplink.demo.util.SafAmountFormatter
+import com.sunmi.tapro.taplink.demo.util.SafPreferences
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -37,8 +40,11 @@ class SafViewModel(
     application: Application,
     private val paymentService: PaymentService = DependencyProvider.paymentService,
     private val transactionRepository: TransactionRepository = DependencyProvider.transactionRepository,
+    private val safResultCoordinator: SafResultCoordinator = DependencyProvider.safResultCoordinator,
 ) : AndroidViewModel(application) {
-    private val _state = MutableStateFlow(SafState())
+    private val _state = MutableStateFlow(
+        SafState(selectedSaleMode = SafPreferences.getSaleMode(application))
+    )
     val state: StateFlow<SafState> = _state.asStateFlow()
     private val refreshGeneration = AtomicInteger(0)
     private val pendingGeneration = AtomicInteger(0)
@@ -47,52 +53,31 @@ class SafViewModel(
     private var taskPollingJob: Job? = null
 
     init {
-        registerSafResultListener()
+        observeSafResults()
         refresh()
     }
 
-    private fun registerSafResultListener() {
-        paymentService.registerSafResultListener(object : SafResultListener {
-            override fun onUploaded(result: SafUploadSummary) {
-                syncTransactionStatus(result)
-                _state.update { it.copy(lastUpload = result, message = infoMessage("SAF Uploaded", result.transactionRequestId)) }
+    private fun observeSafResults() {
+        viewModelScope.launch {
+            safResultCoordinator.latestEvent.collect { event ->
+                event ?: return@collect
+                val title = when (event.type) {
+                    SafResultEventType.UPLOADED -> "SAF Uploaded"
+                    SafResultEventType.FINAL_RESULT -> "SAF Final Result"
+                }
+                _state.update {
+                    it.copy(
+                        lastUpload = event.result,
+                        message = infoMessage(title, event.result.transactionRequestId),
+                    )
+                }
                 refresh()
             }
-
-            override fun onFinalResult(result: SafUploadSummary) {
-                syncTransactionStatus(result)
-                _state.update { it.copy(lastUpload = result, message = infoMessage("SAF Final Result", result.transactionRequestId)) }
-                refresh()
-            }
-        })
-        _state.update { it.copy(isResultCallbackRegistered = true) }
-    }
-
-    private fun syncTransactionStatus(result: SafUploadSummary) {
-        val transactionStatus = resolveSafTransactionStatus(
-            offlineApproved = result.offlineApproved,
-            safStatus = result.safStatus,
-        ) ?: return
-        transactionRepository.updateTransactionWithAmounts(
-            transactionRequestId = result.transactionRequestId,
-            status = transactionStatus,
-            transactionId = result.transactionId,
-            authCode = result.authCode,
-            errorCode = result.transactionResultCode,
-            errorMessage = result.transactionResultMsg,
-            orderAmount = result.baseAmount ?: result.amount,
-            totalAmount = result.totalAmount?.takeIf { it.signum() > 0 },
-            tipAmount = result.tipAmount,
-            batchNo = result.batchNo,
-            offlineApproved = result.offlineApproved,
-            safStatus = result.safStatus,
-            safDetail = result.statusDescription,
-        )
+        }
     }
 
     override fun onCleared() {
         taskPollingJob?.cancel()
-        paymentService.removeSafResultListener()
         super.onCleared()
     }
 
@@ -100,10 +85,9 @@ class SafViewModel(
         when (intent) {
             SafIntent.Refresh -> refresh()
             is SafIntent.SetOfflineMode -> setOfflineMode(intent.enabled)
+            is SafIntent.SelectSaleMode -> selectSaleMode(intent.mode)
             is SafIntent.SaveConfig -> saveConfig(intent)
             is SafIntent.SetUploadMode -> setUploadMode(intent.modeName)
-            is SafIntent.SetResultCallbackRegistered ->
-                setResultCallbackRegistered(intent.registered)
             is SafIntent.ToggleStatus -> toggleStatus(intent.status)
             is SafIntent.SetHistoryRange -> setHistoryRange(intent.range)
             SafIntent.QueryTransactions -> queryTransactions()
@@ -147,15 +131,6 @@ class SafViewModel(
                 _state.update { it.copy(pendingPage = value, pendingPageNo = value.pageNo) }
             }
         )
-    }
-
-    private fun setResultCallbackRegistered(registered: Boolean) {
-        if (registered) {
-            registerSafResultListener()
-        } else {
-            paymentService.removeSafResultListener()
-            _state.update { it.copy(isResultCallbackRegistered = false) }
-        }
     }
 
     private fun loadPendingPage(pageNo: Int) {
@@ -202,6 +177,11 @@ class SafViewModel(
                 )
             }
         })
+    }
+
+    private fun selectSaleMode(mode: SafModeOption) {
+        SafPreferences.setSaleMode(getApplication(), mode)
+        _state.update { it.copy(selectedSaleMode = mode) }
     }
 
     private fun saveConfig(intent: SafIntent.SaveConfig) {

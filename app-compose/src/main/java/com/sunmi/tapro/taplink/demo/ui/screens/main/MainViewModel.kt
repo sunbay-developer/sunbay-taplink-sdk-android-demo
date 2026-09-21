@@ -26,6 +26,7 @@ import com.sunmi.tapro.taplink.demo.service.PaymentService
 import com.sunmi.tapro.taplink.demo.service.SafCallback
 import com.sunmi.tapro.taplink.demo.service.SafModeOption
 import com.sunmi.tapro.taplink.demo.service.SafOperationError
+import com.sunmi.tapro.taplink.demo.util.SafPreferences
 import com.sunmi.tapro.taplink.sdk.model.common.PaymentCategory
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -114,7 +115,6 @@ class MainViewModel(
             is MainIntent.ProcessPayment -> processPayment()
             is MainIntent.BeginCheckoutFlow -> beginCheckoutFlow()
             is MainIntent.SelectPaymentOption -> selectPaymentOption(intent.option)
-            is MainIntent.SelectSafMode -> _state.update { it.copy(selectedSafMode = intent.mode) }
             MainIntent.AcceptOfflineAcceptance -> decideOfflineAcceptance(true)
             MainIntent.RejectOfflineAcceptance -> decideOfflineAcceptance(false)
             is MainIntent.StartSecondaryTipSelection -> startSecondaryTipSelection()
@@ -134,7 +134,8 @@ class MainViewModel(
         _state.update {
             it.copy(
                 secondaryDisplayAdEnabled = ConnectionPreferences.isSecondaryDisplayAdEnabled(context),
-                secondaryDisplayRefreshTick = it.secondaryDisplayRefreshTick + 1
+                secondaryDisplayRefreshTick = it.secondaryDisplayRefreshTick + 1,
+                selectedSafMode = SafPreferences.getSaleMode(context)
             )
         }
         refreshSafOfflineMode()
@@ -259,11 +260,7 @@ class MainViewModel(
                 if (safModeGeneration.get() == generation &&
                     _state.value.connectionStatus is ConnectionState.Connected
                 ) {
-                    _state.update {
-                        it.copy(
-                            safOfflineModeEnabled = result
-                        )
-                    }
+                    _state.update { it.copy(safOfflineModeEnabled = result) }
                 }
             }
 
@@ -280,7 +277,7 @@ class MainViewModel(
         safModeGeneration.incrementAndGet()
         _state.update { it.copy(safOfflineModeEnabled = null) }
     }
-     
+
     // Intent Handlers
     
     /**

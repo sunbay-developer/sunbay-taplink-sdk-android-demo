@@ -43,6 +43,9 @@ class TaplinkDemoApplication : Application() {
 
         // Initialize SDK once at application level to ensure consistent configuration
         initializeTaplinkSDK()
+
+        // Keep SAF upload notifications active for the entire app lifecycle.
+        initializeSafResultSync()
         
         // Initialize connection manager and establish connection
         initializeConnectionManager()
@@ -55,6 +58,9 @@ class TaplinkDemoApplication : Application() {
     }
     
     override fun onTerminate() {
+        if (DependencyProvider.isInitialized()) {
+            DependencyProvider.safResultCoordinator.close()
+        }
         super.onTerminate()
         // Cancel all coroutines when application terminates
         applicationScope.cancel()
@@ -179,6 +185,15 @@ class TaplinkDemoApplication : Application() {
             // Don't throw - connection errors should be handled gracefully
             // The ConnectionManager will update its state to Error, which will be
             // observed by UI components
+        }
+    }
+
+    private fun initializeSafResultSync() {
+        try {
+            DependencyProvider.safResultCoordinator.start()
+            Log.d(TAG, "SAF result synchronization initialized")
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to initialize SAF result synchronization", e)
         }
     }
     

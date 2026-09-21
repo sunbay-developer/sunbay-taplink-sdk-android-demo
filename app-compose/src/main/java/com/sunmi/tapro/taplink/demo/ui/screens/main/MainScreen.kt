@@ -27,7 +27,6 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.sunmi.tapro.taplink.demo.model.*
 import com.sunmi.tapro.taplink.demo.service.ConnectionState
-import com.sunmi.tapro.taplink.demo.service.SafModeOption
 import com.sunmi.tapro.taplink.demo.di.DependencyProvider
 import com.sunmi.tapro.taplink.demo.ui.components.*
 import com.sunmi.tapro.taplink.demo.ui.secondary.SecondaryOrderLine
@@ -329,10 +328,7 @@ fun MainScreen(
                         isLoading = state.isInitiatingPayment,
                         selectedOption = state.selectedPaymentOption,
                         onPay = onPayClick,
-                        onSelectOption = { option -> viewModel.handleIntent(MainIntent.SelectPaymentOption(option)) },
-                        selectedSafMode = state.selectedSafMode,
-                        safOfflineModeEnabled = state.safOfflineModeEnabled,
-                        onSelectSafMode = { viewModel.handleIntent(MainIntent.SelectSafMode(it)) }
+                        onSelectOption = { option -> viewModel.handleIntent(MainIntent.SelectPaymentOption(option)) }
                     )
                 }
             }
@@ -600,13 +596,9 @@ private fun ModernPaymentButton(
     isLoading: Boolean,
     selectedOption: PaymentOption,
     onPay: () -> Unit,
-    onSelectOption: (PaymentOption) -> Unit,
-    selectedSafMode: SafModeOption,
-    safOfflineModeEnabled: Boolean?,
-    onSelectSafMode: (SafModeOption) -> Unit
+    onSelectOption: (PaymentOption) -> Unit
 ) {
     var expanded by remember { mutableStateOf(false) }
-    var safExpanded by remember { mutableStateOf(false) }
     val groupedOptions = PaymentOption.entries
         .groupBy { it.group }
 
@@ -719,58 +711,6 @@ private fun ModernPaymentButton(
                                     )
                                 }
                             } else null
-                        )
-                    }
-                }
-                Row(
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text("SAF:", style = MaterialTheme.typography.labelMedium)
-                    TextButton(onClick = { safExpanded = true }) {
-                        Text(
-                            when (selectedSafMode) {
-                                SafModeOption.DEFAULT -> "DEFAULT (ONLINE THEN CONFIRM)"
-                                SafModeOption.ONLINE_ONLY -> "ONLINE ONLY"
-                                SafModeOption.OFFLINE_ONLY -> "OFFLINE ONLY"
-                            }
-                        )
-                    }
-                    DropdownMenu(
-                        expanded = safExpanded,
-                        onDismissRequest = { safExpanded = false }
-                    ) {
-                        SafModeOption.entries.forEach { mode ->
-                            DropdownMenuItem(
-                                text = {
-                                    Text(
-                                        when (mode) {
-                                            SafModeOption.DEFAULT -> "DEFAULT (ONLINE THEN CONFIRM)"
-                                            SafModeOption.ONLINE_ONLY -> "ONLINE ONLY"
-                                            SafModeOption.OFFLINE_ONLY -> "OFFLINE ONLY"
-                                        }
-                                    )
-                                },
-                                onClick = {
-                                    onSelectSafMode(mode)
-                                    safExpanded = false
-                                }
-                            )
-                        }
-                    }
-                    if (selectedSafMode == SafModeOption.OFFLINE_ONLY) {
-                        Text(
-                            text = when (safOfflineModeEnabled) {
-                                true -> "Terminal Offline Mode is enabled. Sale will be stored locally."
-                                false -> "Enable terminal Offline Mode on the SAF screen before testing."
-                                null -> "Terminal Offline Mode is unknown. Refresh the connection before testing."
-                            },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = if (safOfflineModeEnabled == true) {
-                                MaterialTheme.colorScheme.primary
-                            } else {
-                                MaterialTheme.colorScheme.error
-                            },
-                            modifier = Modifier.padding(top = 4.dp)
                         )
                     }
                 }

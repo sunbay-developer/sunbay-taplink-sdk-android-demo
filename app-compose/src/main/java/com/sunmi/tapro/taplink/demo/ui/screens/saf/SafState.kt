@@ -4,6 +4,7 @@ import com.sunmi.tapro.taplink.demo.model.Message
 import com.sunmi.tapro.taplink.demo.service.SafConfig
 import com.sunmi.tapro.taplink.demo.service.SafPendingPage
 import com.sunmi.tapro.taplink.demo.service.SafResultListener
+import com.sunmi.tapro.taplink.demo.service.SafModeOption
 import com.sunmi.tapro.taplink.demo.service.SafTransactionsPage
 import com.sunmi.tapro.taplink.demo.service.SafUploadModeOption
 import com.sunmi.tapro.taplink.demo.service.SafUploadSummary
@@ -19,6 +20,7 @@ enum class SafHistoryRange {
 
 data class SafState(
     val offlineModeEnabled: Boolean = false,
+    val selectedSaleMode: SafModeOption = SafModeOption.DEFAULT,
     val terminalOnlineStatus: TerminalOnlineStatusInfo? = null,
     val safConfig: SafConfig? = null,
     val uploadMode: SafUploadModeOption = SafUploadModeOption.AUTO,
@@ -35,7 +37,6 @@ data class SafState(
     val isUploading: Boolean = false,
     val isVoiding: Boolean = false,
     val isRefreshingTask: Boolean = false,
-    val isResultCallbackRegistered: Boolean = false,
     val isAutoPollingTask: Boolean = false,
     val message: Message? = null
 )
