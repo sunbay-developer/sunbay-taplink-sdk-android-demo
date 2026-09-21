@@ -331,6 +331,7 @@ fun MainScreen(
                         onPay = onPayClick,
                         onSelectOption = { option -> viewModel.handleIntent(MainIntent.SelectPaymentOption(option)) },
                         selectedSafMode = state.selectedSafMode,
+                        safOfflineModeEnabled = state.safOfflineModeEnabled,
                         onSelectSafMode = { viewModel.handleIntent(MainIntent.SelectSafMode(it)) }
                     )
                 }
@@ -601,6 +602,7 @@ private fun ModernPaymentButton(
     onPay: () -> Unit,
     onSelectOption: (PaymentOption) -> Unit,
     selectedSafMode: SafModeOption,
+    safOfflineModeEnabled: Boolean?,
     onSelectSafMode: (SafModeOption) -> Unit
 ) {
     var expanded by remember { mutableStateOf(false) }
@@ -754,6 +756,22 @@ private fun ModernPaymentButton(
                                 }
                             )
                         }
+                    }
+                    if (selectedSafMode == SafModeOption.OFFLINE_ONLY) {
+                        Text(
+                            text = when (safOfflineModeEnabled) {
+                                true -> "Terminal Offline Mode is enabled. Sale will be stored locally."
+                                false -> "Enable terminal Offline Mode on the SAF screen before testing."
+                                null -> "Terminal Offline Mode is unknown. Refresh the connection before testing."
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = if (safOfflineModeEnabled == true) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.error
+                            },
+                            modifier = Modifier.padding(top = 4.dp)
+                        )
                     }
                 }
             }

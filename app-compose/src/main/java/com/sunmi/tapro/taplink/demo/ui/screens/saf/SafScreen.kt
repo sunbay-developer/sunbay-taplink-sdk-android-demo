@@ -163,6 +163,9 @@ fun SafScreen(
                             TerminalStateCard(state, onIntent)
                         }
                         item {
+                            ScenarioCoverageCard()
+                        }
+                        item {
                             SafConfigurationCard(
                                 state = state,
                                 singleLimit = singleLimit,
@@ -218,6 +221,7 @@ fun SafScreen(
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     item { TerminalStateCard(state, onIntent) }
+                    item { ScenarioCoverageCard() }
                     item {
                         SafConfigurationCard(
                             state = state,
@@ -314,6 +318,40 @@ private fun TerminalStateCard(
         onlineStatus?.reason?.takeIf(String::isNotBlank)?.let {
             KeyValueRow(label = "Reason", value = it)
         }
+        HorizontalDivider()
+        SettingRow(
+            title = "SAF result callback",
+            description = if (state.isResultCallbackRegistered) {
+                "Listening for SAF_UPLOADED and SAF_FINAL_RESULT events."
+            } else {
+                "Result events are disabled. Use queries to inspect status."
+            }
+        ) {
+            Switch(
+                checked = state.isResultCallbackRegistered,
+                onCheckedChange = {
+                    onIntent(SafIntent.SetResultCallbackRegistered(it))
+                }
+            )
+        }
+    }
+}
+
+@Composable
+private fun ScenarioCoverageCard() {
+    SafSectionCard(
+        title = "SAF Scenario Coverage",
+        subtitle = "Use these flows to exercise every SDK SAF behavior.",
+        icon = Icons.Default.Sync
+    ) {
+        Text("1. DEFAULT: disable terminal connectivity, start Sale, then accept or reject the prompt.")
+        Text("2. OFFLINE_ONLY: create a Pending transaction without attempting online authorization.")
+        Text("3. ONLINE_ONLY: verify an offline terminal returns a communication failure without storing SAF.")
+        Text("4. Pending: select an item below to upload or void it before upload.")
+        Text("5. Upload all: start a task and observe automatic polling until completion.")
+        Text("6. Result events: keep the callback enabled and upload in AUTO or MANUAL mode.")
+        Text("7. Error 306: use transaction Query before deciding whether another operation is safe.")
+        Text("8. Error 317: run Batch Close from Transactions, clear Pending SAF, then retry.")
     }
 }
 
@@ -431,6 +469,13 @@ private fun PendingTransactionsCard(
                 )
             }
         }
+        PageControls(
+            pageNo = state.pendingPageNo,
+            canGoNext = pending != null &&
+                state.pendingPageNo * pending.pageSize < pending.totalCount,
+            onPrevious = { onIntent(SafIntent.PreviousPendingPage) },
+            onNext = { onIntent(SafIntent.NextPendingPage) },
+        )
         OutlinedTextField(
             value = transactionRequestId,
             onValueChange = onTransactionRequestIdChange,
@@ -497,6 +542,26 @@ private fun TransactionHistoryCard(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
+            SafHistoryRange.entries.forEach { range ->
+                FilterChip(
+                    selected = state.historyRange == range,
+                    onClick = { onIntent(SafIntent.SetHistoryRange(range)) },
+                    label = {
+                        Text(
+                            when (range) {
+                                SafHistoryRange.ALL_TIME -> "All"
+                                SafHistoryRange.LAST_24_HOURS -> "24 hours"
+                                SafHistoryRange.LAST_7_DAYS -> "7 days"
+                            }
+                        )
+                    }
+                )
+            }
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
             listOf(
                 SafStatusOption.PROCESSING,
                 SafStatusOption.APPROVED,
@@ -536,6 +601,13 @@ private fun TransactionHistoryCard(
             )
             history.items.forEach { SafTransactionRow(it) }
         }
+        PageControls(
+            pageNo = state.historyPageNo,
+            canGoNext = history != null &&
+                state.historyPageNo * history.pageSize < history.totalCount,
+            onPrevious = { onIntent(SafIntent.PreviousHistoryPage) },
+            onNext = { onIntent(SafIntent.NextHistoryPage) },
+        )
     }
 }
 
@@ -603,12 +675,47 @@ private fun UploadTaskCard(
             )
             KeyValueRow(label = "Pending", value = task.pendingCount.toString())
             KeyValueRow(label = "Failed", value = task.failedCount.toString())
+            KeyValueRow(
+                label = "Automatic polling",
+                value = if (state.isAutoPollingTask) "Active" else "Stopped"
+            )
             if (task.totalCount > 0) {
                 LinearProgressIndicator(
                     progress = { task.processedCount.toFloat() / task.totalCount.toFloat() },
                     modifier = Modifier.fillMaxWidth()
                 )
             }
+        }
+
+    }
+}
+
+@Composable
+private fun PageControls(
+    pageNo: Int,
+    canGoNext: Boolean,
+    onPrevious: () -> Unit,
+    onNext: () -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        OutlinedButton(
+            onClick = rememberDebouncedClick(onClick = onPrevious),
+            modifier = Modifier.weight(1f),
+            enabled = pageNo > 1,
+        ) {
+            Text("Previous")
+        }
+        Text("Page $pageNo", style = MaterialTheme.typography.labelLarge)
+        OutlinedButton(
+            onClick = rememberDebouncedClick(onClick = onNext),
+            modifier = Modifier.weight(1f),
+            enabled = canGoNext,
+        ) {
+            Text("Next")
         }
     }
 }

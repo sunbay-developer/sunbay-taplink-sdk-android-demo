@@ -22,10 +22,14 @@ import com.sunmi.tapro.taplink.demo.service.SafUploadTask
 import com.sunmi.tapro.taplink.demo.service.TerminalOnlineStatusInfo
 import com.sunmi.tapro.taplink.demo.util.ErrorHandler
 import com.sunmi.tapro.taplink.demo.util.SafAmountFormatter
+import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import java.math.BigDecimal
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -37,8 +41,17 @@ class SafViewModel(
     private val _state = MutableStateFlow(SafState())
     val state: StateFlow<SafState> = _state.asStateFlow()
     private val refreshGeneration = AtomicInteger(0)
+    private val pendingGeneration = AtomicInteger(0)
+    private val historyGeneration = AtomicInteger(0)
+    private val taskGeneration = AtomicInteger(0)
+    private var taskPollingJob: Job? = null
 
     init {
+        registerSafResultListener()
+        refresh()
+    }
+
+    private fun registerSafResultListener() {
         paymentService.registerSafResultListener(object : SafResultListener {
             override fun onUploaded(result: SafUploadSummary) {
                 syncTransactionStatus(result)
@@ -52,8 +65,7 @@ class SafViewModel(
                 refresh()
             }
         })
-        _state.update { it.copy(isRegistered = true) }
-        refresh()
+        _state.update { it.copy(isResultCallbackRegistered = true) }
     }
 
     private fun syncTransactionStatus(result: SafUploadSummary) {
@@ -79,6 +91,7 @@ class SafViewModel(
     }
 
     override fun onCleared() {
+        taskPollingJob?.cancel()
         paymentService.removeSafResultListener()
         super.onCleared()
     }
@@ -89,8 +102,15 @@ class SafViewModel(
             is SafIntent.SetOfflineMode -> setOfflineMode(intent.enabled)
             is SafIntent.SaveConfig -> saveConfig(intent)
             is SafIntent.SetUploadMode -> setUploadMode(intent.modeName)
+            is SafIntent.SetResultCallbackRegistered ->
+                setResultCallbackRegistered(intent.registered)
             is SafIntent.ToggleStatus -> toggleStatus(intent.status)
+            is SafIntent.SetHistoryRange -> setHistoryRange(intent.range)
             SafIntent.QueryTransactions -> queryTransactions()
+            SafIntent.PreviousPendingPage -> loadPendingPage(_state.value.pendingPageNo - 1)
+            SafIntent.NextPendingPage -> loadPendingPage(_state.value.pendingPageNo + 1)
+            SafIntent.PreviousHistoryPage -> queryTransactions(_state.value.historyPageNo - 1)
+            SafIntent.NextHistoryPage -> queryTransactions(_state.value.historyPageNo + 1)
             is SafIntent.UploadOne -> uploadOne(intent.transactionRequestId)
             is SafIntent.VoidPending -> voidPending(intent.transactionRequestId)
             is SafIntent.StartUploadAll -> startUploadAll(intent.operationId)
@@ -120,10 +140,56 @@ class SafViewModel(
         paymentService.getSafUploadMode(refreshCallback(generation, completeRequest) { value ->
             _state.update { it.copy(uploadMode = value) }
         })
-        paymentService.listSafPending(1, 20, refreshCallback(generation, completeRequest) { value ->
-            _state.update { it.copy(pendingPage = value) }
-        })
+        paymentService.listSafPending(
+            _state.value.pendingPageNo,
+            PAGE_SIZE,
+            refreshCallback(generation, completeRequest) { value ->
+                _state.update { it.copy(pendingPage = value, pendingPageNo = value.pageNo) }
+            }
+        )
     }
+
+    private fun setResultCallbackRegistered(registered: Boolean) {
+        if (registered) {
+            registerSafResultListener()
+        } else {
+            paymentService.removeSafResultListener()
+            _state.update { it.copy(isResultCallbackRegistered = false) }
+        }
+    }
+
+    private fun loadPendingPage(pageNo: Int) {
+        if (pageNo < 1) return
+        val generation = pendingGeneration.incrementAndGet()
+        _state.update { it.copy(isLoading = true) }
+        paymentService.listSafPending(pageNo, PAGE_SIZE, callback(
+            onSuccess = { value ->
+                if (pendingGeneration.get() == generation) {
+                    _state.update {
+                        it.copy(
+                            pendingPage = value,
+                            pendingPageNo = value.pageNo,
+                            isLoading = false,
+                        )
+                    }
+                }
+            },
+            onFailure = { error ->
+                if (pendingGeneration.get() == generation) showError(error)
+            },
+        ))
+    }
+
+    private fun setHistoryRange(range: SafHistoryRange) {
+        _state.update { it.copy(historyRange = range, historyPageNo = 1) }
+    }
+
+    private fun historyTimeRange(now: Long = System.currentTimeMillis()): Pair<Long?, Long?> =
+        when (_state.value.historyRange) {
+            SafHistoryRange.ALL_TIME -> null to null
+            SafHistoryRange.LAST_24_HOURS -> now - 24 * 60 * 60 * 1000L to now
+            SafHistoryRange.LAST_7_DAYS -> now - 7 * 24 * 60 * 60 * 1000L to now
+        }
 
     private fun setOfflineMode(enabled: Boolean) {
         _state.update { it.copy(isLoading = true) }
@@ -195,14 +261,28 @@ class SafViewModel(
         }
     }
 
-    private fun queryTransactions() {
+    private fun queryTransactions(pageNo: Int = 1) {
+        if (pageNo < 1) return
+        val generation = historyGeneration.incrementAndGet()
+        val (fromTime, toTime) = historyTimeRange()
         paymentService.listSafTransactions(
-            pageNo = 1,
-            pageSize = 20,
-            fromTime = null,
-            toTime = null,
+            pageNo = pageNo,
+            pageSize = PAGE_SIZE,
+            fromTime = fromTime,
+            toTime = toTime,
             statuses = _state.value.selectedStatuses.toList(),
-            callback = callback { value -> _state.update { it.copy(transactionsPage = value) } }
+            callback = callback(
+                onSuccess = { value ->
+                    if (historyGeneration.get() == generation) {
+                        _state.update {
+                            it.copy(transactionsPage = value, historyPageNo = value.pageNo)
+                        }
+                    }
+                },
+                onFailure = { error ->
+                    if (historyGeneration.get() == generation) showError(error)
+                },
+            )
         )
     }
 
@@ -273,6 +353,7 @@ class SafViewModel(
         _state.update { it.copy(isUploading = true) }
         paymentService.startSafUploadAll(operationId, callback { value ->
             _state.update { it.copy(uploadTask = value, isUploading = false, message = successMessage("Upload task started")) }
+            scheduleTaskPolling(value)
         })
     }
 
@@ -280,7 +361,40 @@ class SafViewModel(
         _state.update { it.copy(isRefreshingTask = true) }
         paymentService.getSafUploadTask(uploadTaskId, operationId, callback { value ->
             _state.update { it.copy(uploadTask = value, isRefreshingTask = false) }
+            scheduleTaskPolling(value)
         })
+    }
+
+    private fun scheduleTaskPolling(task: SafUploadTask) {
+        taskPollingJob?.cancel()
+        if (task.status != com.sunmi.tapro.taplink.demo.service.SafUploadTaskStatusOption.RUNNING) {
+            _state.update { it.copy(isAutoPollingTask = false) }
+            return
+        }
+        val generation = taskGeneration.incrementAndGet()
+        _state.update { it.copy(isAutoPollingTask = true) }
+        taskPollingJob = viewModelScope.launch {
+            delay(TASK_POLL_INTERVAL_MS)
+            if (taskGeneration.get() != generation) return@launch
+            paymentService.getSafUploadTask(
+                uploadTaskId = task.uploadTaskId,
+                operationId = task.operationId,
+                callback = callback(
+                    onSuccess = { updatedTask ->
+                        if (taskGeneration.get() == generation) {
+                            _state.update { it.copy(uploadTask = updatedTask) }
+                            scheduleTaskPolling(updatedTask)
+                        }
+                    },
+                    onFailure = { error ->
+                        if (taskGeneration.get() == generation) {
+                            _state.update { it.copy(isAutoPollingTask = false) }
+                            showError(error)
+                        }
+                    },
+                ),
+            )
+        }
     }
 
     private fun parseAmount(value: String): BigDecimal? = SafAmountFormatter.usdToCents(value)
@@ -380,4 +494,8 @@ class SafViewModel(
     private fun successMessage(content: String) =
         Message(MessageType.SUCCESS, "SAF", content, listOf(MessageAction.DISMISS))
 
+    private companion object {
+        const val PAGE_SIZE = 20
+        const val TASK_POLL_INTERVAL_MS = 1_000L
+    }
 }

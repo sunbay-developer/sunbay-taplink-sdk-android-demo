@@ -861,7 +861,7 @@ fun SdkParamsConfigDialog(
             modifier = Modifier.fillMaxWidth(),
             singleLine = true,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-            supportingText = { Text("TaplinkConfig timeout; empty or invalid falls back to 180s") },
+            supportingText = { Text("Per-request timeout in milliseconds; default is 180000ms") },
             shape = MaterialTheme.shapes.medium
         )
     }
