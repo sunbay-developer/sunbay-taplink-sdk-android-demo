@@ -974,7 +974,9 @@ class TaplinkPaymentService : PaymentService {
             tipConfig = tipConfig,
             printReceipt = printReceipt,
             signatureConfig = signatureConfig,
-            safMode = safMode?.let { SafMode.valueOf(it.name) }
+            safMode = safMode
+                ?.takeUnless { it == SafModeOption.DEFAULT }
+                ?.let { SafMode.valueOf(it.name) }
         )
         logSdkRequest("SALE_SAF", saleRequest)
         getClient().sale(saleRequest, object : SdkPaymentCallback {

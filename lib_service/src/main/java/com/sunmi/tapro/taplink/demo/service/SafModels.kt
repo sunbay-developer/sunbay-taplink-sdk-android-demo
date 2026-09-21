@@ -3,6 +3,7 @@ package com.sunmi.tapro.taplink.demo.service
 import java.math.BigDecimal
 
 enum class SafModeOption {
+    DEFAULT,
     ONLINE_ONLY,
     OFFLINE_ONLY
 }

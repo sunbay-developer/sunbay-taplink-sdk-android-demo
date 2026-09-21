@@ -36,7 +36,7 @@ data class MainState(
     
     // Payment option selection (Card-Sale, Card-Auth, EBT-SNAP, etc.)
     val selectedPaymentOption: PaymentOption = PaymentOption.CARD_SALE,
-    val selectedSafMode: SafModeOption = SafModeOption.ONLINE_ONLY,
+    val selectedSafMode: SafModeOption = SafModeOption.DEFAULT,
     val safOfflineModeEnabled: Boolean? = null,
     
     // UI control flags

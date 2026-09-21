@@ -725,7 +725,13 @@ private fun ModernPaymentButton(
                 ) {
                     Text("SAF:", style = MaterialTheme.typography.labelMedium)
                     TextButton(onClick = { safExpanded = true }) {
-                        Text(selectedSafMode.name)
+                        Text(
+                            when (selectedSafMode) {
+                                SafModeOption.DEFAULT -> "DEFAULT (ONLINE THEN CONFIRM)"
+                                SafModeOption.ONLINE_ONLY -> "ONLINE ONLY"
+                                SafModeOption.OFFLINE_ONLY -> "OFFLINE ONLY"
+                            }
+                        )
                     }
                     DropdownMenu(
                         expanded = safExpanded,
@@ -733,7 +739,15 @@ private fun ModernPaymentButton(
                     ) {
                         SafModeOption.entries.forEach { mode ->
                             DropdownMenuItem(
-                                text = { Text(mode.name) },
+                                text = {
+                                    Text(
+                                        when (mode) {
+                                            SafModeOption.DEFAULT -> "DEFAULT (ONLINE THEN CONFIRM)"
+                                            SafModeOption.ONLINE_ONLY -> "ONLINE ONLY"
+                                            SafModeOption.OFFLINE_ONLY -> "OFFLINE ONLY"
+                                        }
+                                    )
+                                },
                                 onClick = {
                                     onSelectSafMode(mode)
                                     safExpanded = false

@@ -261,12 +261,7 @@ class MainViewModel(
                 ) {
                     _state.update {
                         it.copy(
-                            safOfflineModeEnabled = result,
-                            selectedSafMode = if (result) {
-                                SafModeOption.OFFLINE_ONLY
-                            } else {
-                                SafModeOption.ONLINE_ONLY
-                            }
+                            safOfflineModeEnabled = result
                         )
                     }
                 }
