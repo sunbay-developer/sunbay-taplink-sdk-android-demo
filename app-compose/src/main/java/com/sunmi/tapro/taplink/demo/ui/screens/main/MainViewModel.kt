@@ -13,6 +13,7 @@ import com.sunmi.tapro.taplink.demo.model.Product
 import com.sunmi.tapro.taplink.demo.model.Transaction
 import com.sunmi.tapro.taplink.demo.model.TransactionStatus
 import com.sunmi.tapro.taplink.demo.model.TransactionType
+import com.sunmi.tapro.taplink.demo.model.resolveSafTransactionStatus
 import com.sunmi.tapro.taplink.demo.repository.TransactionRepository
 import com.sunmi.tapro.taplink.demo.service.ConnectionManager
 import com.sunmi.tapro.taplink.demo.service.ConnectionState
@@ -22,6 +23,9 @@ import com.sunmi.tapro.taplink.demo.service.HeadlessProgressEvent
 import com.sunmi.tapro.taplink.demo.service.PaymentCallback
 import com.sunmi.tapro.taplink.demo.service.PaymentResult
 import com.sunmi.tapro.taplink.demo.service.PaymentService
+import com.sunmi.tapro.taplink.demo.service.SafCallback
+import com.sunmi.tapro.taplink.demo.service.SafModeOption
+import com.sunmi.tapro.taplink.demo.service.SafOperationError
 import com.sunmi.tapro.taplink.sdk.model.common.PaymentCategory
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -30,6 +34,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.math.BigDecimal
 import java.math.RoundingMode
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Main Screen ViewModel
@@ -77,6 +82,7 @@ class MainViewModel(
     // MVI State
     private val _state = MutableStateFlow(MainState())
     val state: StateFlow<MainState> = _state.asStateFlow()
+    private val safModeGeneration = AtomicInteger(0)
     
     init {
         loadProducts()
@@ -108,6 +114,9 @@ class MainViewModel(
             is MainIntent.ProcessPayment -> processPayment()
             is MainIntent.BeginCheckoutFlow -> beginCheckoutFlow()
             is MainIntent.SelectPaymentOption -> selectPaymentOption(intent.option)
+            is MainIntent.SelectSafMode -> _state.update { it.copy(selectedSafMode = intent.mode) }
+            MainIntent.AcceptOfflineAcceptance -> decideOfflineAcceptance(true)
+            MainIntent.RejectOfflineAcceptance -> decideOfflineAcceptance(false)
             is MainIntent.StartSecondaryTipSelection -> startSecondaryTipSelection()
             is MainIntent.CancelSecondaryTipSelection -> cancelSecondaryTipSelection()
             is MainIntent.ApplyTipFromSecondary -> applyTipFromSecondary(intent.tipAmount)
@@ -128,6 +137,7 @@ class MainViewModel(
                 secondaryDisplayRefreshTick = it.secondaryDisplayRefreshTick + 1
             )
         }
+        refreshSafOfflineMode()
     }
 
     /**
@@ -179,8 +189,10 @@ class MainViewModel(
                                 message = null
                             )
                         }
+                        refreshSafOfflineMode()
                     }
                     is ConnectionState.Error -> {
+                        clearSafOfflineMode()
                         _state.update { currentState ->
                             currentState.copy(
                                 connectionStatus = connectionState,
@@ -199,6 +211,7 @@ class MainViewModel(
                         }
                     }
                     is ConnectionState.Disconnected -> {
+                        clearSafOfflineMode()
                         _state.update { currentState ->
                             currentState.copy(
                                 connectionStatus = connectionState,
@@ -216,6 +229,7 @@ class MainViewModel(
                         }
                     }
                     is ConnectionState.Connecting -> {
+                        clearSafOfflineMode()
                         _state.update { currentState ->
                             currentState.copy(
                                 connectionStatus = connectionState,
@@ -232,6 +246,44 @@ class MainViewModel(
                 }
             }
         }
+    }
+
+    private fun refreshSafOfflineMode() {
+        val generation = safModeGeneration.incrementAndGet()
+        if (_state.value.connectionStatus !is ConnectionState.Connected) {
+            _state.update { it.copy(safOfflineModeEnabled = null) }
+            return
+        }
+        paymentService.getOfflineMode(object : SafCallback<Boolean> {
+            override fun onSuccess(result: Boolean) {
+                if (safModeGeneration.get() == generation &&
+                    _state.value.connectionStatus is ConnectionState.Connected
+                ) {
+                    _state.update {
+                        it.copy(
+                            safOfflineModeEnabled = result,
+                            selectedSafMode = if (result) {
+                                SafModeOption.OFFLINE_ONLY
+                            } else {
+                                SafModeOption.ONLINE_ONLY
+                            }
+                        )
+                    }
+                }
+            }
+
+            override fun onFailure(error: SafOperationError) {
+                if (safModeGeneration.get() == generation) {
+                    Log.w(TAG, "Unable to refresh SAF offline mode: ${error.code} ${error.message}")
+                    _state.update { it.copy(safOfflineModeEnabled = null) }
+                }
+            }
+        })
+    }
+
+    private fun clearSafOfflineMode() {
+        safModeGeneration.incrementAndGet()
+        _state.update { it.copy(safOfflineModeEnabled = null) }
     }
      
     // Intent Handlers
@@ -399,6 +451,12 @@ class MainViewModel(
         _state.update { it.copy(selectedPaymentOption = option) }
     }
 
+    private fun decideOfflineAcceptance(accept: Boolean) {
+        val prompt = _state.value.offlineAcceptancePrompt ?: return
+        if (accept) prompt.decision.accept() else prompt.decision.reject()
+        _state.update { it.copy(offlineAcceptancePrompt = null) }
+    }
+
     /**
      * Mark the UI as waiting for tip selection from the secondary display.
      */
@@ -495,6 +553,7 @@ class MainViewModel(
                     surchargeAmount = _state.value.additionalAmounts["Surcharge"],
                     cashbackAmount = _state.value.additionalAmounts["Cashback"],
                     paymentCategory = PaymentCategory.CARD,
+                    safMode = _state.value.selectedSafMode,
                     progressStatus = "READY_TO_PAY",
                     progressMessage = "Select payment method to continue"
                 )
@@ -603,7 +662,8 @@ class MainViewModel(
                     paymentCategory = paymentCategory,
                     paymentMethodId = paymentMethodId,
                     subPaymentMethodId = subPaymentMethodId,
-                    cardNetworkType = cardNetworkType
+                    cardNetworkType = cardNetworkType,
+                    safMode = _state.value.selectedSafMode
                 )
                 
                 // Add to repository
@@ -618,7 +678,7 @@ class MainViewModel(
                 val tipConfig = com.sunmi.tapro.taplink.demo.util.TipConfigBuilder.buildFromPreferences(
                     getApplication()
                 )
-                paymentService.executeSale(
+                paymentService.executeSaleWithSaf(
                     referenceOrderId = referenceOrderId,
                     transactionRequestId = transactionRequestId,
                     amount = payableAmount,
@@ -636,7 +696,16 @@ class MainViewModel(
                     staffInfo = StaffInfoPreferences.buildSdkStaffInfo(getApplication()),
                     tipConfig = tipConfig,
                     callback = createNavigatingPaymentCallback(transactionRequestId),
-                    signatureConfig = resolveSignatureForSaleOrAuth()
+                    signatureConfig = resolveSignatureForSaleOrAuth(),
+                    safMode = _state.value.selectedSafMode,
+                    onOfflineAcceptanceRequired = { info, decision ->
+                        _state.update {
+                            it.copy(
+                                offlineAcceptancePrompt = MainState.OfflineAcceptancePrompt(info, decision),
+                                isInitiatingPayment = false
+                            )
+                        }
+                    }
                 )
 
                 // Clear order after initiating payment
@@ -1023,6 +1092,34 @@ class MainViewModel(
                     )
                 }
 
+                val safTransactionStatus = resolveSafTransactionStatus(
+                    offlineApproved = result.offlineApproved,
+                    safStatus = result.safStatus,
+                )
+                if (safTransactionStatus != null) {
+                    transactionRepository.updateTransactionWithAmounts(
+                        transactionRequestId = transactionRequestId,
+                        status = safTransactionStatus,
+                        transactionId = result.transactionId ?: result.originalTransactionId,
+                        authCode = result.authCode,
+                        errorCode = result.transactionResultCode,
+                        errorMessage = result.transactionResultMsg,
+                        orderAmount = result.amount?.orderAmount,
+                        totalAmount = result.amount?.transAmount?.takeIf { it.signum() > 0 },
+                        tipAmount = result.amount?.tipAmount ?: result.tipAmount,
+                        taxAmount = result.amount?.taxAmount,
+                        cashbackAmount = result.amount?.cashbackAmount,
+                        serviceFee = result.amount?.serviceFee,
+                        completeTime = result.completeTime,
+                        cardInfo = cardInfo,
+                        receiptJson = result.receiptJson,
+                        offlineApproved = true,
+                        safStatus = result.safStatus,
+                        safDetail = result.safDetail
+                    )
+                    return
+                }
+
                 if (result.isFailed()) {
                     transactionRepository.updateTransactionStatus(
                         transactionRequestId = transactionRequestId,
@@ -1047,7 +1144,10 @@ class MainViewModel(
                         serviceFee = result.amount?.serviceFee,
                         completeTime = result.completeTime,
                         cardInfo = cardInfo,
-                        receiptJson = result.receiptJson
+                        receiptJson = result.receiptJson,
+                        offlineApproved = result.offlineApproved,
+                        safStatus = result.safStatus,
+                        safDetail = result.safDetail
                     )
                     return
                 }
@@ -1066,7 +1166,10 @@ class MainViewModel(
                     serviceFee = result.amount?.serviceFee,
                     completeTime = result.completeTime,
                     cardInfo = cardInfo,
-                    receiptJson = result.receiptJson
+                    receiptJson = result.receiptJson,
+                    offlineApproved = result.offlineApproved,
+                    safStatus = result.safStatus,
+                    safDetail = result.safDetail
                 )
             }
             

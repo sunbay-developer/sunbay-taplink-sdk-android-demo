@@ -205,6 +205,8 @@ private fun TransactionRow(
             Text(
                 text = buildString {
                     append(transaction.getDisplayName())
+                    transaction.safStatus?.let { append(" · SAF ${it.name}") }
+                    if (transaction.offlineApproved) append(" · Offline approved")
                 },
                 fontSize = 14.sp,
                 fontWeight = FontWeight.Medium,

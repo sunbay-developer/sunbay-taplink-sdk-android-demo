@@ -9,6 +9,7 @@ import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -26,6 +27,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.sunmi.tapro.taplink.demo.model.*
 import com.sunmi.tapro.taplink.demo.service.ConnectionState
+import com.sunmi.tapro.taplink.demo.service.SafModeOption
 import com.sunmi.tapro.taplink.demo.di.DependencyProvider
 import com.sunmi.tapro.taplink.demo.ui.components.*
 import com.sunmi.tapro.taplink.demo.ui.secondary.SecondaryOrderLine
@@ -73,6 +75,7 @@ fun MainScreen(
     ),
     onNavigateToTransactionList: () -> Unit,
     onNavigateToSettings: () -> Unit,
+    onNavigateToSaf: () -> Unit,
     onNavigateToProgress: (String) -> Unit
 ) {
     val state by viewModel.state.collectAsState()
@@ -178,8 +181,10 @@ fun MainScreen(
         topBar = {
             ModernTopBar(
                 connectionState = state.connectionStatus,
+                safOfflineModeEnabled = state.safOfflineModeEnabled,
                 onSettingsClick = { viewModel.handleIntent(MainIntent.NavigateToSettings) },
-                onHistoryClick = { viewModel.handleIntent(MainIntent.NavigateToTransactionList) }
+                onHistoryClick = { viewModel.handleIntent(MainIntent.NavigateToTransactionList) },
+                onSafClick = onNavigateToSaf
             )
         },
         containerColor = MaterialTheme.colorScheme.surfaceVariant
@@ -324,7 +329,9 @@ fun MainScreen(
                         isLoading = state.isInitiatingPayment,
                         selectedOption = state.selectedPaymentOption,
                         onPay = onPayClick,
-                        onSelectOption = { option -> viewModel.handleIntent(MainIntent.SelectPaymentOption(option)) }
+                        onSelectOption = { option -> viewModel.handleIntent(MainIntent.SelectPaymentOption(option)) },
+                        selectedSafMode = state.selectedSafMode,
+                        onSelectSafMode = { viewModel.handleIntent(MainIntent.SelectSafMode(it)) }
                     )
                 }
             }
@@ -344,6 +351,31 @@ fun MainScreen(
                     modifier = Modifier
                         .align(Alignment.Center)
                         .padding(16.dp)
+                )
+            }
+
+            state.offlineAcceptancePrompt?.let { prompt ->
+                AlertDialog(
+                    onDismissRequest = { viewModel.handleIntent(MainIntent.RejectOfflineAcceptance) },
+                    title = { Text("Offline acceptance required") },
+                    text = {
+                        Text(
+                            "The terminal wants to store this sale offline.\n" +
+                                "Order: ${prompt.info.referenceOrderId}\n" +
+                                "Amount: ${prompt.info.amount}\n" +
+                                "Expires in ${prompt.info.timeoutSeconds} seconds."
+                        )
+                    },
+                    confirmButton = {
+                        Button(onClick = { viewModel.handleIntent(MainIntent.AcceptOfflineAcceptance) }) {
+                            Text("Accept")
+                        }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = { viewModel.handleIntent(MainIntent.RejectOfflineAcceptance) }) {
+                            Text("Reject")
+                        }
+                    }
                 )
             }
         }
@@ -421,8 +453,10 @@ private fun buildSecondaryOrderState(state: MainState): SecondaryOrderState? {
 @Composable
 private fun ModernTopBar(
     connectionState: ConnectionState,
+    safOfflineModeEnabled: Boolean?,
     onSettingsClick: () -> Unit,
-    onHistoryClick: () -> Unit
+    onHistoryClick: () -> Unit,
+    onSafClick: () -> Unit
 ) {
     Surface(
         modifier = Modifier
@@ -457,6 +491,30 @@ private fun ModernTopBar(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                IconButton(
+                    onClick = rememberDebouncedClick(onClick = onSafClick),
+                    colors = IconButtonDefaults.iconButtonColors(
+                        // Keep the button surface unchanged; the SAF state is
+                        // communicated by the icon tint itself.
+                        containerColor = Color.Transparent,
+                        contentColor = MaterialTheme.colorScheme.onPrimary
+                    )
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.CloudUpload,
+                        tint = if (safOfflineModeEnabled == true) {
+                            Color(0xFF4CAF50)
+                        } else {
+                            MaterialTheme.colorScheme.onPrimary
+                        },
+                        contentDescription = if (safOfflineModeEnabled == true) {
+                            "SAF management enabled"
+                        } else {
+                            "SAF management"
+                        }
+                    )
+                }
+
                 // Settings button
                 IconButton(
                     onClick = rememberDebouncedClick(onClick = onSettingsClick),
@@ -541,9 +599,12 @@ private fun ModernPaymentButton(
     isLoading: Boolean,
     selectedOption: PaymentOption,
     onPay: () -> Unit,
-    onSelectOption: (PaymentOption) -> Unit
+    onSelectOption: (PaymentOption) -> Unit,
+    selectedSafMode: SafModeOption,
+    onSelectSafMode: (SafModeOption) -> Unit
 ) {
     var expanded by remember { mutableStateOf(false) }
+    var safExpanded by remember { mutableStateOf(false) }
     val groupedOptions = PaymentOption.entries
         .groupBy { it.group }
 
@@ -659,6 +720,28 @@ private fun ModernPaymentButton(
                         )
                     }
                 }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("SAF:", style = MaterialTheme.typography.labelMedium)
+                    TextButton(onClick = { safExpanded = true }) {
+                        Text(selectedSafMode.name)
+                    }
+                    DropdownMenu(
+                        expanded = safExpanded,
+                        onDismissRequest = { safExpanded = false }
+                    ) {
+                        SafModeOption.entries.forEach { mode ->
+                            DropdownMenuItem(
+                                text = { Text(mode.name) },
+                                onClick = {
+                                    onSelectSafMode(mode)
+                                    safExpanded = false
+                                }
+                            )
+                        }
+                    }
+                }
             }
         }
     }
@@ -671,6 +754,7 @@ fun MainScreenPreview() {
         MainScreen(
             onNavigateToTransactionList = {},
             onNavigateToSettings = {},
+            onNavigateToSaf = {},
             onNavigateToProgress = {}
         )
     }
