@@ -113,7 +113,8 @@ class SettingsViewModel(
             is SettingsIntent.UpdateSdkAppId -> updateSdkAppId(intent.appId)
             is SettingsIntent.UpdateSdkMerchantId -> updateSdkMerchantId(intent.merchantId)
             is SettingsIntent.UpdateSdkSecretKey -> updateSdkSecretKey(intent.secretKey)
-            is SettingsIntent.UpdateSdkTimeout -> updateSdkTimeout(intent.timeout)
+            is SettingsIntent.UpdateSdkRequestTimeoutMillis ->
+                updateSdkRequestTimeoutMillis(intent.timeoutMillis)
             is SettingsIntent.SwitchSdkEnvironment -> switchSdkEnvironment(intent.environment)
             is SettingsIntent.ApplySdkConfig -> applySdkConfig()
             is SettingsIntent.RefreshProfile -> refreshProfile()
@@ -279,7 +280,7 @@ class SettingsViewModel(
                         sdkAppId = sdkConfig.appId,
                         sdkMerchantId = sdkConfig.merchantId,
                         sdkSecretKey = "", // Don't load existing secret key for security
-                        sdkTimeout = sdkConfig.timeoutSeconds.toString(),
+                        sdkRequestTimeoutMillis = sdkConfig.requestTimeoutMillis.toString(),
                         sdkSecretKeyChanged = false,
                         hasExistingSecretKey = sdkConfig.secretKey.isNotBlank(), // Track if secret key exists
                         tipConfigEnabled = tipConfig.enabled,
@@ -475,10 +476,8 @@ class SettingsViewModel(
         }
     }
 
-    private fun updateSdkTimeout(timeout: String) {
-        // Only accept digits so the value stays a valid seconds count; allow empty while editing.
-        val sanitized = timeout.filter { it.isDigit() }
-        _state.update { it.copy(sdkTimeout = sanitized) }
+    private fun updateSdkRequestTimeoutMillis(timeoutMillis: String) {
+        _state.update { it.copy(sdkRequestTimeoutMillis = timeoutMillis.filter(Char::isDigit)) }
     }
 
     private fun switchSdkEnvironment(environment: SdkEnvironment) {
@@ -879,12 +878,8 @@ class SettingsViewModel(
             val currentState = _state.value
             val appId = currentState.sdkAppId.trim()
             val merchantId = currentState.sdkMerchantId.trim()
+            val requestTimeoutMillis = currentState.sdkRequestTimeoutMillis.toIntOrNull()
 
-            // Parse timeout (seconds). Empty or invalid falls back to the SDK default.
-            val timeoutSeconds = currentState.sdkTimeout.trim().toIntOrNull()
-                ?.takeIf { it > 0 }
-                ?: TaplinkSdkPreferences.DEFAULT_TIMEOUT_SECONDS
-            
             // Determine which secret key to use:
             // - If user entered a new key, use it
             // - Otherwise, keep the existing key from storage
@@ -910,6 +905,20 @@ class SettingsViewModel(
                 return@launch
             }
 
+            if (requestTimeoutMillis == null || requestTimeoutMillis <= 0) {
+                _state.update {
+                    it.copy(
+                        message = Message(
+                            type = MessageType.ERROR,
+                            title = "Invalid Request Timeout",
+                            content = "Request timeout must be a positive number of milliseconds.",
+                            actions = listOf(MessageAction.DISMISS)
+                        )
+                    )
+                }
+                return@launch
+            }
+
             _state.update { it.copy(isApplyingSdkConfig = true, message = null) }
 
             try {
@@ -918,7 +927,7 @@ class SettingsViewModel(
                     appId = appId,
                     merchantId = merchantId,
                     secretKey = secretKey,
-                    timeoutSeconds = timeoutSeconds
+                    requestTimeoutMillis = requestTimeoutMillis
                 )
 
                 TaplinkSdkPreferences.saveConfig(context, config)
@@ -934,7 +943,6 @@ class SettingsViewModel(
                         isApplyingSdkConfig = false,
                         sdkSecretKey = "", // Clear the secret key field after saving
                         sdkSecretKeyChanged = false,
-                        sdkTimeout = timeoutSeconds.toString(),
                         hasExistingSecretKey = secretKey.isNotBlank(),
                         message = Message(
                             type = if (initOk) MessageType.SUCCESS else MessageType.ERROR,

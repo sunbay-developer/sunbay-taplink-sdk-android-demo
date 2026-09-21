@@ -1028,13 +1028,16 @@ private fun SdkSectionContent(
     )
     Spacer(modifier = Modifier.height(8.dp))
     OutlinedTextField(
-        value = state.sdkTimeout,
-        onValueChange = { onIntent(SettingsIntent.UpdateSdkTimeout(it)) },
-        label = { Text("Timeout (seconds)") },
+        value = state.sdkRequestTimeoutMillis,
+        onValueChange = { onIntent(SettingsIntent.UpdateSdkRequestTimeoutMillis(it)) },
+        label = { Text("Payment Request Timeout") },
+        suffix = { Text("ms") },
         modifier = Modifier.fillMaxWidth(),
         singleLine = true,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-        supportingText = { Text("TaplinkConfig timeout; empty or invalid falls back to 180s") }
+        supportingText = {
+            Text("Applied to SALE, AUTH, and FORCED_AUTH. Default: 180000 ms.")
+        }
     )
     Spacer(modifier = Modifier.height(16.dp))
     Button(
