@@ -44,17 +44,15 @@ class TaplinkDemoApplication : Application() {
         // Initialize SDK once at application level to ensure consistent configuration
         initializeTaplinkSDK()
 
-        // Keep SAF upload notifications active for the entire app lifecycle.
-        initializeSafResultSync()
-        
+        // Observe connection state before connecting so a fast connection cannot be missed.
+        setupGlobalConnectionObserver()
+
         // Initialize connection manager and establish connection
         initializeConnectionManager()
 
         // 仅在 Settings 开启副屏时请求播放器拉起。
         warmUpUsbScreenPlayerOnAppStart()
         
-        // Setup global connection state observer
-        setupGlobalConnectionObserver()
     }
     
     override fun onTerminate() {
@@ -228,6 +226,7 @@ class TaplinkDemoApplication : Application() {
                             Log.d(TAG, "Mode: ${state.mode}")
                             Log.d(TAG, "Device ID: ${state.deviceId}")
                             Log.d(TAG, "Version: ${state.version}")
+                            initializeSafResultSync()
                         }
                         is ConnectionState.Error -> {
                             Log.e(TAG, "=== Global Connection State: ERROR ===")
