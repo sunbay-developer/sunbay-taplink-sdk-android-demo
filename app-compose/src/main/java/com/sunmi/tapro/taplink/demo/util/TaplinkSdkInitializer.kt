@@ -36,15 +36,35 @@ object TaplinkSdkInitializer {
             Log.d(TAG, "App ID: ${config.appId}")
             Log.d(TAG, "Merchant ID: ${config.merchantId ?: "(not provided)"}")
             Log.d(TAG, "Secret Key: ${maskSecret(config.secretKey)}")
-            val timeoutSeconds = config.requestTimeoutMillis
-            Log.d(TAG, "Payment request timeout: ${if (timeoutSeconds != null) "${timeoutSeconds}ms" else "not set (SDK default)"}")
+            val requestTimeoutMillis = config.requestTimeoutMillis
+            Log.d(
+                TAG,
+                "Payment request timeout: " +
+                    if (requestTimeoutMillis != null) "${requestTimeoutMillis}ms" else "not set"
+            )
+            Log.d(
+                TAG,
+                "TaplinkConfig timeout: " +
+                    if (config.configTimeoutSeconds != null) {
+                        "${config.configTimeoutSeconds}s"
+                    } else {
+                        "not set (SDK default)"
+                    }
+            )
             Log.d(TAG, "Auto open USB screen player: $secondaryDisplayEnabled")
 
-            val taplinkConfig = TaplinkConfig(
+            val taplinkConfig = (config.configTimeoutSeconds?.let { timeoutSeconds ->
+                TaplinkConfig(
+                    appId = config.appId,
+                    merchantId = merchantId,
+                    secretKey = config.secretKey,
+                    timeout = timeoutSeconds
+                )
+            } ?: TaplinkConfig(
                 appId = config.appId,
-                merchantId = config.merchantId,
+                merchantId = merchantId,
                 secretKey = config.secretKey
-            )
+            ))
                 .setLogEnabled(true)
                 .setLogLevel(LogLevel.DEBUG)
                 // 副屏挂在 tapro 侧设备上时，由 SDK 在 connect 内部先拉起 tapro 的副屏播放器。
@@ -53,7 +73,7 @@ object TaplinkSdkInitializer {
             Log.d(TAG, "=== Calling TaplinkSDK.init() ===")
             TaplinkSDK.init(context, taplinkConfig)
             TaplinkPaymentService.getInstance()
-                .setRequestTimeoutMillis(timeoutSeconds?.toLong() ?: -1L)
+                .setRequestTimeoutMillis(requestTimeoutMillis?.toLong())
 
             Log.d(TAG, "=== Taplink SDK Initialization Response ===")
             Log.d(TAG, "Status: SUCCESS")
@@ -74,4 +94,3 @@ object TaplinkSdkInitializer {
         return secretKey.take(2) + "***" + secretKey.takeLast(2)
     }
 }
-

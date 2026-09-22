@@ -95,6 +95,8 @@ class SettingsViewModel(
             is SettingsIntent.UpdateCableProtocol -> updateCableProtocol(intent.protocol)
             is SettingsIntent.UpdateIpAddress -> updateIpAddress(intent.ipAddress)
             is SettingsIntent.UpdatePort -> updatePort(intent.port)
+            is SettingsIntent.UpdateLanAutoReconnect ->
+                updateLanAutoReconnect(intent.enabled)
             is SettingsIntent.UpdateCrossDeviceStrategy -> updateCrossDeviceStrategy(intent.strategy)
             is SettingsIntent.UpdateCrossDeviceIpAddress -> updateCrossDeviceIpAddress(intent.ipAddress)
             is SettingsIntent.UpdateCrossDevicePort -> updateCrossDevicePort(intent.port)
@@ -115,6 +117,8 @@ class SettingsViewModel(
             is SettingsIntent.UpdateSdkSecretKey -> updateSdkSecretKey(intent.secretKey)
             is SettingsIntent.UpdateSdkRequestTimeoutMillis ->
                 updateSdkRequestTimeoutMillis(intent.timeoutMillis)
+            is SettingsIntent.UpdateSdkConfigTimeoutSeconds ->
+                updateSdkConfigTimeoutSeconds(intent.timeoutSeconds)
             is SettingsIntent.SwitchSdkEnvironment -> switchSdkEnvironment(intent.environment)
             is SettingsIntent.ApplySdkConfig -> applySdkConfig()
             is SettingsIntent.RefreshProfile -> refreshProfile()
@@ -182,6 +186,8 @@ class SettingsViewModel(
                 
                 // Load LAN configuration
                 val (savedIp, savedPort) = ConnectionPreferences.getLanConfig(context)
+                val savedLanAutoReconnect =
+                    ConnectionPreferences.isLanAutoReconnectEnabled(context)
 
                 // Load Cross-Device configuration
                 val savedCrossDeviceStrategy = ConnectionPreferences.getCrossDeviceStrategy(context)
@@ -278,10 +284,12 @@ class SettingsViewModel(
                         cloudNotifyUrlOptions = notifyUrlOptions,
                         cloudTerminalEventNotifyUrlOptions = terminalEventNotifyUrlOptions,
                         sdkEnvironment = sdkEnvironment,
+                        lanAutoReconnect = savedLanAutoReconnect,
                         sdkAppId = sdkConfig.appId,
                         sdkMerchantId = sdkConfig.merchantId,
                         sdkSecretKey = "", // Don't load existing secret key for security
                         sdkRequestTimeoutMillis = requestTimeoutValue,
+                        sdkConfigTimeoutSeconds = sdkConfig.configTimeoutSeconds?.toString() ?: "",
                         sdkSecretKeyChanged = false,
                         hasExistingSecretKey = sdkConfig.secretKey.isNotBlank(), // Track if secret key exists
                         tipConfigEnabled = tipConfig.enabled,
@@ -368,6 +376,14 @@ class SettingsViewModel(
      */
     private fun updatePort(port: String) {
         _state.update { it.copy(port = port) }
+    }
+
+    private fun updateLanAutoReconnect(enabled: Boolean) {
+        _state.update { it.copy(lanAutoReconnect = enabled) }
+        ConnectionPreferences.saveLanAutoReconnect(
+            getApplication<Application>(),
+            enabled
+        )
     }
 
     /** Update Cross-Device connection strategy (LAN / CABLE). */
@@ -481,6 +497,14 @@ class SettingsViewModel(
         _state.update {
             it.copy(
                 sdkRequestTimeoutMillis = timeoutMillis.filter(Char::isDigit)
+            )
+        }
+    }
+
+    private fun updateSdkConfigTimeoutSeconds(timeoutSeconds: String) {
+        _state.update {
+            it.copy(
+                sdkConfigTimeoutSeconds = timeoutSeconds.filter(Char::isDigit)
             )
         }
     }
@@ -887,6 +911,10 @@ class SettingsViewModel(
                 .takeIf { it.isNotBlank() }
                 ?.toIntOrNull()
                 ?.takeIf { it > 0 }
+            val configTimeoutSeconds = currentState.sdkConfigTimeoutSeconds
+                .takeIf { it.isNotBlank() }
+                ?.toIntOrNull()
+                ?.takeIf { it > 0 }
 
             // Determine which secret key to use:
             // - If user entered a new key, use it
@@ -913,13 +941,27 @@ class SettingsViewModel(
                 return@launch
             }
 
+            if (currentState.sdkConfigTimeoutSeconds.isNotBlank() && configTimeoutSeconds == null) {
+                _state.update {
+                    it.copy(
+                        message = Message(
+                            type = MessageType.ERROR,
+                            title = "Invalid TaplinkConfig Timeout",
+                            content = "TaplinkConfig timeout must be a positive number of seconds when provided.",
+                            actions = listOf(MessageAction.DISMISS)
+                        )
+                    )
+                }
+                return@launch
+            }
+
             if (currentState.sdkRequestTimeoutMillis.isNotBlank() && requestTimeoutMillis == null) {
                 _state.update {
                     it.copy(
                         message = Message(
                             type = MessageType.ERROR,
                             title = "Invalid Request Timeout",
-                            content = "Request timeout must be a positive number of milliseconds when provided.",
+                            content = "Per-request timeout must be a positive number of milliseconds when provided.",
                             actions = listOf(MessageAction.DISMISS)
                         )
                     )
@@ -935,7 +977,8 @@ class SettingsViewModel(
                     appId = appId,
                     merchantId = merchantId,
                     secretKey = secretKey,
-                    requestTimeoutMillis = requestTimeoutMillis
+                    requestTimeoutMillis = requestTimeoutMillis,
+                    configTimeoutSeconds = configTimeoutSeconds
                 )
 
                 TaplinkSdkPreferences.saveConfig(context, config)
@@ -956,7 +999,11 @@ class SettingsViewModel(
                             type = if (initOk) MessageType.SUCCESS else MessageType.ERROR,
                             title = if (initOk) "SDK Updated" else "SDK Update Failed",
                             content = if (initOk) {
-                                "SDK initialized with the updated parameters and connection is being refreshed."
+                                "SDK initialized with TaplinkConfig timeout " +
+                                    "${configTimeoutSeconds?.let { "${it}s" } ?: "unset (SDK default)"} " +
+                                    "and per-request timeout " +
+                                    "${requestTimeoutMillis?.let { "${it}ms" } ?: "unset"}; " +
+                                    "the connection is being refreshed."
                             } else {
                                 "Failed to initialize SDK with updated parameters. Please verify values and try again."
                             },
