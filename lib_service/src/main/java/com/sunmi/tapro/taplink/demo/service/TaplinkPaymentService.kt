@@ -1246,12 +1246,15 @@ class TaplinkPaymentService : PaymentService {
         )
 
     override fun registerSafResultListener(listener: SafResultListener) {
+        Log.d(TAG, "Registering SAF result callback for app lifecycle")
         getClient().registerSafResultCallback(object : SdkSafResultCallback {
             override fun onUploaded(result: SdkSafUploadResult) {
+                Log.d(TAG, "Received SAF_UPLOADED: requestId=${result.transactionRequestId}")
                 listener.onUploaded(mapSafSummary(result))
             }
 
             override fun onFinalResult(result: SdkSafUploadResult) {
+                Log.d(TAG, "Received SAF_FINAL_RESULT: requestId=${result.transactionRequestId}")
                 listener.onFinalResult(mapSafSummary(result))
             }
         })

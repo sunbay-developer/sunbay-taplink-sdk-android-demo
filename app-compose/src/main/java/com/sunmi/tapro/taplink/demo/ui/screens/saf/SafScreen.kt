@@ -356,7 +356,7 @@ private fun TerminalStateCard(
         HorizontalDivider()
         KeyValueRow(
             label = "SAF result callback",
-            value = "Active for app lifecycle",
+            value = "Configured for app lifecycle",
         )
     }
 }
