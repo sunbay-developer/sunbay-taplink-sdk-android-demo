@@ -73,6 +73,9 @@ data class TransactionListState(
     val batchCloseResult: BatchCloseInfo? = null,
     val batchCloseResultBatchNo: String? = null,
     val batchCloseError: String? = null,
+    val batchCloseProgressMessage: String? = null,
+    val showBatchCloseSafPendingDialog: Boolean = false,
+    val batchCloseSafPendingMessage: String? = null,
     
     // Standalone refund state
     val standaloneRefundInProgress: Boolean = false,

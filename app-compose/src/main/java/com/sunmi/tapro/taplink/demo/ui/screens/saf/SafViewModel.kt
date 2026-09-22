@@ -356,9 +356,10 @@ class SafViewModel(
         taskPollingJob = viewModelScope.launch {
             delay(TASK_POLL_INTERVAL_MS)
             if (taskGeneration.get() != generation) return@launch
+            val uploadTaskId = task.uploadTaskId.takeIf(String::isNotBlank)
             paymentService.getSafUploadTask(
-                uploadTaskId = task.uploadTaskId,
-                operationId = task.operationId,
+                uploadTaskId = uploadTaskId,
+                operationId = task.operationId.takeIf { uploadTaskId == null },
                 callback = callback(
                     onSuccess = { updatedTask ->
                         if (taskGeneration.get() == generation) {

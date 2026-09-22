@@ -318,6 +318,19 @@ fun TransactionListScreen(
             }
         )
     }
+
+    if (state.showBatchCloseSafPendingDialog) {
+        BatchCloseSafPendingDialog(
+            message = state.batchCloseSafPendingMessage
+                ?: "Pending offline transactions must be uploaded before batch close can continue.",
+            onDismiss = {
+                viewModel.handleIntent(TransactionListIntent.CancelBatchCloseSafUpload)
+            },
+            onConfirm = {
+                viewModel.handleIntent(TransactionListIntent.ConfirmBatchCloseSafUpload)
+            }
+        )
+    }
     
     // Batch Close Result Dialog (in-progress → success summary / failure)
     if (state.showBatchCloseResultDialog) {
@@ -326,6 +339,7 @@ fun TransactionListScreen(
             batchNo = state.batchCloseResultBatchNo,
             result = state.batchCloseResult,
             error = state.batchCloseError,
+            progressMessage = state.batchCloseProgressMessage,
             onDismiss = { viewModel.handleIntent(TransactionListIntent.DismissBatchCloseResult) }
         )
     }
@@ -520,6 +534,26 @@ private fun BatchCloseDialog(
     }
 }
 
+@Composable
+private fun BatchCloseSafPendingDialog(
+    message: String,
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit
+) {
+    PosDialog(
+        onDismissRequest = onDismiss,
+        title = "Upload SAF Pending Transactions?",
+        subtitle = message,
+        icon = Icons.Default.CloudUpload,
+        iconTint = MaterialTheme.colorScheme.tertiary,
+        iconBackgroundColor = MaterialTheme.colorScheme.tertiaryContainer,
+        confirmText = "Upload and Continue",
+        onConfirm = onConfirm,
+        dismissText = "Cancel Batch Close",
+        onDismiss = onDismiss
+    ) {}
+}
+
 /**
  * Batch Close Result Dialog - POS style.
  *
@@ -532,6 +566,7 @@ private fun BatchCloseResultDialog(
     batchNo: String?,
     result: BatchCloseInfo?,
     error: String?,
+    progressMessage: String?,
     onDismiss: () -> Unit
 ) {
     PosDialog(
@@ -542,7 +577,7 @@ private fun BatchCloseResultDialog(
             else -> "Batch Closed"
         },
         subtitle = when {
-            inProgress -> "Settling all pending transactions. Please wait."
+            inProgress -> progressMessage ?: "Settling all pending transactions. Please wait."
             error != null -> error
             result == null || result.totalCount == 0 -> "Settlement completed. No transactions were settled in this batch."
             else -> "Settlement completed successfully."

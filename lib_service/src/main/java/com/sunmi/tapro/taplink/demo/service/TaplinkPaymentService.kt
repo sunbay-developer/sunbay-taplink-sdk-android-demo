@@ -1187,10 +1187,23 @@ class TaplinkPaymentService : PaymentService {
         operationId: String?,
         callback: SafCallback<SafUploadTask>
     ) {
-        val request = SafUploadTaskQuery.builder()
-            .setUploadTaskId(uploadTaskId)
-            .setOperationId(operationId)
-            .build()
+        val normalizedUploadTaskId = uploadTaskId?.takeIf(String::isNotBlank)
+        val normalizedOperationId = operationId?.takeIf(String::isNotBlank)
+        if ((normalizedUploadTaskId == null) == (normalizedOperationId == null)) {
+            callback.onFailure(
+                SafOperationError(
+                    code = "INVALID_ARGUMENT",
+                    message = "Exactly one of uploadTaskId or operationId must be provided"
+                )
+            )
+            return
+        }
+        val builder = SafUploadTaskQuery.builder()
+        val request = if (normalizedUploadTaskId != null) {
+            builder.setUploadTaskId(normalizedUploadTaskId).build()
+        } else {
+            builder.setOperationId(normalizedOperationId).build()
+        }
         getClient().getSafUploadTask(request, object : SafUploadTaskCallback {
             override fun onSuccess(result: SdkSafUploadTaskResult) {
                 callback.onSuccess(mapSafTask(result))
