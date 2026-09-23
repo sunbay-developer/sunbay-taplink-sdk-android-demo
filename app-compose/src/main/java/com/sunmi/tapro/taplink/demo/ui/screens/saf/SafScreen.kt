@@ -163,9 +163,9 @@ fun SafScreen(
                         item {
                             TerminalStateCard(state, onIntent)
                         }
-                        item {
-                            ScenarioCoverageCard()
-                        }
+//                        item {
+//                            ScenarioCoverageCard()
+//                        }
                         item {
                             SafConfigurationCard(
                                 state = state,
@@ -222,7 +222,7 @@ fun SafScreen(
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     item { TerminalStateCard(state, onIntent) }
-                    item { ScenarioCoverageCard() }
+                    //item { ScenarioCoverageCard() }
                     item {
                         SafConfigurationCard(
                             state = state,
@@ -361,23 +361,23 @@ private fun TerminalStateCard(
     }
 }
 
-@Composable
-private fun ScenarioCoverageCard() {
-    SafSectionCard(
-        title = "SAF Scenario Coverage",
-        subtitle = "Use these flows to exercise every SDK SAF behavior.",
-        icon = Icons.Default.Sync
-    ) {
-        Text("1. DEFAULT: disable terminal connectivity, start Sale, then accept or reject the prompt.")
-        Text("2. OFFLINE_ONLY: create a Pending transaction without attempting online authorization.")
-        Text("3. ONLINE_ONLY: verify an offline terminal returns a communication failure without storing SAF.")
-        Text("4. Pending: select an item below to upload or void it before upload.")
-        Text("5. Upload all: start a task and observe automatic polling until completion.")
-        Text("6. Result events: keep the callback enabled and upload in AUTO or MANUAL mode.")
-        Text("7. Error 306: use transaction Query before deciding whether another operation is safe.")
-        Text("8. Error 317: run Batch Close from Transactions, clear Pending SAF, then retry.")
-    }
-}
+//@Composable
+//private fun ScenarioCoverageCard() {
+//    SafSectionCard(
+//        title = "SAF Scenario Coverage",
+//        subtitle = "Use these flows to exercise every SDK SAF behavior.",
+//        icon = Icons.Default.Sync
+//    ) {
+//        Text("1. DEFAULT: disable terminal connectivity, start Sale, then accept or reject the prompt.")
+//        Text("2. OFFLINE_ONLY: create a Pending transaction without attempting online authorization.")
+//        Text("3. ONLINE_ONLY: verify an offline terminal returns a communication failure without storing SAF.")
+//        Text("4. Pending: select an item below to upload or void it before upload.")
+//        Text("5. Upload all: start a task and observe automatic polling until completion.")
+//        Text("6. Result events: keep the callback enabled and upload in AUTO or MANUAL mode.")
+//        Text("7. Error 306: use transaction Query before deciding whether another operation is safe.")
+//        Text("8. Error 317: run Batch Close from Transactions, clear Pending SAF, then retry.")
+//    }
+//}
 
 @Composable
 private fun SafConfigurationCard(
