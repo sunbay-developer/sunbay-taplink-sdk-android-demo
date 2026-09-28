@@ -9,6 +9,7 @@ import com.sunmi.tapro.taplink.demo.service.SafUploadSummary
 import com.sunmi.tapro.taplink.saf.model.DiningMode
 import com.sunmi.tapro.taplink.saf.model.RestaurantOrderRecord
 import com.sunmi.tapro.taplink.saf.model.RestaurantPaymentStatus
+import com.sunmi.tapro.taplink.saf.model.RestaurantRelatedTransaction
 import com.sunmi.tapro.taplink.saf.model.RestaurantSaleMode
 import com.sunmi.tapro.taplink.saf.model.dollarsToCentsExactOrNull
 import com.sunmi.tapro.taplink.saf.model.resolvedTransactionAmount
@@ -133,6 +134,7 @@ class RestaurantOrderRepository private constructor(context: Context) {
             tipCents = result.tipAmount?.toLong() ?: existing?.tipCents,
             finalTotalCents = result.resolvedTransactionAmount()?.toLong()
                 ?: existing?.finalTotalCents,
+            relatedTransactions = existing?.relatedTransactions.orEmpty(),
         )
     }
 
@@ -161,6 +163,23 @@ class RestaurantOrderRepository private constructor(context: Context) {
                 status = status,
                 updatedAt = System.currentTimeMillis(),
                 resultMessage = message ?: it.resultMessage,
+            )
+        }
+    }
+
+    fun upsertRelatedTransaction(
+        originalTransactionRequestId: String,
+        transaction: RestaurantRelatedTransaction,
+        previousRequestId: String? = null,
+    ) {
+        updateRecord(originalTransactionRequestId) { order ->
+            order.copy(
+                updatedAt = maxOf(order.updatedAt, transaction.updatedAt),
+                relatedTransactions = listOf(transaction) +
+                    order.relatedTransactions.orEmpty().filterNot {
+                        it.transactionRequestId == transaction.transactionRequestId ||
+                            it.transactionRequestId == previousRequestId
+                    },
             )
         }
     }

@@ -56,6 +56,7 @@ import com.sunmi.tapro.taplink.demo.service.ConnectionState
 import com.sunmi.tapro.taplink.saf.model.MessageAction
 import com.sunmi.tapro.taplink.saf.model.RestaurantOrderRecord
 import com.sunmi.tapro.taplink.saf.model.RestaurantPaymentStatus
+import com.sunmi.tapro.taplink.saf.model.RestaurantRelatedTransactionType
 import com.sunmi.tapro.taplink.saf.model.displayText
 import com.sunmi.tapro.taplink.saf.ui.components.MessageCard
 import com.sunmi.tapro.taplink.saf.ui.utils.rememberScreenConfig
@@ -360,6 +361,7 @@ private fun RecentCheckCard(
     order: RestaurantOrderRecord,
     onClick: () -> Unit,
 ) {
+    val relatedTransactions = order.relatedTransactions.orEmpty()
     val statusColor = when (order.status) {
         RestaurantPaymentStatus.APPROVED -> MaterialTheme.colorScheme.primary
         RestaurantPaymentStatus.DECLINED,
@@ -454,6 +456,22 @@ private fun RecentCheckCard(
                     "SAF ${it.name} · ${if (order.offlineApproved) "offline accepted" else "online"}",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.tertiary,
+                )
+            }
+            if (relatedTransactions.isNotEmpty()) {
+                val refundCount = relatedTransactions.count {
+                    it.type == RestaurantRelatedTransactionType.REFUND
+                }
+                val voidCount = relatedTransactions.count {
+                    it.type == RestaurantRelatedTransactionType.VOID
+                }
+                Text(
+                    buildList {
+                        if (refundCount > 0) add("$refundCount refund")
+                        if (voidCount > 0) add("$voidCount void")
+                    }.joinToString(" · ") + " linked to this order",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.secondary,
                 )
             }
         }

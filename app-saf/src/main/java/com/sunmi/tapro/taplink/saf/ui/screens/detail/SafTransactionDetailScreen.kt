@@ -58,6 +58,7 @@ import com.sunmi.tapro.taplink.demo.service.SafStatusOption
 import com.sunmi.tapro.taplink.demo.service.SafUploadSummary
 import com.sunmi.tapro.taplink.saf.model.MessageAction
 import com.sunmi.tapro.taplink.saf.model.RestaurantPaymentStatus
+import com.sunmi.tapro.taplink.saf.model.RestaurantRelatedTransaction
 import com.sunmi.tapro.taplink.saf.model.displayText
 import com.sunmi.tapro.taplink.saf.model.dollarsToCentsExactOrNull
 import com.sunmi.tapro.taplink.saf.model.resolvedBaseAmount
@@ -68,6 +69,7 @@ import com.sunmi.tapro.taplink.saf.ui.components.LoadingButton
 import com.sunmi.tapro.taplink.saf.ui.utils.rememberDebouncedClick
 import com.sunmi.tapro.taplink.saf.util.RestaurantAmount
 import com.sunmi.tapro.taplink.saf.util.SafAmountFormatter
+import java.math.BigDecimal
 import java.text.DateFormat
 import java.util.Date
 
@@ -179,6 +181,11 @@ fun RestaurantPaymentResultScreen(
                             ?: transaction?.transactionResultMsg
                             ?: order?.resultMessage,
                     )
+                }
+                if (!order?.relatedTransactions.isNullOrEmpty()) {
+                    item {
+                        RelatedTransactionsCard(order?.relatedTransactions.orEmpty())
+                    }
                 }
                 item {
                     OperationCard(
@@ -370,6 +377,32 @@ private fun ReferenceDetailsCard(
         transactionId?.let { KeyValueRow("Transaction ID", it) }
         resultCode?.let { KeyValueRow("Result code", it) }
         resultMessage?.takeIf(String::isNotBlank)?.let { KeyValueRow("Result message", it) }
+    }
+}
+
+@Composable
+private fun RelatedTransactionsCard(
+    transactions: List<RestaurantRelatedTransaction>,
+) {
+    DetailCard("Related transactions", Icons.Default.ReceiptLong) {
+        transactions.sortedByDescending { it.createdAt }.forEachIndexed { index, transaction ->
+            if (index > 0) HorizontalDivider()
+            KeyValueRow("Type", transaction.type.name)
+            KeyValueRow("Status", transaction.status.displayText())
+            transaction.amountCents?.let {
+                KeyValueRow("Amount", SafAmountFormatter.centsToUsdCurrency(BigDecimal.valueOf(it)))
+            }
+            KeyValueRow("Request ID", transaction.transactionRequestId)
+            transaction.transactionId?.let { KeyValueRow("Transaction ID", it) }
+            transaction.resultCode?.let { KeyValueRow("Result code", it) }
+            transaction.resultMessage?.takeIf(String::isNotBlank)?.let {
+                KeyValueRow("Result message", it)
+            }
+            KeyValueRow(
+                "Updated",
+                DateFormat.getDateTimeInstance().format(Date(transaction.updatedAt)),
+            )
+        }
     }
 }
 

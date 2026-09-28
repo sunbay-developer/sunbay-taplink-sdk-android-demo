@@ -42,6 +42,24 @@ enum class RestaurantPaymentStatus {
     VOIDED,
 }
 
+enum class RestaurantRelatedTransactionType {
+    REFUND,
+    VOID,
+}
+
+data class RestaurantRelatedTransaction(
+    val transactionRequestId: String,
+    val originalTransactionRequestId: String,
+    val type: RestaurantRelatedTransactionType,
+    val status: RestaurantPaymentStatus,
+    val createdAt: Long,
+    val updatedAt: Long,
+    val amountCents: Long? = null,
+    val transactionId: String? = null,
+    val resultCode: String? = null,
+    val resultMessage: String? = null,
+)
+
 fun RestaurantPaymentStatus.displayText(): String = when (this) {
     RestaurantPaymentStatus.READY -> "Ready"
     RestaurantPaymentStatus.PROCESSING -> "Processing"
@@ -73,6 +91,7 @@ data class RestaurantOrderRecord(
     val offlineApproved: Boolean = false,
     val tipCents: Long? = null,
     val finalTotalCents: Long? = null,
+    val relatedTransactions: List<RestaurantRelatedTransaction> = emptyList(),
 )
 
 fun resolveRestaurantPaymentStatus(result: PaymentResult): RestaurantPaymentStatus = when {

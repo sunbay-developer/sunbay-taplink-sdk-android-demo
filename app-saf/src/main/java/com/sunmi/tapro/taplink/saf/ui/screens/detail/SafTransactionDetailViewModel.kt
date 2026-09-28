@@ -16,6 +16,9 @@ import com.sunmi.tapro.taplink.saf.model.Message
 import com.sunmi.tapro.taplink.saf.model.MessageAction
 import com.sunmi.tapro.taplink.saf.model.MessageType
 import com.sunmi.tapro.taplink.saf.model.RestaurantPaymentStatus
+import com.sunmi.tapro.taplink.saf.model.RestaurantRelatedTransaction
+import com.sunmi.tapro.taplink.saf.model.RestaurantRelatedTransactionType
+import com.sunmi.tapro.taplink.saf.model.resolveRestaurantPaymentStatus
 import com.sunmi.tapro.taplink.saf.model.toSafUploadSummary
 import com.sunmi.tapro.taplink.saf.model.resolvedTransactionAmount
 import com.sunmi.tapro.taplink.saf.repository.TransactionRepository
@@ -163,7 +166,10 @@ class SafTransactionDetailViewModel(
         val order = current.restaurantOrder
         val safStatus = transaction?.safStatus ?: order?.safStatus
         if (safStatus == SafStatusOption.PENDING) {
-            beginPaymentOperation(SafDetailOperation.VOID) { callback ->
+            val relatedTransaction = newRelatedTransaction(
+                type = RestaurantRelatedTransactionType.VOID,
+            )
+            beginPaymentOperation(SafDetailOperation.VOID, relatedTransaction) { callback ->
                 paymentService.voidPendingSafTransaction(
                     originalTransactionRequestId = transactionRequestId,
                     callback = callback,
@@ -180,11 +186,16 @@ class SafTransactionDetailViewModel(
         val originalTransactionId = transaction?.transactionId
             ?: current.latestPaymentResult?.transactionId
             ?: order?.transactionId
-        beginPaymentOperation(SafDetailOperation.VOID) { callback ->
+        val operationRequestId = newRequestId()
+        val relatedTransaction = newRelatedTransaction(
+            type = RestaurantRelatedTransactionType.VOID,
+            transactionRequestId = operationRequestId,
+        )
+        beginPaymentOperation(SafDetailOperation.VOID, relatedTransaction) { callback ->
             paymentService.executeVoid(
                 referenceOrderId = transaction?.referenceOrderId
                     ?: order?.referenceOrderId.orEmpty(),
-                transactionRequestId = newRequestId(),
+                transactionRequestId = operationRequestId,
                 originalTransactionId = originalTransactionId.orEmpty(),
                 originalTransactionRequestId = transactionRequestId,
                 description = if (safStatus == null) {
@@ -227,11 +238,17 @@ class SafTransactionDetailViewModel(
         val currency = current.latestPaymentResult?.amount?.priceCurrency
             ?.takeIf(String::isNotBlank)
             ?: DEFAULT_CURRENCY
-        beginPaymentOperation(SafDetailOperation.REFUND) { callback ->
+        val operationRequestId = newRequestId()
+        val relatedTransaction = newRelatedTransaction(
+            type = RestaurantRelatedTransactionType.REFUND,
+            transactionRequestId = operationRequestId,
+            amountCents = amountCents.toLong(),
+        )
+        beginPaymentOperation(SafDetailOperation.REFUND, relatedTransaction) { callback ->
             paymentService.executeRefund(
                 referenceOrderId = transaction?.referenceOrderId
                     ?: order?.referenceOrderId.orEmpty(),
-                transactionRequestId = newRequestId(),
+                transactionRequestId = operationRequestId,
                 originalTransactionId = originalTransactionId.orEmpty(),
                 originalTransactionRequestId = transactionRequestId,
                 amount = amountCents.movePointLeft(2),
@@ -249,18 +266,33 @@ class SafTransactionDetailViewModel(
 
     private fun beginPaymentOperation(
         operation: SafDetailOperation,
+        relatedTransaction: RestaurantRelatedTransaction? = null,
         block: (PaymentCallback) -> Unit,
     ) {
         val generation = operationGeneration.incrementAndGet()
+        relatedTransaction?.let {
+            restaurantOrderRepository.upsertRelatedTransaction(transactionRequestId, it)
+        }
         _state.update { it.copy(activeOperation = operation, message = null) }
         block(object : PaymentCallback {
             override fun onSuccess(result: PaymentResult) {
                 if (operationGeneration.get() != generation) return
-                applyPaymentResult(operation, result)
+                applyPaymentResult(operation, result, relatedTransaction)
             }
 
             override fun onFailure(code: String, message: String) {
                 if (operationGeneration.get() != generation) return
+                relatedTransaction?.let {
+                    restaurantOrderRepository.upsertRelatedTransaction(
+                        transactionRequestId,
+                        it.copy(
+                            status = RestaurantPaymentStatus.DECLINED,
+                            updatedAt = System.currentTimeMillis(),
+                            resultCode = code,
+                            resultMessage = message,
+                        ),
+                    )
+                }
                 showError(SafOperationError(code, message))
             }
 
@@ -271,6 +303,17 @@ class SafTransactionDetailViewModel(
                 canRetryWithSameId: Boolean,
             ) {
                 if (operationGeneration.get() != generation) return
+                relatedTransaction?.let {
+                    restaurantOrderRepository.upsertRelatedTransaction(
+                        transactionRequestId,
+                        it.copy(
+                            status = RestaurantPaymentStatus.DECLINED,
+                            updatedAt = System.currentTimeMillis(),
+                            resultCode = code,
+                            resultMessage = message,
+                        ),
+                    )
+                }
                 showError(
                     SafOperationError(
                         code = code,
@@ -284,12 +327,33 @@ class SafTransactionDetailViewModel(
         })
     }
 
-    private fun applyPaymentResult(operation: SafDetailOperation, result: PaymentResult) {
+    private fun applyPaymentResult(
+        operation: SafDetailOperation,
+        result: PaymentResult,
+        relatedTransaction: RestaurantRelatedTransaction? = null,
+    ) {
         val transaction = _state.value.transaction
         if (operation == SafDetailOperation.VOID &&
             transaction?.safStatus == SafStatusOption.PENDING
         ) {
             transactionRepository.removePendingTransaction(transaction.transactionRequestId)
+        }
+        relatedTransaction?.let { related ->
+            val resultRequestId = result.transactionRequestId
+                ?.takeIf(String::isNotBlank)
+                ?: related.transactionRequestId
+            restaurantOrderRepository.upsertRelatedTransaction(
+                originalTransactionRequestId = transactionRequestId,
+                transaction = related.copy(
+                    transactionRequestId = resultRequestId,
+                    status = resolveRestaurantPaymentStatus(result),
+                    updatedAt = System.currentTimeMillis(),
+                    transactionId = result.transactionId ?: result.originalTransactionId,
+                    resultCode = result.transactionResultCode ?: result.code,
+                    resultMessage = result.transactionResultMsg ?: result.message,
+                ),
+                previousRequestId = related.transactionRequestId,
+            )
         }
         when {
             operation == SafDetailOperation.QUERY -> {
@@ -395,6 +459,23 @@ class SafTransactionDetailViewModel(
     )
 
     private fun newRequestId(): String = UUID.randomUUID().toString().replace("-", "")
+
+    private fun newRelatedTransaction(
+        type: RestaurantRelatedTransactionType,
+        transactionRequestId: String = newRequestId(),
+        amountCents: Long? = null,
+    ): RestaurantRelatedTransaction {
+        val now = System.currentTimeMillis()
+        return RestaurantRelatedTransaction(
+            transactionRequestId = transactionRequestId,
+            originalTransactionRequestId = this.transactionRequestId,
+            type = type,
+            status = RestaurantPaymentStatus.PROCESSING,
+            createdAt = now,
+            updatedAt = now,
+            amountCents = amountCents,
+        )
+    }
 
     private val SafDetailOperation.displayName: String
         get() = name.lowercase().replaceFirstChar(Char::uppercase)
