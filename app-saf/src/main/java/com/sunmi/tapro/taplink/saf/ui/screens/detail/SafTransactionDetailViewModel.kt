@@ -158,33 +158,40 @@ class SafTransactionDetailViewModel(
     }
 
     private fun void() {
-        val transaction = requireTransaction() ?: return
-        if (transaction.safStatus == SafStatusOption.PENDING) {
+        val current = _state.value
+        val transaction = current.transaction
+        val order = current.restaurantOrder
+        val safStatus = transaction?.safStatus ?: order?.safStatus
+        if (safStatus == SafStatusOption.PENDING) {
             beginPaymentOperation(SafDetailOperation.VOID) { callback ->
                 paymentService.voidPendingSafTransaction(
-                    originalTransactionRequestId = transaction.transactionRequestId,
+                    originalTransactionRequestId = transactionRequestId,
                     callback = callback,
                 )
             }
             return
         }
-        if (transaction.safStatus != SafStatusOption.APPROVED) {
-            showValidation("Void", "Only pending or approved SAF transactions can be voided.")
+        val isApprovedOnlineTransaction =
+            safStatus == null && order?.status == RestaurantPaymentStatus.APPROVED
+        if (safStatus != SafStatusOption.APPROVED && !isApprovedOnlineTransaction) {
+            showValidation("Void", "Only approved transactions or pending SAF transactions can be voided.")
             return
         }
-        val originalTransactionId = transaction.transactionId
-            ?: _state.value.latestPaymentResult?.transactionId
-        if (originalTransactionId.isNullOrBlank()) {
-            showValidation("Void", "Query the transaction first to obtain its transaction ID.")
-            return
-        }
+        val originalTransactionId = transaction?.transactionId
+            ?: current.latestPaymentResult?.transactionId
+            ?: order?.transactionId
         beginPaymentOperation(SafDetailOperation.VOID) { callback ->
             paymentService.executeVoid(
-                referenceOrderId = transaction.referenceOrderId.orEmpty(),
+                referenceOrderId = transaction?.referenceOrderId
+                    ?: order?.referenceOrderId.orEmpty(),
                 transactionRequestId = newRequestId(),
-                originalTransactionId = originalTransactionId,
-                originalTransactionRequestId = transaction.transactionRequestId,
-                description = "Void SAF transaction",
+                originalTransactionId = originalTransactionId.orEmpty(),
+                originalTransactionRequestId = transactionRequestId,
+                description = if (safStatus == null) {
+                    "Void restaurant transaction"
+                } else {
+                    "Void SAF transaction"
+                },
                 reason = "Merchant request",
                 callback = callback,
             )
@@ -192,9 +199,14 @@ class SafTransactionDetailViewModel(
     }
 
     private fun refund(amountInput: String) {
-        val transaction = requireTransaction() ?: return
-        if (transaction.safStatus != SafStatusOption.APPROVED) {
-            showValidation("Refund", "Only approved SAF transactions can be refunded.")
+        val current = _state.value
+        val transaction = current.transaction
+        val order = current.restaurantOrder
+        val safStatus = transaction?.safStatus ?: order?.safStatus
+        val isApprovedOnlineTransaction =
+            safStatus == null && order?.status == RestaurantPaymentStatus.APPROVED
+        if (safStatus != SafStatusOption.APPROVED && !isApprovedOnlineTransaction) {
+            showValidation("Refund", "Only approved transactions can be refunded.")
             return
         }
         val amount = SafAmountFormatter.usdToCents(amountInput)
@@ -202,29 +214,33 @@ class SafTransactionDetailViewModel(
             showValidation("Refund amount", "Enter a positive amount with up to two decimals.")
             return
         }
-        val refundableAmount = transaction.resolvedTransactionAmount()
+        val refundableAmount = transaction?.resolvedTransactionAmount()
+            ?: order?.finalTotalCents?.let(BigDecimal::valueOf)
+            ?: order?.estimatedTotalCents?.let(BigDecimal::valueOf)
         if (refundableAmount != null && amount > refundableAmount) {
             showValidation("Refund amount", "The refund cannot exceed the transaction total.")
             return
         }
-        val originalTransactionId = transaction.transactionId
-            ?: _state.value.latestPaymentResult?.transactionId
-        if (originalTransactionId.isNullOrBlank()) {
-            showValidation("Refund", "Query the transaction first to obtain its transaction ID.")
-            return
-        }
-        val currency = _state.value.latestPaymentResult?.amount?.priceCurrency
+        val originalTransactionId = transaction?.transactionId
+            ?: current.latestPaymentResult?.transactionId
+            ?: order?.transactionId
+        val currency = current.latestPaymentResult?.amount?.priceCurrency
             ?.takeIf(String::isNotBlank)
             ?: DEFAULT_CURRENCY
         beginPaymentOperation(SafDetailOperation.REFUND) { callback ->
             paymentService.executeRefund(
-                referenceOrderId = transaction.referenceOrderId.orEmpty(),
+                referenceOrderId = transaction?.referenceOrderId
+                    ?: order?.referenceOrderId.orEmpty(),
                 transactionRequestId = newRequestId(),
-                originalTransactionId = originalTransactionId,
-                originalTransactionRequestId = transaction.transactionRequestId,
+                originalTransactionId = originalTransactionId.orEmpty(),
+                originalTransactionRequestId = transactionRequestId,
                 amount = amount,
                 currency = currency,
-                description = "Refund SAF transaction",
+                description = if (safStatus == null) {
+                    "Refund restaurant transaction"
+                } else {
+                    "Refund SAF transaction"
+                },
                 reason = "Customer request",
                 callback = callback,
             )

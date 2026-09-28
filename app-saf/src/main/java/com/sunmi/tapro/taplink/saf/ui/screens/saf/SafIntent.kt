@@ -5,6 +5,8 @@ import com.sunmi.tapro.taplink.demo.service.SafStatusOption
 sealed class SafIntent {
     data object Refresh : SafIntent()
     data class SetOfflineMode(val enabled: Boolean) : SafIntent()
+    data object ConfirmEnableOfflineMode : SafIntent()
+    data object CancelEnableOfflineMode : SafIntent()
     data class SaveConfig(
         val singleTransactionLimit: String,
         val cumulativeAmountLimit: String,

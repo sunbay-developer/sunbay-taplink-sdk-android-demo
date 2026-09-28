@@ -79,9 +79,23 @@ class SafViewModel(
     }
 
     fun handleIntent(intent: SafIntent) {
+        if (intent.requiresEnabledSaf() && !_state.value.offlineModeEnabled) {
+            _state.update {
+                it.copy(
+                    message = ErrorHandler.handleValidationError(
+                        "SAF mode",
+                        "Enable and authorize SAF mode before using SAF configuration and operations.",
+                    )
+                )
+            }
+            return
+        }
         when (intent) {
             SafIntent.Refresh -> refresh()
             is SafIntent.SetOfflineMode -> setOfflineMode(intent.enabled)
+            SafIntent.ConfirmEnableOfflineMode -> confirmEnableOfflineMode()
+            SafIntent.CancelEnableOfflineMode ->
+                _state.update { it.copy(showEnableAuthorizationDialog = false) }
             is SafIntent.SaveConfig -> saveConfig(intent)
             is SafIntent.SetUploadMode -> setUploadMode(intent.modeName)
             is SafIntent.ToggleStatus -> toggleStatus(intent.status)
@@ -99,16 +113,32 @@ class SafViewModel(
 
     private fun refresh() {
         val generation = refreshGeneration.incrementAndGet()
-        val remaining = AtomicInteger(5)
+        _state.update { it.copy(isLoading = true) }
+        paymentService.getOfflineMode(
+            callback(
+                onSuccess = { enabled ->
+                    if (refreshGeneration.get() != generation) return@callback
+                    _state.update { it.copy(offlineModeEnabled = enabled) }
+                    if (enabled) {
+                        refreshEnabledSafData(generation)
+                    } else {
+                        _state.update { it.copy(isLoading = false) }
+                    }
+                },
+                onFailure = { error ->
+                    if (refreshGeneration.get() == generation) showError(error)
+                },
+            )
+        )
+    }
+
+    private fun refreshEnabledSafData(generation: Int) {
+        val remaining = AtomicInteger(4)
         val completeRequest = {
             if (refreshGeneration.get() == generation && remaining.decrementAndGet() == 0) {
                 _state.update { it.copy(isLoading = false) }
             }
         }
-        _state.update { it.copy(isLoading = true) }
-        paymentService.getOfflineMode(refreshCallback(generation, completeRequest) { value ->
-            _state.update { it.copy(offlineModeEnabled = value) }
-        })
         paymentService.getTerminalOnlineStatus(refreshCallback(generation, completeRequest) { value ->
             _state.update { it.copy(terminalOnlineStatus = value) }
         })
@@ -152,16 +182,41 @@ class SafViewModel(
     }
 
     private fun setOfflineMode(enabled: Boolean) {
+        if (enabled) {
+            _state.update { it.copy(showEnableAuthorizationDialog = true) }
+            return
+        }
+        applyOfflineMode(false)
+    }
+
+    private fun confirmEnableOfflineMode() {
+        _state.update { it.copy(showEnableAuthorizationDialog = false) }
+        applyOfflineMode(true)
+    }
+
+    private fun applyOfflineMode(enabled: Boolean) {
         _state.update { it.copy(isLoading = true) }
         paymentService.setOfflineMode(enabled, callback { value ->
             _state.update {
                 it.copy(
                     offlineModeEnabled = value,
                     isLoading = false,
-                    message = successMessage("Offline mode updated")
+                    message = successMessage(
+                        if (value) "SAF mode enabled" else "SAF mode disabled"
+                    )
                 )
             }
+            if (value) refresh()
         })
+    }
+
+    private fun SafIntent.requiresEnabledSaf(): Boolean = when (this) {
+        SafIntent.Refresh,
+        is SafIntent.SetOfflineMode,
+        SafIntent.ConfirmEnableOfflineMode,
+        SafIntent.CancelEnableOfflineMode,
+        SafIntent.DismissMessage -> false
+        else -> true
     }
 
     private fun saveConfig(intent: SafIntent.SaveConfig) {

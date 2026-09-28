@@ -201,7 +201,7 @@ class RestaurantCheckoutViewModel(
         })
     }
 
-    private fun submitPayment() {
+    private fun submitPayment(validateOfflineMode: Boolean = true) {
         val current = _state.value
         if (current.isPaying) return
         if (current.connectionState !is ConnectionState.Connected) {
@@ -218,12 +218,18 @@ class RestaurantCheckoutViewModel(
             return
         }
         if (current.saleMode == com.sunmi.tapro.taplink.saf.model.RestaurantSaleMode.OFFLINE_ONLY &&
+            validateOfflineMode
+        ) {
+            validateOfflineModeAndSubmit()
+            return
+        }
+        if (current.saleMode == com.sunmi.tapro.taplink.saf.model.RestaurantSaleMode.OFFLINE_ONLY &&
             current.terminalOfflineModeEnabled != true
         ) {
             showMessage(
                 MessageType.WARNING,
                 "Offline SAF unavailable",
-                "Enable terminal offline mode in SAF Queue before starting an offline-only sale.",
+                "Enable SAF mode before starting an offline-only sale.",
             )
             return
         }
@@ -311,6 +317,45 @@ class RestaurantCheckoutViewModel(
                 )
             }
         }
+    }
+
+    private fun validateOfflineModeAndSubmit() {
+        val generation = terminalStateGeneration.incrementAndGet()
+        _state.update { it.copy(isLoadingTerminalState = true, message = null) }
+        paymentService.getOfflineMode(object : SafCallback<Boolean> {
+            override fun onSuccess(result: Boolean) {
+                viewModelScope.launch {
+                    if (terminalStateGeneration.get() != generation) return@launch
+                    _state.update {
+                        it.copy(
+                            terminalOfflineModeEnabled = result,
+                            isLoadingTerminalState = false,
+                        )
+                    }
+                    if (result) {
+                        submitPayment(validateOfflineMode = false)
+                    } else {
+                        showMessage(
+                            MessageType.WARNING,
+                            "Offline SAF unavailable",
+                            "Enable SAF mode before starting an offline-only sale.",
+                        )
+                    }
+                }
+            }
+
+            override fun onFailure(error: SafOperationError) {
+                viewModelScope.launch {
+                    if (terminalStateGeneration.get() != generation) return@launch
+                    _state.update { it.copy(isLoadingTerminalState = false) }
+                    showMessage(
+                        MessageType.ERROR,
+                        "Unable to verify SAF mode",
+                        error.message,
+                    )
+                }
+            }
+        })
     }
 
     private fun paymentCallback(generation: Int, requestId: String) =

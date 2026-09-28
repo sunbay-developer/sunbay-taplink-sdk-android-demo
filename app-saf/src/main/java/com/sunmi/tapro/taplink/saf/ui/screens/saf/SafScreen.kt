@@ -25,6 +25,7 @@ import androidx.compose.material.icons.filled.Inbox
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Sync
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
@@ -149,7 +150,7 @@ fun SafScreen(
                 .fillMaxSize()
                 .padding(padding)
         ) {
-            if (screenConfig.isLandscape) {
+            if (screenConfig.isLandscape && state.offlineModeEnabled) {
                 Row(
                     modifier = Modifier
                         .fillMaxSize()
@@ -223,43 +224,45 @@ fun SafScreen(
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     item { TerminalStateCard(state, onIntent) }
-                    item {
-                        SafConfigurationCard(
-                            state = state,
-                            singleLimit = singleLimit,
-                            cumulativeLimit = cumulativeLimit,
-                            cumulativeCount = cumulativeCount,
-                            onSingleLimitChange = { singleLimit = it },
-                            onCumulativeLimitChange = { cumulativeLimit = it },
-                            onCumulativeCountChange = { cumulativeCount = it },
-                            onIntent = onIntent
-                        )
+                    if (state.offlineModeEnabled) {
+                        item {
+                            SafConfigurationCard(
+                                state = state,
+                                singleLimit = singleLimit,
+                                cumulativeLimit = cumulativeLimit,
+                                cumulativeCount = cumulativeCount,
+                                onSingleLimitChange = { singleLimit = it },
+                                onCumulativeLimitChange = { cumulativeLimit = it },
+                                onCumulativeCountChange = { cumulativeCount = it },
+                                onIntent = onIntent
+                            )
+                        }
+                        item { UploadModeCard(state, onIntent) }
+                        item {
+                            PendingTransactionsCard(
+                                state = state,
+                                transactionRequestId = transactionRequestId,
+                                onTransactionRequestIdChange = { transactionRequestId = it },
+                                onIntent = onIntent,
+                                onNavigateToDetail = onNavigateToDetail,
+                            )
+                        }
+                        item { TransactionHistoryCard(state, onIntent, onNavigateToDetail) }
+                        item {
+                            UploadTaskCard(
+                                state = state,
+                                operationId = operationId,
+                                taskId = taskId,
+                                onOperationIdChange = { operationId = it },
+                                onTaskIdChange = { taskId = it },
+                                onIntent = onIntent
+                            )
+                        }
+                        state.lastUpload?.let { result ->
+                            item { LastResultCard(result) }
+                        }
+                        item { Spacer(Modifier.height(8.dp)) }
                     }
-                    item { UploadModeCard(state, onIntent) }
-                    item {
-                        PendingTransactionsCard(
-                            state = state,
-                            transactionRequestId = transactionRequestId,
-                            onTransactionRequestIdChange = { transactionRequestId = it },
-                            onIntent = onIntent,
-                            onNavigateToDetail = onNavigateToDetail,
-                        )
-                    }
-                    item { TransactionHistoryCard(state, onIntent, onNavigateToDetail) }
-                    item {
-                        UploadTaskCard(
-                            state = state,
-                            operationId = operationId,
-                            taskId = taskId,
-                            onOperationIdChange = { operationId = it },
-                            onTaskIdChange = { taskId = it },
-                            onIntent = onIntent
-                        )
-                    }
-                    state.lastUpload?.let { result ->
-                        item { LastResultCard(result) }
-                    }
-                    item { Spacer(Modifier.height(8.dp)) }
                 }
             }
 
@@ -280,6 +283,106 @@ fun SafScreen(
                 )
             }
         }
+
+        if (state.showEnableAuthorizationDialog) {
+            AlertDialog(
+                onDismissRequest = { onIntent(SafIntent.CancelEnableOfflineMode) },
+                title = {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Warning,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.error,
+                        )
+                        Column {
+                            Text(
+                                text = "Enable SAF transactions",
+                                style = MaterialTheme.typography.headlineSmall,
+                            )
+                            Text(
+                                text = "Merchant authorization required",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Text(
+                            "Store-and-Forward (SAF) allows the terminal to locally approve eligible " +
+                                "payments when online authorization is unavailable."
+                        )
+                        Card(
+                            colors = CardDefaults.cardColors(
+                                containerColor = MaterialTheme.colorScheme.errorContainer,
+                            )
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                Text(
+                                    text = "Important risk notice",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onErrorContainer,
+                                )
+                                Text(
+                                    text = "Offline-approved transactions remain pending until uploaded. " +
+                                        "The issuer may later decline them, and the merchant is responsible " +
+                                        "for reviewing and settling all pending transactions.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onErrorContainer,
+                                )
+                            }
+                        }
+                        Text(
+                            text = "By enabling SAF, you confirm that you are authorized to change this " +
+                                "terminal setting and accept the associated payment and settlement risk.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Medium,
+                        )
+                    }
+                },
+                confirmButton = {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        OutlinedButton(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp),
+                            onClick = rememberDebouncedClick {
+                                onIntent(SafIntent.CancelEnableOfflineMode)
+                            }
+                        ) {
+                            Text("Not now")
+                        }
+                        Button(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp),
+                            onClick = rememberDebouncedClick {
+                                onIntent(SafIntent.ConfirmEnableOfflineMode)
+                            }
+                        ) {
+                            Text(
+                                text = "Enable SAF",
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                            )
+                        }
+                    }
+                },
+            )
+        }
     }
 }
 
@@ -294,11 +397,11 @@ private fun TerminalStateCard(
         icon = Icons.Default.Sync
     ) {
         SettingRow(
-            title = "Offline mode",
+            title = "SAF mode",
             description = if (state.offlineModeEnabled) {
-                "The terminal may accept eligible offline transactions."
+                "Authorized. SAF configuration and offline transaction tools are available."
             } else {
-                "Offline transaction acceptance is disabled."
+                "Enable to authorize offline acceptance and configure SAF."
             }
         ) {
             Switch(
@@ -307,18 +410,20 @@ private fun TerminalStateCard(
                 enabled = !state.isBusy
             )
         }
-        HorizontalDivider()
-        val onlineStatus = state.terminalOnlineStatus
-        KeyValueRow(
-            label = "Online processing",
-            value = when (onlineStatus?.canProcessOnline) {
-                true -> "Available"
-                false -> "Unavailable"
-                null -> "Unknown"
+        if (state.offlineModeEnabled) {
+            HorizontalDivider()
+            val onlineStatus = state.terminalOnlineStatus
+            KeyValueRow(
+                label = "Online processing",
+                value = when (onlineStatus?.canProcessOnline) {
+                    true -> "Available"
+                    false -> "Unavailable"
+                    null -> "Unknown"
+                }
+            )
+            onlineStatus?.reason?.takeIf(String::isNotBlank)?.let {
+                KeyValueRow(label = "Reason", value = it)
             }
-        )
-        onlineStatus?.reason?.takeIf(String::isNotBlank)?.let {
-            KeyValueRow(label = "Reason", value = it)
         }
     }
 }

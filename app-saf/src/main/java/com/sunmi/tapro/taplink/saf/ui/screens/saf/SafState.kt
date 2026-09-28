@@ -24,6 +24,7 @@ enum class SafOperation {
 
 data class SafState(
     val offlineModeEnabled: Boolean = false,
+    val showEnableAuthorizationDialog: Boolean = false,
     val terminalOnlineStatus: TerminalOnlineStatusInfo? = null,
     val safConfig: SafConfig? = null,
     val uploadMode: SafUploadModeOption = SafUploadModeOption.AUTO,

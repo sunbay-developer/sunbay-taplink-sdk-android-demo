@@ -218,9 +218,16 @@ fun RestaurantPaymentResultScreen(
         )
     }
     if (showVoidConfirmation) {
+        val isPendingSaf =
+            (state.transaction?.safStatus ?: state.restaurantOrder?.safStatus) ==
+                SafStatusOption.PENDING
         ConfirmationDialog(
             title = "Void transaction?",
-            text = "Pending SAF records are removed locally. Uploaded records use a standard void.",
+            text = if (isPendingSaf) {
+                "This pending SAF transaction will be voided before upload."
+            } else {
+                "This approved transaction will be voided using its original request reference."
+            },
             confirmLabel = "Void",
             onDismiss = { showVoidConfirmation = false },
             onConfirm = {
@@ -375,6 +382,10 @@ private fun OperationCard(
     onRefund: () -> Unit,
 ) {
     val transaction = state.transaction
+    val order = state.restaurantOrder
+    val safStatus = transaction?.safStatus ?: order?.safStatus
+    val isApproved = safStatus == SafStatusOption.APPROVED ||
+        (safStatus == null && order?.status == RestaurantPaymentStatus.APPROVED)
     val busy = state.activeOperation != null
     DetailCard("Available actions", Icons.Default.CloudQueue) {
         OperationButton(
@@ -392,24 +403,21 @@ private fun OperationCard(
             onClick = onUpload,
         )
         OperationButton(
-            label = if (transaction?.safStatus == SafStatusOption.PENDING) {
+            label = if (safStatus == SafStatusOption.PENDING) {
                 "Void pending SAF"
             } else {
                 "Void transaction"
             },
             operation = SafDetailOperation.VOID,
             activeOperation = state.activeOperation,
-            enabled = transaction?.safStatus in setOf(
-                SafStatusOption.PENDING,
-                SafStatusOption.APPROVED,
-            ) && !busy,
+            enabled = (safStatus == SafStatusOption.PENDING || isApproved) && !busy,
             onClick = onVoid,
         )
         OperationButton(
             label = "Refund",
             operation = SafDetailOperation.REFUND,
             activeOperation = state.activeOperation,
-            enabled = transaction?.safStatus == SafStatusOption.APPROVED && !busy,
+            enabled = isApproved && !busy,
             onClick = onRefund,
         )
     }
