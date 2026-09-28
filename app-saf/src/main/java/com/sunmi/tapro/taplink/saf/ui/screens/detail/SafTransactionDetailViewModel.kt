@@ -110,12 +110,16 @@ class SafTransactionDetailViewModel(
                         it.copy(
                             transaction = transaction,
                             activeOperation = null,
-                            message = transaction?.let { null } ?: Message(
-                                MessageType.ERROR,
-                                "Transaction not found",
-                                "The transaction is no longer present in the SAF pending list.",
-                                listOf(MessageAction.DISMISS),
-                            ),
+                            message = if (transaction == null) {
+                                Message(
+                                    MessageType.ERROR,
+                                    "Transaction not found",
+                                    "The transaction is no longer present in the SAF pending list.",
+                                    listOf(MessageAction.DISMISS),
+                                )
+                            } else {
+                                null
+                            },
                         )
                     }
                 }
