@@ -29,6 +29,7 @@ class UsbDeviceViewModel(application: Application) : AndroidViewModel(applicatio
         runCatching {
             usbManager.deviceList.values
                 .map { device ->
+                    val hasPermission = usbManager.hasPermission(device)
                     UsbDeviceInfo(
                         deviceId = device.deviceId,
                         deviceName = device.deviceName,
@@ -36,8 +37,46 @@ class UsbDeviceViewModel(application: Application) : AndroidViewModel(applicatio
                         manufacturerName = device.manufacturerName,
                         vendorId = "0x%04X".format(device.vendorId),
                         productId = "0x%04X".format(device.productId),
+                        deviceClass = device.deviceClass,
+                        deviceSubclass = device.deviceSubclass,
+                        deviceProtocol = device.deviceProtocol,
+                        version = device.version,
+                        serialNumber = if (hasPermission) device.serialNumber else null,
                         interfaceCount = device.interfaceCount,
-                        hasPermission = usbManager.hasPermission(device),
+                        configurations = (0 until device.configurationCount).map { index ->
+                            val configuration = device.getConfiguration(index)
+                            UsbConfigurationInfo(
+                                id = configuration.id,
+                                name = configuration.name,
+                                selfPowered = configuration.isSelfPowered,
+                                remoteWakeup = configuration.isRemoteWakeup,
+                                maxPower = configuration.maxPower,
+                                interfaces = (0 until configuration.interfaceCount).map { interfaceIndex ->
+                                    val usbInterface = configuration.getInterface(interfaceIndex)
+                                    UsbInterfaceInfo(
+                                        id = usbInterface.id,
+                                        alternateSetting = usbInterface.alternateSetting,
+                                        name = usbInterface.name,
+                                        interfaceClass = usbInterface.interfaceClass,
+                                        interfaceSubclass = usbInterface.interfaceSubclass,
+                                        interfaceProtocol = usbInterface.interfaceProtocol,
+                                        endpoints = (0 until usbInterface.endpointCount).map { endpointIndex ->
+                                            val endpoint = usbInterface.getEndpoint(endpointIndex)
+                                            UsbEndpointInfo(
+                                                address = endpoint.address,
+                                                attributes = endpoint.attributes,
+                                                direction = endpoint.direction,
+                                                endpointNumber = endpoint.endpointNumber,
+                                                type = endpoint.type,
+                                                maxPacketSize = endpoint.maxPacketSize,
+                                                interval = endpoint.interval,
+                                            )
+                                        },
+                                    )
+                                },
+                            )
+                        },
+                        hasPermission = hasPermission,
                     )
                 }
                 .sortedWith(compareBy(UsbDeviceInfo::vendorId, UsbDeviceInfo::productId))

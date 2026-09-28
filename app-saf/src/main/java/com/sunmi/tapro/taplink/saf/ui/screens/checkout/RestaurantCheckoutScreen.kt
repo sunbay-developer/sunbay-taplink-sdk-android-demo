@@ -29,6 +29,7 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.Usb
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -76,6 +77,7 @@ fun RestaurantCheckoutScreen(
     onOpenRecentChecks: () -> Unit,
     onOpenSafQueue: () -> Unit,
     onOpenSettings: () -> Unit,
+    onOpenUsbDevices: () -> Unit,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val screenConfig = rememberScreenConfig()
@@ -121,6 +123,9 @@ fun RestaurantCheckoutScreen(
                     }
                 },
                 actions = {
+                    IconButton(onClick = onOpenUsbDevices) {
+                        Icon(Icons.Default.Usb, contentDescription = "USB devices")
+                    }
                     IconButton(onClick = onOpenRecentChecks) {
                         Icon(Icons.Default.History, contentDescription = "Recent checks")
                     }

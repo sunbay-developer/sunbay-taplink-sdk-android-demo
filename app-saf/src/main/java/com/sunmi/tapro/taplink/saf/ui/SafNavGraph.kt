@@ -22,6 +22,7 @@ import com.sunmi.tapro.taplink.saf.ui.screens.checkout.RestaurantPaymentReviewSc
 import com.sunmi.tapro.taplink.saf.ui.screens.checkout.RecentChecksScreen
 import com.sunmi.tapro.taplink.saf.ui.screens.detail.RestaurantPaymentResultScreen
 import com.sunmi.tapro.taplink.saf.ui.screens.saf.SafScreen
+import com.sunmi.tapro.taplink.saf.ui.screens.usb.UsbDeviceScreen
 
 private const val NAVIGATION_LOCK_DURATION_MS = 700L
 
@@ -32,6 +33,7 @@ private object Routes {
     const val RESULT = "restaurant-result/{transactionRequestId}"
     const val SETTINGS = "settings"
     const val SAF = "saf"
+    const val USB_DEVICES = "usb-devices"
 
     fun result(transactionRequestId: String): String =
         "restaurant-result/${Uri.encode(transactionRequestId)}"
@@ -76,6 +78,7 @@ fun SafNavGraph() {
                 onOpenRecentChecks = { navigateOnce(Routes.RECENT_CHECKS) },
                 onOpenSettings = { navigateOnce(Routes.SETTINGS) },
                 onOpenSafQueue = { navigateOnce(Routes.SAF) },
+                onOpenUsbDevices = { navigateOnce(Routes.USB_DEVICES) },
             )
         }
         composable(Routes.REVIEW) {
@@ -123,6 +126,9 @@ fun SafNavGraph() {
                 onNavigateBack = ::popBackStackOnce,
                 onNavigateToDetail = { navigateOnce(Routes.result(it)) },
             )
+        }
+        composable(Routes.USB_DEVICES) {
+            UsbDeviceScreen(onNavigateBack = ::popBackStackOnce)
         }
     }
 }
