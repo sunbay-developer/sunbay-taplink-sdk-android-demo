@@ -1399,6 +1399,7 @@ class TaplinkPaymentService : PaymentService {
         referenceOrderId: String,
         transactionRequestId: String,
         originalTransactionId: String,
+        originalTransactionRequestId: String,
         description: String,
         reason: String?,
         callback: PaymentCallback
@@ -1408,7 +1409,7 @@ class TaplinkPaymentService : PaymentService {
         } else description
         val voidRequest = VoidRequest(
             originalTransactionId = originalTransactionId.takeIf { it.isNotEmpty() },
-            originalTransactionRequestId = null,
+            originalTransactionRequestId = originalTransactionRequestId.takeIf { it.isNotEmpty() },
             transactionRequestId = transactionRequestId,
             description = finalDescription.takeIf { it.isNotEmpty() },
             attach = null,

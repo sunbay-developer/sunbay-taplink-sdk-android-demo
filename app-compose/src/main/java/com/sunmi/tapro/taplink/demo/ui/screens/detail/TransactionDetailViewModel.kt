@@ -720,6 +720,7 @@ class TransactionDetailViewModel(
                             referenceOrderId = referenceOrderId,
                             transactionRequestId = transactionRequestId,
                             originalTransactionId = originalTransactionId,
+                            originalTransactionRequestId = originalTransactionRequestId,
                             description = "Void for ${originalTransaction.type.name}",
                             reason = "Transaction cancellation",
                             callback = callback
@@ -928,6 +929,15 @@ class TransactionDetailViewModel(
                                 completeTime = result.completeTime,
                                 cardInfo = cardInfo
                             )
+                            if (txn?.type == TransactionType.VOID) {
+                                txn.originalTransactionRequestId
+                                    ?.takeIf { it.isNotBlank() }
+                                    ?.let { originalRequestId ->
+                                        transactionRepository.updateTransaction(originalRequestId) {
+                                            it.copy(relatedTransactionStatus = "VOIDED")
+                                        }
+                                    }
+                            }
                         }
                         else -> {
                             transactionRepository.updateTransactionStatus(
@@ -1089,7 +1099,13 @@ class TransactionDetailViewModel(
                                 completeTime = result.completeTime,
                                 cardInfo = cardInfo,
                                 transactionBatchStatus = result.transactionBatchStatus,
-                                relatedTransactionStatus = result.relatedTransactionStatus
+                                relatedTransactionStatus = result.relatedTransactionStatus,
+                                errorCode = result.transactionResultCode,
+                                errorMessage = result.transactionResultMsg,
+                                batchNo = result.batchNo,
+                                offlineApproved = result.offlineApproved,
+                                safStatus = result.safStatus,
+                                safDetail = result.safDetail,
                             )
                             
                             // Reload transaction to show updated data

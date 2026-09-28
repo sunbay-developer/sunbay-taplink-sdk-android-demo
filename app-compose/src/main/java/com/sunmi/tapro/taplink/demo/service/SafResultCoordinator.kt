@@ -37,18 +37,9 @@ class SafResultCoordinator(
     val latestEvent: StateFlow<SafResultEvent?> = _latestEvent.asStateFlow()
 
     fun start() {
-        if (!started.compareAndSet(false, true)) return
-
+        started.compareAndSet(false, true)
         try {
-            paymentService.registerSafResultListener(object : SafResultListener {
-                override fun onUploaded(result: SafUploadSummary) {
-                    handleResult(SafResultEventType.UPLOADED, result)
-                }
-
-                override fun onFinalResult(result: SafUploadSummary) {
-                    handleResult(SafResultEventType.FINAL_RESULT, result)
-                }
-            })
+            paymentService.registerSafResultListener(resultListener)
         } catch (error: Exception) {
             started.set(false)
             Log.e(TAG, "Failed to register SAF result callback", error)
@@ -61,6 +52,16 @@ class SafResultCoordinator(
             paymentService.removeSafResultListener()
         }
         scope.cancel()
+    }
+
+    private val resultListener = object : SafResultListener {
+        override fun onUploaded(result: SafUploadSummary) {
+            handleResult(SafResultEventType.UPLOADED, result)
+        }
+
+        override fun onFinalResult(result: SafUploadSummary) {
+            handleResult(SafResultEventType.FINAL_RESULT, result)
+        }
     }
 
     private fun handleResult(type: SafResultEventType, result: SafUploadSummary) {

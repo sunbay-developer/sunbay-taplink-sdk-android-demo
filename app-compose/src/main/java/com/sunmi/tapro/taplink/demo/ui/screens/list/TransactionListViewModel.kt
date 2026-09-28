@@ -12,6 +12,7 @@ import com.sunmi.tapro.taplink.demo.model.Transaction
 import com.sunmi.tapro.taplink.demo.model.TransactionStatus
 import com.sunmi.tapro.taplink.demo.model.TransactionType
 import com.sunmi.tapro.taplink.demo.model.groupTransactionsByOrder
+import com.sunmi.tapro.taplink.demo.model.resolveSafTransactionStatus
 import com.sunmi.tapro.taplink.demo.repository.TransactionRepository
 import com.sunmi.tapro.taplink.demo.service.HeadlessProgressEvent
 import com.sunmi.tapro.taplink.demo.service.PaymentCallback
@@ -730,6 +731,22 @@ class TransactionListViewModel(
                 when {
                     result.isFailed() -> {
                         android.util.Log.e(TAG, "Query failed: $queryId - ${result.code}: ${result.message}")
+                        val requestId = result.transactionRequestId ?: queryId
+                        resolveSafTransactionStatus(
+                            offlineApproved = result.offlineApproved,
+                            safStatus = result.safStatus,
+                        )?.let { safTransactionStatus ->
+                            transactionRepository.updateTransactionWithAmounts(
+                                transactionRequestId = requestId,
+                                status = safTransactionStatus,
+                                transactionId = result.transactionId,
+                                errorCode = result.transactionResultCode,
+                                errorMessage = result.transactionResultMsg,
+                                offlineApproved = true,
+                                safStatus = result.safStatus,
+                                safDetail = result.safDetail,
+                            )
+                        }
                         _state.update {
                             it.copy(
                                 queryInProgress = false,
@@ -757,10 +774,18 @@ class TransactionListViewModel(
                         }
                         // Update existing transaction status if found
                         val requestId = result.transactionRequestId ?: queryId
-                        transactionRepository.updateTransactionStatus(
+                        transactionRepository.updateTransactionWithAmounts(
                             transactionRequestId = requestId,
                             status = TransactionStatus.PROCESSING,
-                            transactionId = result.transactionId
+                            transactionId = result.transactionId,
+                            errorCode = result.transactionResultCode,
+                            errorMessage = result.transactionResultMsg,
+                            orderAmount = result.amount?.orderAmount,
+                            totalAmount = result.amount?.transAmount,
+                            tipAmount = result.amount?.tipAmount,
+                            offlineApproved = result.offlineApproved,
+                            safStatus = result.safStatus,
+                            safDetail = result.safDetail,
                         )
                     }
                     result.isSuccess() -> {
@@ -808,7 +833,13 @@ class TransactionListViewModel(
                                 cashbackAmount = result.amount?.cashbackAmount,
                                 serviceFee = result.amount?.serviceFee,
                                 completeTime = result.completeTime,
-                                cardInfo = cardInfo
+                                cardInfo = cardInfo,
+                                errorCode = result.transactionResultCode,
+                                errorMessage = result.transactionResultMsg,
+                                batchNo = result.batchNo,
+                                offlineApproved = result.offlineApproved,
+                                safStatus = result.safStatus,
+                                safDetail = result.safDetail,
                             )
                         } else {
                             val newTransaction = Transaction(
@@ -838,6 +869,9 @@ class TransactionListViewModel(
                                 batchNo = result.batchNo,
                                 completeTime = result.completeTime,
                                 cardInfo = cardInfo,
+                                offlineApproved = result.offlineApproved,
+                                safStatus = result.safStatus,
+                                safDetail = result.safDetail,
                                 timestamp = System.currentTimeMillis()
                             )
                             transactionRepository.addTransaction(newTransaction)

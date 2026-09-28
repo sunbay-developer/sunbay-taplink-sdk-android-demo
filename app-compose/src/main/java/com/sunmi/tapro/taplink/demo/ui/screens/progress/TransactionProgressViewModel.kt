@@ -1275,7 +1275,13 @@ class TransactionProgressViewModel(
                                 cashbackAmount = pollResult.result.amount?.cashbackAmount,
                                 serviceFee = pollResult.result.amount?.serviceFee,
                                 completeTime = pollResult.result.completeTime,
-                                cardInfo = cardInfo
+                                cardInfo = cardInfo,
+                                errorCode = pollResult.result.transactionResultCode,
+                                errorMessage = pollResult.result.transactionResultMsg,
+                                batchNo = pollResult.result.batchNo,
+                                offlineApproved = pollResult.result.offlineApproved,
+                                safStatus = pollResult.result.safStatus,
+                                safDetail = pollResult.result.safDetail,
                             )
                             
                             Log.d(TAG, "Cloud polling completed with status: $status")
@@ -1590,6 +1596,24 @@ class TransactionProgressViewModel(
                                     status == TransactionStatus.PENDING
 
                             if (isInProgress) {
+                                if (result.offlineApproved && result.safStatus != null) {
+                                    transactionRepository.updateTransactionWithAmounts(
+                                        transactionRequestId = transaction.transactionRequestId,
+                                        status = resolveSafTransactionStatus(
+                                            result.offlineApproved,
+                                            result.safStatus,
+                                        ) ?: status,
+                                        transactionId = result.transactionId,
+                                        errorCode = result.transactionResultCode,
+                                        errorMessage = result.transactionResultMsg,
+                                        orderAmount = result.amount?.orderAmount,
+                                        totalAmount = result.amount?.transAmount,
+                                        tipAmount = result.amount?.tipAmount,
+                                        offlineApproved = true,
+                                        safStatus = result.safStatus,
+                                        safDetail = result.safDetail,
+                                    )
+                                }
                                 // Transaction is still in progress — only show result, do not update state
                                 _state.update {
                                     it.copy(
@@ -1633,7 +1657,13 @@ class TransactionProgressViewModel(
                                 cashbackAmount = result.amount?.cashbackAmount,
                                 serviceFee = result.amount?.serviceFee,
                                 completeTime = result.completeTime,
-                                cardInfo = cardInfo
+                                cardInfo = cardInfo,
+                                errorCode = result.transactionResultCode,
+                                errorMessage = result.transactionResultMsg,
+                                batchNo = result.batchNo,
+                                offlineApproved = result.offlineApproved,
+                                safStatus = result.safStatus,
+                                safDetail = result.safDetail,
                             )
                             
                             _state.update {

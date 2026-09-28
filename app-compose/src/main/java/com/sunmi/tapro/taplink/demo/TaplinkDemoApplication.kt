@@ -175,6 +175,10 @@ class TaplinkDemoApplication : Application() {
             // Initiate connection to payment terminal
             // This will use saved preferences to determine connection mode and parameters
             connectionManager.connect()
+
+            // Register immediately after connect() has initialized the SDK. Waiting for the
+            // Connected state leaves a race where Tapro can auto-upload SAF records first.
+            initializeSafResultSync()
             
             Log.d(TAG, "Connection initiated - state will be updated via StateFlow")
             

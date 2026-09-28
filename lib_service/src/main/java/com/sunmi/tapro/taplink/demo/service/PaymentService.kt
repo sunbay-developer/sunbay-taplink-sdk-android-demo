@@ -345,6 +345,7 @@ interface PaymentService {
         referenceOrderId: String,
         transactionRequestId: String,
         originalTransactionId: String,
+        originalTransactionRequestId: String = "",
         description: String,
         reason: String?,
         callback: PaymentCallback
