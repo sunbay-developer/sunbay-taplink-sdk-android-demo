@@ -2,6 +2,7 @@ package com.sunmi.tapro.taplink.saf.ui.screens.detail
 
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
 import com.sunmi.tapro.taplink.demo.service.PaymentCallback
 import com.sunmi.tapro.taplink.demo.service.PaymentResult
 import com.sunmi.tapro.taplink.demo.service.PaymentService
@@ -14,13 +15,18 @@ import com.sunmi.tapro.taplink.saf.di.SafDependencies
 import com.sunmi.tapro.taplink.saf.model.Message
 import com.sunmi.tapro.taplink.saf.model.MessageAction
 import com.sunmi.tapro.taplink.saf.model.MessageType
+import com.sunmi.tapro.taplink.saf.model.RestaurantPaymentStatus
+import com.sunmi.tapro.taplink.saf.model.toSafUploadSummary
+import com.sunmi.tapro.taplink.saf.model.resolvedTransactionAmount
 import com.sunmi.tapro.taplink.saf.repository.TransactionRepository
+import com.sunmi.tapro.taplink.saf.repository.RestaurantOrderRepository
 import com.sunmi.tapro.taplink.saf.util.ErrorHandler
 import com.sunmi.tapro.taplink.saf.util.SafAmountFormatter
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import java.math.BigDecimal
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicInteger
@@ -30,18 +36,42 @@ class SafTransactionDetailViewModel(
     private val transactionRequestId: String,
     private val paymentService: PaymentService = SafDependencies.paymentService,
     private val transactionRepository: TransactionRepository = SafDependencies.transactionRepository,
+    private val restaurantOrderRepository: RestaurantOrderRepository =
+        SafDependencies.restaurantOrderRepository,
 ) : AndroidViewModel(application) {
 
     private val _state = MutableStateFlow(
         SafTransactionDetailState(
-            transaction = transactionRepository.getSafTransaction(transactionRequestId)
+            transaction = transactionRepository.getSafTransaction(transactionRequestId),
+            restaurantOrder = restaurantOrderRepository.get(transactionRequestId),
         )
     )
     val state: StateFlow<SafTransactionDetailState> = _state.asStateFlow()
     private val operationGeneration = AtomicInteger(0)
 
     init {
-        if (_state.value.transaction == null) {
+        viewModelScope.launch {
+            restaurantOrderRepository.orders.collect { orders ->
+                _state.update { current ->
+                    current.copy(
+                        restaurantOrder = orders.firstOrNull {
+                            it.transactionRequestId == transactionRequestId
+                        }
+                    )
+                }
+            }
+        }
+        viewModelScope.launch {
+            transactionRepository.safTransactions.collect { transactions ->
+                _state.update {
+                    it.copy(transaction = transactions[transactionRequestId])
+                }
+            }
+        }
+        if (_state.value.transaction == null &&
+            (_state.value.restaurantOrder?.offlineApproved == true ||
+                _state.value.restaurantOrder?.safStatus != null)
+        ) {
             reloadFromPending()
         }
     }
@@ -52,7 +82,6 @@ class SafTransactionDetailViewModel(
             SafTransactionDetailIntent.Upload -> upload()
             SafTransactionDetailIntent.Void -> void()
             is SafTransactionDetailIntent.Refund -> refund(intent.amount)
-            SafTransactionDetailIntent.BatchClose -> batchClose()
             SafTransactionDetailIntent.DismissMessage ->
                 _state.update { it.copy(message = null) }
         }
@@ -95,9 +124,8 @@ class SafTransactionDetailViewModel(
     }
 
     private fun query() {
-        val transaction = requireTransaction() ?: return
         beginPaymentOperation(SafDetailOperation.QUERY) { callback ->
-            paymentService.executeQuery(transaction.transactionRequestId, callback)
+            paymentService.executeQuery(transactionRequestId, callback)
         }
     }
 
@@ -112,6 +140,7 @@ class SafTransactionDetailViewModel(
                 transaction.transactionRequestId,
                 safCallback(generation) { result ->
                     transactionRepository.upsertPendingTransaction(result)
+                    restaurantOrderRepository.applySafResult(result)
                     _state.update {
                         it.copy(
                             transaction = result,
@@ -169,7 +198,7 @@ class SafTransactionDetailViewModel(
             showValidation("Refund amount", "Enter a positive amount with up to two decimals.")
             return
         }
-        val refundableAmount = transaction.totalAmount ?: transaction.amount
+        val refundableAmount = transaction.resolvedTransactionAmount()
         if (refundableAmount != null && amount > refundableAmount) {
             showValidation("Refund amount", "The refund cannot exceed the transaction total.")
             return
@@ -193,16 +222,6 @@ class SafTransactionDetailViewModel(
                 currency = currency,
                 description = "Refund SAF transaction",
                 reason = "Customer request",
-                callback = callback,
-            )
-        }
-    }
-
-    private fun batchClose() {
-        beginPaymentOperation(SafDetailOperation.BATCH_CLOSE) { callback ->
-            paymentService.executeBatchClose(
-                transactionRequestId = newRequestId(),
-                description = "SAF demo batch close",
                 callback = callback,
             )
         }
@@ -251,6 +270,24 @@ class SafTransactionDetailViewModel(
             transaction?.safStatus == SafStatusOption.PENDING
         ) {
             transactionRepository.removePendingTransaction(transaction.transactionRequestId)
+        }
+        when {
+            operation == SafDetailOperation.QUERY -> {
+                restaurantOrderRepository.applyPaymentResult(transactionRequestId, result)
+                result.toSafUploadSummary(
+                    fallback = transaction,
+                    restaurantOrder = restaurantOrderRepository.get(transactionRequestId),
+                )?.let { summary ->
+                    transactionRepository.upsertPendingTransaction(summary)
+                    _state.update { it.copy(transaction = summary) }
+                }
+            }
+            operation == SafDetailOperation.VOID && result.isSuccess() ->
+                restaurantOrderRepository.markStatus(
+                    transactionRequestId,
+                    RestaurantPaymentStatus.VOIDED,
+                    "Transaction voided",
+                )
         }
         val outcome = when {
             result.isSuccess() -> "approved"

@@ -271,11 +271,53 @@ lifecycle rules.
 
 ## Error Handling
 
-## SAF verification flow
+## Restaurant SAF demo
 
-The Compose demo exposes a **Store-and-Forward** screen from Settings. It is a
-thin wrapper around the public `TaplinkClient` SAF API and is intended for
-manual verification against a connected Tapro terminal:
+The standalone `app-saf` application demonstrates a US restaurant check from
+order entry through Store-and-Forward reconciliation. Build it with:
+
+```bash
+./gradlew :app-saf:assembleDebug
+```
+
+The restaurant flow is split into focused screens instead of exposing every
+operation at once:
+
+1. **Order entry**: menu search and categories, visual product cards,
+   quantities, and a current cart with explicit item removal. The home page
+   intentionally omits table and dining-mode inputs.
+2. **Review and pay**: itemized check, manually entered sales-tax amount,
+   terminal status, terminal-side tip selection, and SALE routing.
+3. **Recent checks**: persisted non-sensitive payment references and their
+   latest reconciled status.
+
+Order entry follows the main Compose demo's menu-and-cart model. It uses a
+menu/cart split layout on landscape tablets. Portrait
+devices use a menu grid with a fixed cart bar that opens a dedicated cart
+bottom sheet. Both carts support increment, decrement, and direct deletion.
+The review page also switches between side-by-side and stacked layouts.
+Connection and selected SAF routing are compact icon states in the top app bar
+rather than separate diagnostic cards.
+
+The payment review screen provides three SALE routing options:
+
+- **Auto** (default): does not set `safMode`. The target Tapro deployment is
+  expected to try online processing first and use SAF when online processing is
+  unavailable. The demo does not detect a network failure and resubmit the
+  transaction.
+- **Online only**: sends `ONLINE_ONLY`.
+- **Offline only**: sends `OFFLINE_ONLY` and requires terminal offline mode to
+  be enabled.
+
+If Tapro invokes `onOfflineAcceptanceRequired`, the demo shows the amount,
+remaining decision window, and the merchant risk statement. It calls
+`accept()` or `reject()` only after the operator chooses; expiration rejects
+the request. The tip is collected by Tapro through `tipConfig`, so the demo
+does not send `tipAmount` at the same time.
+
+The **SAF Queue** screen is a thin wrapper around the public `TaplinkClient`
+SAF API and is intended for manual verification against a connected Tapro
+terminal:
 
 - Terminal state: `getOfflineMode`, `setOfflineMode`, and
   `getTerminalOnlineStatus`.
@@ -283,18 +325,52 @@ manual verification against a connected Tapro terminal:
   to positive integer smallest currency units on submission).
 - Upload policy: `getSafUploadMode` / `setSafUploadMode` (`AUTO` or `MANUAL`).
 - Records: paged pending list, status-filtered history, and single-record
-  upload. Every row renders only the SDK's masked `SafUploadResult` fields.
+  upload. Every row renders the resolved transaction amount from the SDK's
+  masked `SafUploadResult` fields and opens the shared Payment Result page.
 - Batch compensation: start an upload task with a unique operation ID and query
   it by either upload-task ID or operation ID.
 - Push notifications: register/unregister the SAF result listener; uploaded and
   final-result events update the local transaction view.
 
-On the main checkout screen, select `ONLINE_ONLY` or `OFFLINE_ONLY` for a SALE.
-When the terminal asks for offline acceptance, the demo presents an explicit
-accept/reject prompt. Local acceptance is shown as `PROCESSING` with
-`offlineApproved=true`; only a later `APPROVED` result is rendered as success.
-The app never displays PAN, ARQC, or encrypted card data. Query a timed-out
-transaction before retrying it, and use a new request ID for a new transaction.
+Restaurant order metadata and request identifiers are stored locally without
+cardholder data so an operator can reconcile after an app restart. The terminal
+SAF list and transaction query remain authoritative. Local acceptance is shown
+as `PROCESSING` with `offlineApproved=true`; only a later `APPROVED` result is
+rendered as success. Signed SAF notifications are treated as prompts to refresh,
+not as a replacement for query/task reconciliation. Current terminal-local
+history may retain only Pending/Processing records, so an empty Approved or
+Declined filter is not proof that no final result exists.
+
+The app never displays PAN, ARQC, or encrypted card data. A communication
+failure leaves the check in **Status unknown — query required**. In particular,
+query a timed-out transaction before deciding whether to create another payment
+attempt; never automatically resubmit the original SALE.
+
+Raw SDK logs use smallest-currency units, but `PaymentService` normalizes
+`PaymentResult` and Query amounts to USD before returning them to the app. The
+SAF list API continues to return smallest-currency units. The app converts at
+these boundaries so raw SDK values `orderAmount=2190` and `tipAmount=548`
+render as **Order $21.90** and **Tip $5.48**. If a locally accepted result
+temporarily reports `transAmount=0`, the UI derives **Transaction total
+$27.38** from the available amount components instead of displaying `$0.00`.
+Positive transaction totals returned by Query remain authoritative.
+
+Payment Result is also the single transaction-detail destination for Recent
+Checks and SAF pending/history lists. It uses a receipt-style hierarchy with
+status and total first, followed by amount breakdown, order data, payment
+method, transaction references, and the applicable query, upload, void, or
+refund actions. Batch close is a list-level end-of-day action and appears only
+in the SAF Transaction History section, never on an individual transaction.
+
+Manual terminal verification should cover:
+
+1. Auto mode online approval and Auto mode offline fallback on the target Tapro
+   version.
+2. `ONLINE_ONLY` failure when online processing is unavailable.
+3. `OFFLINE_ONLY` local acceptance, upload, and final approval or decline.
+4. App restart followed by query/queue reconciliation.
+5. Single upload, upload-all task progress, receive-unknown handling, pending
+   void, approved void/refund, and error `317` blocking batch close.
 
 When `result.isFailed()`, inspect `result.code` and `result.message` for detailed error analysis:
 

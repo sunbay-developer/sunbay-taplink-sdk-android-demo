@@ -9,7 +9,6 @@ import com.sunmi.tapro.taplink.demo.service.PaymentResult
 import com.sunmi.tapro.taplink.demo.service.SafCallback
 import com.sunmi.tapro.taplink.demo.service.SafConfig
 import com.sunmi.tapro.taplink.demo.service.SafOperationError
-import com.sunmi.tapro.taplink.demo.service.SafResultCoordinator
 import com.sunmi.tapro.taplink.demo.service.SafResultEventType
 import com.sunmi.tapro.taplink.demo.service.SafStatusOption
 import com.sunmi.tapro.taplink.demo.service.SafUploadModeOption
@@ -19,7 +18,10 @@ import com.sunmi.tapro.taplink.saf.model.Message
 import com.sunmi.tapro.taplink.saf.model.MessageAction
 import com.sunmi.tapro.taplink.saf.model.MessageType
 import com.sunmi.tapro.taplink.saf.model.resolveSafTransactionStatus
+import com.sunmi.tapro.taplink.saf.model.RestaurantPaymentStatus
 import com.sunmi.tapro.taplink.saf.repository.TransactionRepository
+import com.sunmi.tapro.taplink.saf.repository.RestaurantOrderRepository
+import com.sunmi.tapro.taplink.saf.service.SafResultCoordinator
 import com.sunmi.tapro.taplink.saf.util.ErrorHandler
 import com.sunmi.tapro.taplink.saf.util.SafAmountFormatter
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -28,21 +30,34 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.math.BigDecimal
+import java.util.UUID
 import java.util.concurrent.atomic.AtomicInteger
 
 class SafViewModel(
     application: Application,
     private val paymentService: PaymentService = SafDependencies.paymentService,
     private val transactionRepository: TransactionRepository = SafDependencies.transactionRepository,
+    private val restaurantOrderRepository: RestaurantOrderRepository =
+        SafDependencies.restaurantOrderRepository,
     private val safResultCoordinator: SafResultCoordinator =
-        com.sunmi.tapro.taplink.demo.di.DependencyProvider.safResultCoordinator,
+        SafDependencies.safResultCoordinator,
 ) : AndroidViewModel(application) {
     private val _state = MutableStateFlow(SafState())
     val state: StateFlow<SafState> = _state.asStateFlow()
     private val refreshGeneration = AtomicInteger(0)
     private val pendingGeneration = AtomicInteger(0)
+    private val paymentGeneration = AtomicInteger(0)
 
     init {
+        viewModelScope.launch {
+            restaurantOrderRepository.orders.collect { orders ->
+                _state.update {
+                    it.copy(restaurantOrders = orders.associateBy { order ->
+                        order.transactionRequestId
+                    })
+                }
+            }
+        }
         viewModelScope.launch {
             safResultCoordinator.latestEvent.collect { event ->
                 event ?: return@collect
@@ -71,6 +86,7 @@ class SafViewModel(
             is SafIntent.SetUploadMode -> setUploadMode(intent.modeName)
             is SafIntent.ToggleStatus -> toggleStatus(intent.status)
             SafIntent.QueryTransactions -> queryTransactions()
+            SafIntent.BatchClose -> batchClose()
             SafIntent.PreviousPendingPage -> loadPendingPage(_state.value.pendingPageNo - 1)
             SafIntent.NextPendingPage -> loadPendingPage(_state.value.pendingPageNo + 1)
             is SafIntent.UploadOne -> uploadOne(intent.transactionRequestId)
@@ -177,19 +193,32 @@ class SafViewModel(
             }
             return
         }
-        _state.update { it.copy(isSavingConfig = true) }
+        _state.update { it.copy(activeOperation = SafOperation.SAVE_CONFIG) }
         paymentService.saveSafConfig(
             SafConfig(single, cumulative, count),
             callback { value ->
-                _state.update { it.copy(safConfig = value, isSavingConfig = false, message = successMessage("SAF configuration saved")) }
+                _state.update {
+                    it.copy(
+                        safConfig = value,
+                        activeOperation = null,
+                        message = successMessage("SAF configuration saved"),
+                    )
+                }
             }
         )
     }
 
     private fun setUploadMode(modeName: String) {
         val mode = runCatching { SafUploadModeOption.valueOf(modeName) }.getOrNull() ?: return
+        _state.update { it.copy(activeOperation = SafOperation.SET_UPLOAD_MODE) }
         paymentService.setSafUploadMode(mode, callback { value ->
-            _state.update { it.copy(uploadMode = value, message = successMessage("SAF upload mode updated")) }
+            _state.update {
+                it.copy(
+                    uploadMode = value,
+                    activeOperation = null,
+                    message = successMessage("SAF upload mode updated"),
+                )
+            }
         })
     }
 
@@ -206,26 +235,38 @@ class SafViewModel(
     }
 
     private fun queryTransactions() {
+        _state.update { it.copy(activeOperation = SafOperation.QUERY_TRANSACTIONS) }
         paymentService.listSafTransactions(
             pageNo = 1,
             pageSize = 20,
             fromTime = null,
             toTime = null,
             statuses = _state.value.selectedStatuses.toList(),
-            callback = callback { value -> _state.update { it.copy(transactionsPage = value) } }
+            callback = callback { value ->
+                _state.update {
+                    it.copy(transactionsPage = value, activeOperation = null)
+                }
+            }
         )
     }
 
     private fun uploadOne(transactionRequestId: String) {
-        _state.update { it.copy(isUploading = true) }
+        _state.update { it.copy(activeOperation = SafOperation.UPLOAD_TRANSACTION) }
         paymentService.uploadSafTransaction(transactionRequestId, callback { value ->
             transactionRepository.upsertPendingTransaction(value)
-            _state.update { it.copy(lastUpload = value, isUploading = false, message = successMessage("Upload request accepted")) }
+            restaurantOrderRepository.applySafResult(value)
+            _state.update {
+                it.copy(
+                    lastUpload = value,
+                    activeOperation = null,
+                    message = successMessage("Upload request accepted"),
+                )
+            }
         })
     }
 
     private fun voidPending(transactionRequestId: String) {
-        _state.update { it.copy(isVoiding = true) }
+        _state.update { it.copy(activeOperation = SafOperation.VOID_PENDING) }
         paymentService.voidPendingSafTransaction(
             originalTransactionRequestId = transactionRequestId,
             callback = object : PaymentCallback {
@@ -247,9 +288,14 @@ class SafViewModel(
                         )
                     }
                     transactionRepository.removePendingTransaction(transactionRequestId)
+                    restaurantOrderRepository.markStatus(
+                        transactionRequestId,
+                        RestaurantPaymentStatus.VOIDED,
+                        "Pending SAF transaction voided before upload",
+                    )
                     _state.update {
                         it.copy(
-                            isVoiding = false,
+                            activeOperation = null,
                             message = if (status != null) {
                                 successMessage("Pending SAF transaction voided")
                             } else {
@@ -282,9 +328,15 @@ class SafViewModel(
             }
             return
         }
-        _state.update { it.copy(isUploading = true) }
+        _state.update { it.copy(activeOperation = SafOperation.START_UPLOAD_ALL) }
         paymentService.startSafUploadAll(operationId, callback { value ->
-            _state.update { it.copy(uploadTask = value, isUploading = false, message = successMessage("Upload task started")) }
+            _state.update {
+                it.copy(
+                    uploadTask = value,
+                    activeOperation = null,
+                    message = successMessage("Upload task started"),
+                )
+            }
         })
     }
 
@@ -308,10 +360,74 @@ class SafViewModel(
             return
         }
 
-        _state.update { it.copy(isRefreshingTask = true) }
+        _state.update { it.copy(activeOperation = SafOperation.QUERY_UPLOAD_TASK) }
         paymentService.getSafUploadTask(queryTaskId, queryOperationId, callback { value ->
-            _state.update { it.copy(uploadTask = value, isRefreshingTask = false) }
+            _state.update { it.copy(uploadTask = value, activeOperation = null) }
         })
+    }
+
+    private fun batchClose() {
+        val generation = paymentGeneration.incrementAndGet()
+        _state.update {
+            it.copy(activeOperation = SafOperation.BATCH_CLOSE, message = null)
+        }
+        paymentService.executeBatchClose(
+            transactionRequestId = UUID.randomUUID().toString().replace("-", ""),
+            description = "SAF demo batch close",
+            callback = object : PaymentCallback {
+                override fun onSuccess(result: PaymentResult) {
+                    if (paymentGeneration.get() != generation) return
+                    val outcome = when {
+                        result.isSuccess() -> "Batch closed successfully"
+                        result.isProcessing() -> "Batch close is processing"
+                        result.isCancelled() -> "Batch close was cancelled"
+                        else -> "Batch close failed"
+                    }
+                    val summary = result.batchCloseInfo?.let {
+                        "\nClosed transactions: ${it.totalCount}"
+                    }.orEmpty()
+                    _state.update {
+                        it.copy(
+                            activeOperation = null,
+                            message = Message(
+                                type = when {
+                                    result.isSuccess() -> MessageType.SUCCESS
+                                    result.isProcessing() -> MessageType.INFO
+                                    result.isCancelled() -> MessageType.WARNING
+                                    else -> MessageType.ERROR
+                                },
+                                title = "Batch Close",
+                                content = "$outcome$summary\n${result.code}: ${result.message}",
+                                actions = listOf(MessageAction.DISMISS),
+                            ),
+                        )
+                    }
+                }
+
+                override fun onFailure(code: String, message: String) {
+                    if (paymentGeneration.get() != generation) return
+                    showError(SafOperationError(code = code, message = message))
+                }
+
+                override fun onSafPendingBlocked(
+                    code: String,
+                    message: String,
+                    summary: com.sunmi.tapro.taplink.demo.service.SafPendingSummary?,
+                    canRetryWithSameId: Boolean,
+                ) {
+                    if (paymentGeneration.get() != generation) return
+                    showError(
+                        SafOperationError(
+                            code = code,
+                            message = message,
+                            canRetryWithSameId = canRetryWithSameId,
+                            safPendingBlocked = true,
+                            safPendingSummary = summary,
+                        )
+                    )
+                }
+            },
+        )
     }
 
     private fun parseAmount(value: String): BigDecimal? = SafAmountFormatter.usdToCents(value)
@@ -355,10 +471,7 @@ class SafViewModel(
         _state.update {
             it.copy(
                 isLoading = false,
-                isSavingConfig = false,
-                isUploading = false,
-                isVoiding = false,
-                isRefreshingTask = false,
+                activeOperation = null,
                 message = safErrorMessage(error)
             )
         }

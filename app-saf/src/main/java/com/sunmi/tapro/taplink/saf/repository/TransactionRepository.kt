@@ -1,5 +1,9 @@
 package com.sunmi.tapro.taplink.saf.repository
 
+import android.content.Context
+import androidx.core.content.edit
+import com.google.gson.Gson
+import com.google.gson.reflect.TypeToken
 import com.sunmi.tapro.taplink.demo.service.SafUploadSummary
 import com.sunmi.tapro.taplink.demo.service.util.TLog
 import com.sunmi.tapro.taplink.demo.service.SafStatusOption
@@ -18,7 +22,7 @@ import java.util.concurrent.ConcurrentHashMap
  * last known status per request ID so SAF result callbacks have somewhere to land. This
  * keeps app-saf self-contained and free of the main demo's persistence stack.
  */
-class TransactionRepository private constructor() {
+class TransactionRepository private constructor(context: Context) {
 
     data class SafRecord(
         val transactionRequestId: String,
@@ -29,22 +33,26 @@ class TransactionRepository private constructor() {
     )
 
     private val records = ConcurrentHashMap<String, SafRecord>()
-    private val _safTransactions = MutableStateFlow<Map<String, SafUploadSummary>>(emptyMap())
+    private val preferences =
+        context.getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE)
+    private val gson = Gson()
+    private val summaryListType = object : TypeToken<List<SafUploadSummary>>() {}.type
+    private val _safTransactions = MutableStateFlow(loadTransactions())
     val safTransactions: StateFlow<Map<String, SafUploadSummary>> =
         _safTransactions.asStateFlow()
 
     fun cachePendingTransactions(items: List<SafUploadSummary>) {
-        _safTransactions.update { current ->
+        updateTransactions { current ->
             current + items.associateBy(SafUploadSummary::transactionRequestId)
         }
     }
 
     fun upsertPendingTransaction(item: SafUploadSummary) {
-        _safTransactions.update { it + (item.transactionRequestId to item) }
+        updateTransactions { it + (item.transactionRequestId to item) }
     }
 
     fun removePendingTransaction(transactionRequestId: String) {
-        _safTransactions.update { it - transactionRequestId }
+        updateTransactions { it - transactionRequestId }
     }
 
     fun getSafTransaction(transactionRequestId: String): SafUploadSummary? =
@@ -81,15 +89,39 @@ class TransactionRepository private constructor() {
 
     fun get(transactionRequestId: String): SafRecord? = records[transactionRequestId]
 
+    private fun updateTransactions(
+        transform: (Map<String, SafUploadSummary>) -> Map<String, SafUploadSummary>,
+    ) {
+        _safTransactions.update(transform)
+        preferences.edit {
+            putString(
+                KEY_TRANSACTIONS,
+                gson.toJson(_safTransactions.value.values.toList()),
+            )
+        }
+    }
+
+    private fun loadTransactions(): Map<String, SafUploadSummary> {
+        val json = preferences.getString(KEY_TRANSACTIONS, null) ?: return emptyMap()
+        return runCatching {
+            gson.fromJson<List<SafUploadSummary>>(json, summaryListType)
+                .orEmpty()
+                .associateBy(SafUploadSummary::transactionRequestId)
+        }.getOrDefault(emptyMap())
+    }
+
     companion object {
         private const val TAG = "SafTxnRepository"
+        private const val PREFERENCES_NAME = "taplink_saf_transactions"
+        private const val KEY_TRANSACTIONS = "transactions"
 
         @Volatile
         private var instance: TransactionRepository? = null
 
-        fun getInstance(): TransactionRepository =
+        fun getInstance(context: Context): TransactionRepository =
             instance ?: synchronized(this) {
-                instance ?: TransactionRepository().also { instance = it }
+                instance ?: TransactionRepository(context.applicationContext)
+                    .also { instance = it }
             }
     }
 }

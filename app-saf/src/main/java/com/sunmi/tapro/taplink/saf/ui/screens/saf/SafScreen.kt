@@ -63,6 +63,9 @@ import com.sunmi.tapro.taplink.demo.service.SafStatusOption
 import com.sunmi.tapro.taplink.demo.service.SafUploadModeOption
 import com.sunmi.tapro.taplink.demo.service.SafUploadSummary
 import com.sunmi.tapro.taplink.saf.model.MessageAction
+import com.sunmi.tapro.taplink.saf.model.RestaurantOrderRecord
+import com.sunmi.tapro.taplink.saf.model.resolvedTransactionAmount
+import com.sunmi.tapro.taplink.saf.ui.components.LoadingButton
 import com.sunmi.tapro.taplink.saf.ui.components.MessageCard
 import com.sunmi.tapro.taplink.saf.ui.utils.rememberDebouncedClick
 import com.sunmi.tapro.taplink.saf.ui.utils.rememberScreenConfig
@@ -118,7 +121,7 @@ fun SafScreen(
                 actions = {
                     IconButton(
                         onClick = rememberDebouncedClick { onIntent(SafIntent.Refresh) },
-                        enabled = !state.isLoading
+                        enabled = !state.isBusy
                     ) {
                         if (state.isLoading) {
                             CircularProgressIndicator(
@@ -196,7 +199,7 @@ fun SafScreen(
                             )
                         }
                         item {
-                            TransactionHistoryCard(state, onIntent)
+                            TransactionHistoryCard(state, onIntent, onNavigateToDetail)
                         }
                         item {
                             UploadTaskCard(
@@ -242,7 +245,7 @@ fun SafScreen(
                             onNavigateToDetail = onNavigateToDetail,
                         )
                     }
-                    item { TransactionHistoryCard(state, onIntent) }
+                    item { TransactionHistoryCard(state, onIntent, onNavigateToDetail) }
                     item {
                         UploadTaskCard(
                             state = state,
@@ -301,7 +304,7 @@ private fun TerminalStateCard(
             Switch(
                 checked = state.offlineModeEnabled,
                 onCheckedChange = { onIntent(SafIntent.SetOfflineMode(it)) },
-                enabled = !state.isLoading
+                enabled = !state.isBusy
             )
         }
         HorizontalDivider()
@@ -354,8 +357,8 @@ private fun SafConfigurationCard(
         LoadingButton(
             text = "Save configuration",
             loadingText = "Saving...",
-            isLoading = state.isSavingConfig,
-            enabled = !state.isLoading,
+            isLoading = state.activeOperation == SafOperation.SAVE_CONFIG,
+            enabled = !state.isBusy,
             onClick = {
                 onIntent(SafIntent.SaveConfig(singleLimit, cumulativeLimit, cumulativeCount))
             }
@@ -382,7 +385,7 @@ private fun UploadModeCard(
                     selected = state.uploadMode == mode,
                     onClick = { onIntent(SafIntent.SetUploadMode(mode.name)) },
                     label = { Text(mode.name) },
-                    enabled = !state.isLoading
+                    enabled = !state.isBusy
                 )
             }
         }
@@ -430,6 +433,7 @@ private fun PendingTransactionsCard(
             pending.items.forEach { item ->
                 SafTransactionRow(
                     item = item,
+                    restaurantOrder = state.restaurantOrders[item.transactionRequestId],
                     actionLabel = "Details",
                     onAction = { onNavigateToDetail(item.transactionRequestId) }
                 )
@@ -445,7 +449,7 @@ private fun PendingTransactionsCard(
                         onIntent(SafIntent.PreviousPendingPage)
                     },
                     modifier = Modifier.weight(1f),
-                    enabled = hasPreviousPage && !state.isLoading,
+                    enabled = hasPreviousPage && !state.isBusy,
                 ) {
                     Text("Previous")
                 }
@@ -459,7 +463,7 @@ private fun PendingTransactionsCard(
                         onIntent(SafIntent.NextPendingPage)
                     },
                     modifier = Modifier.weight(1f),
-                    enabled = hasNextPage && !state.isLoading,
+                    enabled = hasNextPage && !state.isBusy,
                 ) {
                     Text("Next")
                 }
@@ -475,15 +479,15 @@ private fun PendingTransactionsCard(
         LoadingButton(
             text = "Upload transaction",
             loadingText = "Uploading...",
-            isLoading = state.isUploading,
-            enabled = transactionRequestId.isNotBlank(),
+            isLoading = state.activeOperation == SafOperation.UPLOAD_TRANSACTION,
+            enabled = transactionRequestId.isNotBlank() && !state.isBusy,
             onClick = { onIntent(SafIntent.UploadOne(transactionRequestId.trim())) }
         )
         LoadingButton(
             text = "Void pending transaction",
             loadingText = "Voiding...",
-            isLoading = state.isVoiding,
-            enabled = transactionRequestId.isNotBlank(),
+            isLoading = state.activeOperation == SafOperation.VOID_PENDING,
+            enabled = transactionRequestId.isNotBlank() && !state.isBusy,
             outlined = true,
             onClick = { pendingVoidId = transactionRequestId.trim() }
         )
@@ -520,8 +524,10 @@ private fun PendingTransactionsCard(
 @Composable
 private fun TransactionHistoryCard(
     state: SafState,
-    onIntent: (SafIntent) -> Unit
+    onIntent: (SafIntent) -> Unit,
+    onNavigateToDetail: (String) -> Unit,
 ) {
+    var showBatchCloseConfirmation by remember { mutableStateOf(false) }
     SafSectionCard(
         title = "Transaction History",
         subtitle = "Filter uploaded SAF transactions by final processing status.",
@@ -545,18 +551,20 @@ private fun TransactionHistoryCard(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
-                    }
+                    },
+                    enabled = !state.isBusy,
                 )
             }
         }
-        OutlinedButton(
-            onClick = rememberDebouncedClick { onIntent(SafIntent.QueryTransactions) },
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
-            Spacer(Modifier.width(8.dp))
-            Text("Query history")
-        }
+        LoadingButton(
+            text = "Query history",
+            loadingText = "Querying...",
+            isLoading = state.activeOperation == SafOperation.QUERY_TRANSACTIONS,
+            enabled = !state.isBusy,
+            outlined = true,
+            idleIcon = Icons.Default.Refresh,
+            onClick = { onIntent(SafIntent.QueryTransactions) },
+        )
         val history = state.transactionsPage
         if (history == null) {
             InlineEmptyState("Select statuses and query SAF history.")
@@ -568,8 +576,47 @@ private fun TransactionHistoryCard(
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-            history.items.forEach { SafTransactionRow(it) }
+            history.items.forEach {
+                SafTransactionRow(
+                    item = it,
+                    restaurantOrder = state.restaurantOrders[it.transactionRequestId],
+                    actionLabel = "Details",
+                    onAction = { onNavigateToDetail(it.transactionRequestId) },
+                )
+            }
         }
+        LoadingButton(
+            text = "Batch close",
+            loadingText = "Closing batch...",
+            isLoading = state.activeOperation == SafOperation.BATCH_CLOSE,
+            enabled = !state.isBusy,
+            outlined = true,
+            onClick = { showBatchCloseConfirmation = true },
+        )
+    }
+    if (showBatchCloseConfirmation) {
+        AlertDialog(
+            onDismissRequest = { showBatchCloseConfirmation = false },
+            title = { Text("Close current batch?") },
+            text = {
+                Text("Batch close can be blocked while SAF transactions are still pending.")
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showBatchCloseConfirmation = false
+                        onIntent(SafIntent.BatchClose)
+                    },
+                ) {
+                    Text("Batch close")
+                }
+            },
+            dismissButton = {
+                OutlinedButton(onClick = { showBatchCloseConfirmation = false }) {
+                    Text("Cancel")
+                }
+            },
+        )
     }
 }
 
@@ -598,8 +645,8 @@ private fun UploadTaskCard(
         LoadingButton(
             text = "Start upload task",
             loadingText = "Starting...",
-            isLoading = state.isUploading,
-            enabled = operationId.isNotBlank(),
+            isLoading = state.activeOperation == SafOperation.START_UPLOAD_ALL,
+            enabled = operationId.isNotBlank() && !state.isBusy,
             onClick = { onIntent(SafIntent.StartUploadAll(operationId.trim())) }
         )
         HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
@@ -614,8 +661,8 @@ private fun UploadTaskCard(
         LoadingButton(
             text = "Query upload task",
             loadingText = "Querying...",
-            isLoading = state.isRefreshingTask,
-            enabled = taskId.isNotBlank() || operationId.isNotBlank(),
+            isLoading = state.activeOperation == SafOperation.QUERY_UPLOAD_TASK,
+            enabled = (taskId.isNotBlank() || operationId.isNotBlank()) && !state.isBusy,
             outlined = true,
             onClick = {
                 onIntent(
@@ -752,49 +799,9 @@ private fun SafNumberField(
 }
 
 @Composable
-private fun LoadingButton(
-    text: String,
-    loadingText: String,
-    isLoading: Boolean,
-    enabled: Boolean,
-    outlined: Boolean = false,
-    onClick: () -> Unit
-) {
-    val content: @Composable () -> Unit = {
-        if (isLoading) {
-            CircularProgressIndicator(
-                modifier = Modifier.size(18.dp),
-                strokeWidth = 2.dp,
-                color = if (outlined) {
-                    MaterialTheme.colorScheme.primary
-                } else {
-                    MaterialTheme.colorScheme.onPrimary
-                }
-            )
-            Spacer(Modifier.width(8.dp))
-        }
-        Text(if (isLoading) loadingText else text)
-    }
-    if (outlined) {
-        OutlinedButton(
-            onClick = rememberDebouncedClick(onClick = onClick),
-            modifier = Modifier.fillMaxWidth(),
-            enabled = enabled && !isLoading,
-            content = { content() }
-        )
-    } else {
-        Button(
-            onClick = rememberDebouncedClick(onClick = onClick),
-            modifier = Modifier.fillMaxWidth(),
-            enabled = enabled && !isLoading,
-            content = { content() }
-        )
-    }
-}
-
-@Composable
 private fun SafTransactionRow(
     item: SafUploadSummary,
+    restaurantOrder: RestaurantOrderRecord? = null,
     actionLabel: String? = null,
     onAction: () -> Unit = {}
 ) {
@@ -810,6 +817,13 @@ private fun SafTransactionRow(
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Column(modifier = Modifier.weight(1f)) {
+                restaurantOrder?.let {
+                    Text(
+                        "${it.tableName} · ${it.diningMode.name.replace('_', ' ')}",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
                 Text(
                     item.transactionRequestId,
                     style = MaterialTheme.typography.bodyMedium,
@@ -821,7 +835,11 @@ private fun SafTransactionRow(
                     buildString {
                         append(item.safStatus.name)
                         append(" · ")
-                        append(SafAmountFormatter.centsToUsdCurrency(item.totalAmount ?: item.amount))
+                        append(
+                            SafAmountFormatter.centsToUsdCurrency(
+                                item.resolvedTransactionAmount()
+                            )
+                        )
                         item.maskedPan?.let {
                             append(" · ")
                             append(it)
@@ -875,6 +893,9 @@ private fun SummaryValue(
         }
     }
 }
+
+private val SafState.isBusy: Boolean
+    get() = isLoading || activeOperation != null
 
 @Composable
 private fun KeyValueRow(label: String, value: String) {

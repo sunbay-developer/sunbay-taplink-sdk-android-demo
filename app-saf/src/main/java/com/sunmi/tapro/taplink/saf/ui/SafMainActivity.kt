@@ -1,6 +1,5 @@
 package com.sunmi.tapro.taplink.saf.ui
 
-import android.content.pm.ActivityInfo
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -23,25 +22,20 @@ import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
-import com.sunmi.tapro.taplink.demo.device.DeviceProxy
-import com.sunmi.tapro.taplink.demo.device.UnknownDevice
 import com.sunmi.tapro.taplink.demo.di.DependencyProvider
 import com.sunmi.tapro.taplink.demo.service.ConnectionState
 import com.sunmi.tapro.taplink.demo.ui.theme.TaplinkTheme
+import com.sunmi.tapro.taplink.saf.di.SafDependencies
 
 class SafMainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        SafDependencies.safResultCoordinator.start()
         WindowCompat.setDecorFitsSystemWindows(window, false)
         WindowInsetsControllerCompat(window, window.decorView).apply {
             hide(WindowInsetsCompat.Type.navigationBars())
             systemBarsBehavior =
                 WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-        }
-        requestedOrientation = when {
-            DeviceProxy.device.isTabletDevice -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-            DeviceProxy.device is UnknownDevice -> ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
-            else -> ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
         }
         setContent {
             TaplinkTheme {
@@ -68,6 +62,7 @@ class SafMainActivity : ComponentActivity() {
                                     Text("Initializing SAF")
                                 }
                             }
+
                         }
                     }
                 }
@@ -75,8 +70,19 @@ class SafMainActivity : ComponentActivity() {
         }
     }
 
+    override fun onStart() {
+        super.onStart()
+        SafDependencies.safResultCoordinator.start()
+        when (DependencyProvider.connectionManager.connectionState.value) {
+            ConnectionState.Disconnected,
+            is ConnectionState.Error -> DependencyProvider.connectionManager.connect()
+            else -> Unit
+        }
+    }
+
     override fun onDestroy() {
         if (isFinishing) {
+            SafDependencies.safResultCoordinator.close()
             DependencyProvider.connectionManager.disconnect()
         }
         super.onDestroy()

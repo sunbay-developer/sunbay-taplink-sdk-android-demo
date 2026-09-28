@@ -15,11 +15,18 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.CloudQueue
+import androidx.compose.material.icons.filled.CreditCard
+import androidx.compose.material.icons.filled.Error
+import androidx.compose.material.icons.filled.HourglassTop
+import androidx.compose.material.icons.filled.Payments
+import androidx.compose.material.icons.filled.ReceiptLong
+import androidx.compose.material.icons.filled.Tag
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -41,6 +48,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -48,13 +57,23 @@ import com.sunmi.tapro.taplink.demo.service.PaymentResult
 import com.sunmi.tapro.taplink.demo.service.SafStatusOption
 import com.sunmi.tapro.taplink.demo.service.SafUploadSummary
 import com.sunmi.tapro.taplink.saf.model.MessageAction
+import com.sunmi.tapro.taplink.saf.model.RestaurantPaymentStatus
+import com.sunmi.tapro.taplink.saf.model.displayText
+import com.sunmi.tapro.taplink.saf.model.dollarsToCentsExactOrNull
+import com.sunmi.tapro.taplink.saf.model.resolvedBaseAmount
+import com.sunmi.tapro.taplink.saf.model.resolvedTransactionAmount
+import com.sunmi.tapro.taplink.saf.model.toRestaurantPaymentAmounts
 import com.sunmi.tapro.taplink.saf.ui.components.MessageCard
+import com.sunmi.tapro.taplink.saf.ui.components.LoadingButton
 import com.sunmi.tapro.taplink.saf.ui.utils.rememberDebouncedClick
+import com.sunmi.tapro.taplink.saf.util.RestaurantAmount
 import com.sunmi.tapro.taplink.saf.util.SafAmountFormatter
+import java.text.DateFormat
+import java.util.Date
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SafTransactionDetailScreen(
+fun RestaurantPaymentResultScreen(
     transactionRequestId: String,
     onNavigateBack: () -> Unit,
     viewModel: SafTransactionDetailViewModel = viewModel(
@@ -68,13 +87,28 @@ fun SafTransactionDetailScreen(
     val onIntent = viewModel::handleIntent
     var showRefundDialog by remember { mutableStateOf(false) }
     var showVoidConfirmation by remember { mutableStateOf(false) }
-    var showBatchCloseConfirmation by remember { mutableStateOf(false) }
+    val order = state.restaurantOrder
+    val transaction = state.transaction
+    val latestResult = state.latestPaymentResult
+    val latestAmounts = latestResult?.amount?.toRestaurantPaymentAmounts(latestResult.tipAmount)
+    val orderAmountCents = latestAmounts?.orderAmountCents
+        ?: transaction?.resolvedBaseAmount()?.toLong()
+        ?: order?.subtotalCents
+    val taxAmountCents = latestAmounts?.taxAmountCents ?: order?.taxCents
+    val tipAmountCents = latestAmounts?.tipAmountCents
+        ?: latestResult?.tipAmount?.dollarsToCentsExactOrNull()
+        ?: transaction?.tipAmount?.toLong()
+        ?: order?.tipCents
+    val transactionAmountCents = latestAmounts?.transactionAmountCents
+        ?: transaction?.resolvedTransactionAmount()?.toLong()
+        ?: order?.finalTotalCents
+        ?: order?.estimatedTotalCents
 
     BackHandler(onBack = onNavigateBack)
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("SAF Transaction") },
+                title = { Text("Payment Result") },
                 navigationIcon = {
                     IconButton(onClick = rememberDebouncedClick(onClick = onNavigateBack)) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
@@ -94,12 +128,57 @@ fun SafTransactionDetailScreen(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 item {
-                    state.transaction?.let {
-                        TransactionCard(it)
-                    } ?: LoadingCard()
+                    TransactionStatusCard(
+                        orderStatus = order?.status,
+                        safStatus = transaction?.safStatus ?: order?.safStatus,
+                        transactionStatus = latestResult?.transactionStatus,
+                        totalAmountCents = transactionAmountCents,
+                        updatedAt = order?.updatedAt
+                            ?: transaction?.finalResultAt
+                            ?: transaction?.receivedAt
+                            ?: transaction?.createTime,
+                    )
                 }
-                state.latestPaymentResult?.let { result ->
-                    item { QueryResultCard(result) }
+                item {
+                    AmountBreakdownCard(
+                        orderAmountCents = orderAmountCents,
+                        taxAmountCents = taxAmountCents,
+                        tipAmountCents = tipAmountCents,
+                        transactionAmountCents = transactionAmountCents,
+                    )
+                }
+                order?.let {
+                    item {
+                        OrderDetailsCard(
+                            lineSummary = it.lineSummary,
+                            saleMode = it.saleMode.displayName,
+                        )
+                    }
+                }
+                if (transaction != null || latestResult != null) {
+                    item {
+                        PaymentDetailsCard(
+                            transaction = transaction,
+                            result = latestResult,
+                        )
+                    }
+                }
+                item {
+                    ReferenceDetailsCard(
+                        transactionRequestId = transactionRequestId,
+                        referenceOrderId = latestResult?.referenceOrderId
+                            ?: transaction?.referenceOrderId
+                            ?: order?.referenceOrderId,
+                        transactionId = latestResult?.transactionId
+                            ?: transaction?.transactionId
+                            ?: order?.transactionId,
+                        resultCode = latestResult?.transactionResultCode
+                            ?: transaction?.transactionResultCode
+                            ?: order?.resultCode,
+                        resultMessage = latestResult?.transactionResultMsg
+                            ?: transaction?.transactionResultMsg
+                            ?: order?.resultMessage,
+                    )
                 }
                 item {
                     OperationCard(
@@ -108,7 +187,6 @@ fun SafTransactionDetailScreen(
                         onUpload = { onIntent(SafTransactionDetailIntent.Upload) },
                         onVoid = { showVoidConfirmation = true },
                         onRefund = { showRefundDialog = true },
-                        onBatchClose = { showBatchCloseConfirmation = true },
                     )
                 }
             }
@@ -151,56 +229,140 @@ fun SafTransactionDetailScreen(
             },
         )
     }
-    if (showBatchCloseConfirmation) {
-        ConfirmationDialog(
-            title = "Close current batch?",
-            text = "Batch close can be blocked while SAF transactions are still pending.",
-            confirmLabel = "Batch close",
-            onDismiss = { showBatchCloseConfirmation = false },
-            onConfirm = {
-                showBatchCloseConfirmation = false
-                onIntent(SafTransactionDetailIntent.BatchClose)
-            },
-        )
+}
+
+@Composable
+private fun TransactionStatusCard(
+    orderStatus: RestaurantPaymentStatus?,
+    safStatus: SafStatusOption?,
+    transactionStatus: String?,
+    totalAmountCents: Long?,
+    updatedAt: Long?,
+) {
+    val presentation = transactionStatusPresentation(orderStatus, safStatus, transactionStatus)
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(
+            containerColor = presentation.color.copy(alpha = 0.10f)
+        ),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(20.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Icon(
+                presentation.icon,
+                contentDescription = null,
+                modifier = Modifier.width(42.dp),
+                tint = presentation.color,
+            )
+            Text(
+                presentation.title,
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Bold,
+                color = presentation.color,
+            )
+            Text(
+                presentation.description,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            totalAmountCents?.let {
+                Text(
+                    RestaurantAmount.formatCents(it),
+                    style = MaterialTheme.typography.displaySmall,
+                    fontWeight = FontWeight.Bold,
+                )
+                Text(
+                    "Transaction total",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            updatedAt?.let {
+                Text(
+                    DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT)
+                        .format(Date(it)),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
     }
 }
 
 @Composable
-private fun TransactionCard(transaction: SafUploadSummary) {
-    DetailCard("Transaction Details") {
-        KeyValueRow("SAF status", transaction.safStatus.name)
-        KeyValueRow("Request ID", transaction.transactionRequestId)
-        transaction.transactionId?.let { KeyValueRow("Transaction ID", it) }
-        transaction.referenceOrderId?.let { KeyValueRow("Reference order ID", it) }
+private fun AmountBreakdownCard(
+    orderAmountCents: Long?,
+    taxAmountCents: Long?,
+    tipAmountCents: Long?,
+    transactionAmountCents: Long?,
+) {
+    DetailCard("Amount", Icons.Default.Payments) {
+        orderAmountCents?.let { KeyValueRow("Order amount", RestaurantAmount.formatCents(it)) }
+        taxAmountCents?.takeIf { it > 0L }?.let {
+            KeyValueRow("Tax", RestaurantAmount.formatCents(it))
+        }
+        tipAmountCents?.takeIf { it > 0L }?.let {
+            KeyValueRow("Tip", RestaurantAmount.formatCents(it))
+        }
+        HorizontalDivider()
         KeyValueRow(
-            "Amount",
-            SafAmountFormatter.centsToUsdCurrency(transaction.totalAmount ?: transaction.amount),
+            "Total",
+            transactionAmountCents?.let(RestaurantAmount::formatCents) ?: "Unavailable",
+            emphasized = true,
         )
-        transaction.maskedPan?.let { KeyValueRow("Card", it) }
-        transaction.authCode?.let { KeyValueRow("Authorization code", it) }
-        transaction.rrn?.let { KeyValueRow("RRN", it) }
-        transaction.batchNo?.let { KeyValueRow("Batch", it.toString()) }
-        transaction.statusDescription?.let { KeyValueRow("Details", it) }
-        transaction.lastError?.let { KeyValueRow("Last error", it) }
     }
 }
 
 @Composable
-private fun QueryResultCard(result: PaymentResult) {
-    DetailCard("Latest Operation Result") {
-        KeyValueRow("Status", result.transactionStatus ?: "Unknown")
-        KeyValueRow("Code", result.code)
-        KeyValueRow("Message", result.message)
-        result.transactionId?.let { KeyValueRow("Transaction ID", it) }
-        result.transactionType?.let { KeyValueRow("Type", it) }
-        result.amount?.priceCurrency?.let { KeyValueRow("Currency", it) }
-        result.amount?.transAmount?.let {
-            KeyValueRow("Transaction amount", SafAmountFormatter.centsToUsdCurrency(it))
-        }
-        result.batchCloseInfo?.let {
-            KeyValueRow("Closed transaction count", it.totalCount.toString())
-            KeyValueRow("Closed amount", SafAmountFormatter.centsToUsdCurrency(it.totalAmount))
-        }
+private fun OrderDetailsCard(
+    lineSummary: String,
+    saleMode: String,
+) {
+    DetailCard("Order", Icons.Default.ReceiptLong) {
+        KeyValueRow("Items", lineSummary.ifBlank { "No item summary" })
+        KeyValueRow("Processing route", saleMode)
+    }
+}
+
+@Composable
+private fun PaymentDetailsCard(
+    transaction: SafUploadSummary?,
+    result: PaymentResult?,
+) {
+    val card = result?.cardInfo
+    DetailCard("Payment", Icons.Default.CreditCard) {
+        result?.transactionType?.let { KeyValueRow("Transaction type", it) }
+        (transaction?.maskedPan ?: card?.maskedPan)?.let { KeyValueRow("Card", it) }
+        card?.cardNetworkType?.let { KeyValueRow("Payment type", it) }
+        card?.entryMode?.let { KeyValueRow("Entry mode", it) }
+        transaction?.safStatus?.let { KeyValueRow("SAF status", it.name) }
+        transaction?.authCode?.let { KeyValueRow("Authorization code", it) }
+        transaction?.rrn?.let { KeyValueRow("RRN", it) }
+        transaction?.batchNo?.let { KeyValueRow("Batch", it.toString()) }
+        transaction?.statusDescription?.let { KeyValueRow("Status detail", it) }
+        transaction?.lastError?.let { KeyValueRow("Last error", it) }
+    }
+}
+
+@Composable
+private fun ReferenceDetailsCard(
+    transactionRequestId: String,
+    referenceOrderId: String?,
+    transactionId: String?,
+    resultCode: String?,
+    resultMessage: String?,
+) {
+    DetailCard("References", Icons.Default.Tag) {
+        referenceOrderId?.let { KeyValueRow("Order ID", it) }
+        KeyValueRow("Request ID", transactionRequestId)
+        transactionId?.let { KeyValueRow("Transaction ID", it) }
+        resultCode?.let { KeyValueRow("Result code", it) }
+        resultMessage?.takeIf(String::isNotBlank)?.let { KeyValueRow("Result message", it) }
     }
 }
 
@@ -211,16 +373,15 @@ private fun OperationCard(
     onUpload: () -> Unit,
     onVoid: () -> Unit,
     onRefund: () -> Unit,
-    onBatchClose: () -> Unit,
 ) {
     val transaction = state.transaction
     val busy = state.activeOperation != null
-    DetailCard("Operations") {
+    DetailCard("Available actions", Icons.Default.CloudQueue) {
         OperationButton(
             label = "Query",
             operation = SafDetailOperation.QUERY,
             activeOperation = state.activeOperation,
-            enabled = transaction != null && !busy,
+            enabled = !busy,
             onClick = onQuery,
         )
         OperationButton(
@@ -251,14 +412,6 @@ private fun OperationCard(
             enabled = transaction?.safStatus == SafStatusOption.APPROVED && !busy,
             onClick = onRefund,
         )
-        OperationButton(
-            label = "Batch close",
-            operation = SafDetailOperation.BATCH_CLOSE,
-            activeOperation = state.activeOperation,
-            enabled = transaction != null && !busy,
-            outlined = true,
-            onClick = onBatchClose,
-        )
     }
 }
 
@@ -271,28 +424,19 @@ private fun OperationButton(
     outlined: Boolean = false,
     onClick: () -> Unit,
 ) {
-    val content: @Composable () -> Unit = {
-        if (activeOperation == operation) {
-            CircularProgressIndicator(modifier = Modifier.width(18.dp), strokeWidth = 2.dp)
-            Spacer(Modifier.width(8.dp))
-        }
-        Text(label)
-    }
-    if (outlined) {
-        OutlinedButton(
-            onClick = rememberDebouncedClick(onClick = onClick),
-            modifier = Modifier.fillMaxWidth(),
-            enabled = enabled,
-            content = { content() },
-        )
-    } else {
-        Button(
-            onClick = rememberDebouncedClick(onClick = onClick),
-            modifier = Modifier.fillMaxWidth(),
-            enabled = enabled,
-            content = { content() },
-        )
-    }
+    LoadingButton(
+        text = label,
+        loadingText = when (operation) {
+            SafDetailOperation.QUERY -> "Querying..."
+            SafDetailOperation.UPLOAD -> "Uploading..."
+            SafDetailOperation.VOID -> "Voiding..."
+            SafDetailOperation.REFUND -> "Refunding..."
+        },
+        isLoading = activeOperation == operation,
+        enabled = enabled,
+        outlined = outlined,
+        onClick = onClick,
+    )
 }
 
 @Composable
@@ -353,6 +497,7 @@ private fun ConfirmationDialog(
 @Composable
 private fun DetailCard(
     title: String,
+    icon: ImageVector,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Card(
@@ -365,7 +510,17 @@ private fun DetailCard(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                Text(
+                    title,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
             HorizontalDivider()
             content()
         }
@@ -373,24 +528,11 @@ private fun DetailCard(
 }
 
 @Composable
-private fun LoadingCard() {
-    Card(modifier = Modifier.fillMaxWidth()) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(24.dp),
-            horizontalArrangement = Arrangement.Center,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            CircularProgressIndicator()
-            Spacer(Modifier.width(12.dp))
-            Text("Loading SAF transaction...")
-        }
-    }
-}
-
-@Composable
-private fun KeyValueRow(label: String, value: String) {
+private fun KeyValueRow(
+    label: String,
+    value: String,
+    emphasized: Boolean = false,
+) {
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -404,8 +546,72 @@ private fun KeyValueRow(label: String, value: String) {
         Text(
             value,
             modifier = Modifier.weight(0.6f),
-            style = MaterialTheme.typography.bodySmall,
-            fontWeight = FontWeight.Medium,
+            style = if (emphasized) {
+                MaterialTheme.typography.titleMedium
+            } else {
+                MaterialTheme.typography.bodySmall
+            },
+            fontWeight = if (emphasized) FontWeight.Bold else FontWeight.Medium,
         )
+    }
+}
+
+private data class TransactionStatusPresentation(
+    val title: String,
+    val description: String,
+    val icon: ImageVector,
+    val color: Color,
+)
+
+@Composable
+private fun transactionStatusPresentation(
+    orderStatus: RestaurantPaymentStatus?,
+    safStatus: SafStatusOption?,
+    transactionStatus: String?,
+): TransactionStatusPresentation {
+    val normalizedTransactionStatus = transactionStatus?.uppercase()
+    val resolved = orderStatus?.displayText()
+        ?: safStatus?.name?.lowercase()?.replaceFirstChar(Char::uppercase)
+        ?: transactionStatus
+        ?: "Status unavailable"
+    return when {
+        orderStatus == RestaurantPaymentStatus.APPROVED ||
+            safStatus == SafStatusOption.APPROVED ||
+            normalizedTransactionStatus in setOf("SUCCESS", "S") ->
+            TransactionStatusPresentation(
+                resolved,
+                "Payment completed successfully.",
+                Icons.Default.CheckCircle,
+                MaterialTheme.colorScheme.primary,
+            )
+        orderStatus == RestaurantPaymentStatus.DECLINED ||
+            safStatus == SafStatusOption.DECLINED ||
+            normalizedTransactionStatus in setOf("FAILED", "F") ->
+            TransactionStatusPresentation(
+                resolved,
+                "The payment was not approved.",
+                Icons.Default.Error,
+                MaterialTheme.colorScheme.error,
+            )
+        orderStatus == RestaurantPaymentStatus.NEEDS_REVIEW ->
+            TransactionStatusPresentation(
+                resolved,
+                "Query this request before attempting another payment.",
+                Icons.Default.Error,
+                MaterialTheme.colorScheme.error,
+            )
+        else ->
+            TransactionStatusPresentation(
+                resolved,
+                if (orderStatus == RestaurantPaymentStatus.LOCALLY_ACCEPTED ||
+                    safStatus == SafStatusOption.PENDING
+                ) {
+                    "Locally accepted. Final approval is still pending."
+                } else {
+                    "The transaction is still being processed."
+                },
+                Icons.Default.HourglassTop,
+                MaterialTheme.colorScheme.tertiary,
+            )
     }
 }

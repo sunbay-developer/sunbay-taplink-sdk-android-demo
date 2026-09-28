@@ -15,8 +15,8 @@ class SafViewModelFactory(
                 application = application,
                 paymentService = SafDependencies.paymentService,
                 transactionRepository = SafDependencies.transactionRepository,
-                safResultCoordinator =
-                    com.sunmi.tapro.taplink.demo.di.DependencyProvider.safResultCoordinator,
+                restaurantOrderRepository = SafDependencies.restaurantOrderRepository,
+                safResultCoordinator = SafDependencies.safResultCoordinator,
             ) as T
         }
         throw IllegalArgumentException("Unknown ViewModel class: ${modelClass.name}")

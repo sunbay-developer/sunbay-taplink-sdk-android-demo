@@ -9,6 +9,18 @@ import com.sunmi.tapro.taplink.demo.service.SafUploadTask
 import com.sunmi.tapro.taplink.demo.service.SafStatusOption
 import com.sunmi.tapro.taplink.demo.service.TerminalOnlineStatusInfo
 import com.sunmi.tapro.taplink.saf.model.Message
+import com.sunmi.tapro.taplink.saf.model.RestaurantOrderRecord
+
+enum class SafOperation {
+    SAVE_CONFIG,
+    SET_UPLOAD_MODE,
+    QUERY_TRANSACTIONS,
+    UPLOAD_TRANSACTION,
+    VOID_PENDING,
+    START_UPLOAD_ALL,
+    QUERY_UPLOAD_TASK,
+    BATCH_CLOSE,
+}
 
 data class SafState(
     val offlineModeEnabled: Boolean = false,
@@ -21,11 +33,9 @@ data class SafState(
     val selectedStatuses: Set<SafStatusOption> = emptySet(),
     val uploadTask: SafUploadTask? = null,
     val lastUpload: SafUploadSummary? = null,
+    val restaurantOrders: Map<String, RestaurantOrderRecord> = emptyMap(),
     val isLoading: Boolean = false,
-    val isSavingConfig: Boolean = false,
-    val isUploading: Boolean = false,
-    val isVoiding: Boolean = false,
-    val isRefreshingTask: Boolean = false,
+    val activeOperation: SafOperation? = null,
     val isRegistered: Boolean = false,
     val message: Message? = null
 )

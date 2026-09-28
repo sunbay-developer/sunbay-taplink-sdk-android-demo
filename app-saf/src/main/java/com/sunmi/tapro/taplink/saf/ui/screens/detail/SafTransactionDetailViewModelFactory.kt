@@ -17,6 +17,7 @@ class SafTransactionDetailViewModelFactory(
                 transactionRequestId = transactionRequestId,
                 paymentService = SafDependencies.paymentService,
                 transactionRepository = SafDependencies.transactionRepository,
+                restaurantOrderRepository = SafDependencies.restaurantOrderRepository,
             ) as T
         }
         throw IllegalArgumentException("Unknown ViewModel class: ${modelClass.name}")

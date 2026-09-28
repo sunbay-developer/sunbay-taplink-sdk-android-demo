@@ -4,43 +4,47 @@ import android.net.Uri
 import android.os.SystemClock
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
-import com.sunmi.tapro.taplink.demo.ui.screens.detail.TransactionDetailScreen
-import com.sunmi.tapro.taplink.demo.ui.screens.main.MainScreen
-import com.sunmi.tapro.taplink.demo.ui.screens.list.TransactionListScreen
-import com.sunmi.tapro.taplink.demo.ui.screens.progress.TransactionProgressScreen
 import com.sunmi.tapro.taplink.demo.ui.screens.settings.SettingsScreen
-import com.sunmi.tapro.taplink.saf.ui.screens.detail.SafTransactionDetailScreen
+import com.sunmi.tapro.taplink.saf.ui.screens.checkout.RestaurantCheckoutScreen
+import com.sunmi.tapro.taplink.saf.ui.screens.checkout.RestaurantCheckoutViewModel
+import com.sunmi.tapro.taplink.saf.ui.screens.checkout.RestaurantCheckoutViewModelFactory
+import com.sunmi.tapro.taplink.saf.ui.screens.checkout.RestaurantPaymentReviewScreen
+import com.sunmi.tapro.taplink.saf.ui.screens.checkout.RecentChecksScreen
+import com.sunmi.tapro.taplink.saf.ui.screens.detail.RestaurantPaymentResultScreen
 import com.sunmi.tapro.taplink.saf.ui.screens.saf.SafScreen
 
 private const val NAVIGATION_LOCK_DURATION_MS = 700L
 
 private object Routes {
-    const val MAIN = "main"
-    const val PROGRESS = "progress/{transactionId}"
-    const val DETAIL = "detail/{transactionId}"
-    const val TRANSACTION_LIST = "transaction-list"
+    const val CHECKOUT = "restaurant-checkout"
+    const val REVIEW = "restaurant-review"
+    const val RECENT_CHECKS = "restaurant-recent-checks"
+    const val RESULT = "restaurant-result/{transactionRequestId}"
     const val SETTINGS = "settings"
     const val SAF = "saf"
-    const val SAF_DETAIL = "saf-detail/{transactionRequestId}"
 
-    fun progress(transactionId: String): String = "progress/${Uri.encode(transactionId)}"
-    fun detail(transactionId: String): String = "detail/${Uri.encode(transactionId)}"
-    fun safDetail(transactionRequestId: String): String =
-        "saf-detail/${Uri.encode(transactionRequestId)}"
+    fun result(transactionRequestId: String): String =
+        "restaurant-result/${Uri.encode(transactionRequestId)}"
 }
 
 @Composable
 fun SafNavGraph() {
     val navController = rememberNavController()
-    var navigationLockedUntil by remember { mutableStateOf(0L) }
+    val application = LocalContext.current.applicationContext as android.app.Application
+    val checkoutViewModel: RestaurantCheckoutViewModel = viewModel(
+        factory = RestaurantCheckoutViewModelFactory(application),
+    )
+    var navigationLockedUntil by remember { mutableLongStateOf(0L) }
 
     fun beginNavigation(): Boolean {
         val now = SystemClock.elapsedRealtime()
@@ -64,52 +68,48 @@ fun SafNavGraph() {
         }
     }
 
-    NavHost(navController = navController, startDestination = Routes.MAIN) {
-        composable(Routes.MAIN) {
-            MainScreen(
-                onNavigateToTransactionList = { navigateOnce(Routes.TRANSACTION_LIST) },
-                onNavigateToSettings = { navigateOnce(Routes.SETTINGS) },
-                onNavigateToSaf = { navigateOnce(Routes.SAF) },
-                onNavigateToProgress = { navigateOnce(Routes.progress(it)) },
+    NavHost(navController = navController, startDestination = Routes.CHECKOUT) {
+        composable(Routes.CHECKOUT) {
+            RestaurantCheckoutScreen(
+                viewModel = checkoutViewModel,
+                onReviewCheck = { navigateOnce(Routes.REVIEW) },
+                onOpenRecentChecks = { navigateOnce(Routes.RECENT_CHECKS) },
+                onOpenSettings = { navigateOnce(Routes.SETTINGS) },
+                onOpenSafQueue = { navigateOnce(Routes.SAF) },
             )
         }
-        composable(Routes.TRANSACTION_LIST) {
-            TransactionListScreen(
-                onNavigateToDetail = { navigateOnce(Routes.detail(it)) },
-                onNavigateBack = ::popBackStackOnce,
-                onNavigateToProgress = { navigateOnce(Routes.progress(it)) },
-            )
-        }
-        composable(
-            route = Routes.PROGRESS,
-            arguments = listOf(navArgument("transactionId") { type = NavType.StringType }),
-        ) { backStackEntry ->
-            val transactionId = Uri.decode(
-                backStackEntry.arguments?.getString("transactionId").orEmpty()
-            )
-            TransactionProgressScreen(
-                transactionId = transactionId,
-                onNavigateBack = ::popBackStackOnce,
-                onNavigateToDetail = { transactionRequestId ->
+        composable(Routes.REVIEW) {
+            RestaurantPaymentReviewScreen(
+                viewModel = checkoutViewModel,
+                onBack = ::popBackStackOnce,
+                onOpenResult = { requestId ->
                     if (beginNavigation()) {
-                        navController.navigate(Routes.detail(transactionRequestId)) {
-                            popUpTo(Routes.PROGRESS) { inclusive = true }
+                        navController.navigate(Routes.result(requestId)) {
+                            popUpTo(Routes.CHECKOUT)
                             launchSingleTop = true
                         }
                     }
                 },
             )
         }
+        composable(Routes.RECENT_CHECKS) {
+            RecentChecksScreen(
+                viewModel = checkoutViewModel,
+                onBack = ::popBackStackOnce,
+                onOpenResult = { navigateOnce(Routes.result(it)) },
+            )
+        }
         composable(
-            route = Routes.DETAIL,
-            arguments = listOf(navArgument("transactionId") { type = NavType.StringType }),
+            route = Routes.RESULT,
+            arguments = listOf(
+                navArgument("transactionRequestId") { type = NavType.StringType }
+            ),
         ) { backStackEntry ->
-            TransactionDetailScreen(
-                transactionId = Uri.decode(
-                    backStackEntry.arguments?.getString("transactionId").orEmpty()
+            RestaurantPaymentResultScreen(
+                transactionRequestId = Uri.decode(
+                    backStackEntry.arguments?.getString("transactionRequestId").orEmpty()
                 ),
                 onNavigateBack = ::popBackStackOnce,
-                onNavigateToProgress = { navigateOnce(Routes.progress(it)) },
             )
         }
         composable(Routes.SETTINGS) {
@@ -121,20 +121,7 @@ fun SafNavGraph() {
         composable(Routes.SAF) {
             SafScreen(
                 onNavigateBack = ::popBackStackOnce,
-                onNavigateToDetail = { navigateOnce(Routes.safDetail(it)) },
-            )
-        }
-        composable(
-            route = Routes.SAF_DETAIL,
-            arguments = listOf(
-                navArgument("transactionRequestId") { type = NavType.StringType }
-            ),
-        ) { backStackEntry ->
-            SafTransactionDetailScreen(
-                transactionRequestId = Uri.decode(
-                    backStackEntry.arguments?.getString("transactionRequestId").orEmpty()
-                ),
-                onNavigateBack = ::popBackStackOnce,
+                onNavigateToDetail = { navigateOnce(Routes.result(it)) },
             )
         }
     }
