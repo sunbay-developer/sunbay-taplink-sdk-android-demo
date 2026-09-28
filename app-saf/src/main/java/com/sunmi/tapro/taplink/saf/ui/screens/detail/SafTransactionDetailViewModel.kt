@@ -209,15 +209,15 @@ class SafTransactionDetailViewModel(
             showValidation("Refund", "Only approved transactions can be refunded.")
             return
         }
-        val amount = SafAmountFormatter.usdToCents(amountInput)
-        if (amount == null) {
+        val amountCents = SafAmountFormatter.usdToCents(amountInput)
+        if (amountCents == null) {
             showValidation("Refund amount", "Enter a positive amount with up to two decimals.")
             return
         }
         val refundableAmount = transaction?.resolvedTransactionAmount()
             ?: order?.finalTotalCents?.let(BigDecimal::valueOf)
             ?: order?.estimatedTotalCents?.let(BigDecimal::valueOf)
-        if (refundableAmount != null && amount > refundableAmount) {
+        if (refundableAmount != null && amountCents > refundableAmount) {
             showValidation("Refund amount", "The refund cannot exceed the transaction total.")
             return
         }
@@ -234,7 +234,7 @@ class SafTransactionDetailViewModel(
                 transactionRequestId = newRequestId(),
                 originalTransactionId = originalTransactionId.orEmpty(),
                 originalTransactionRequestId = transactionRequestId,
-                amount = amount,
+                amount = amountCents.movePointLeft(2),
                 currency = currency,
                 description = if (safStatus == null) {
                     "Refund restaurant transaction"
