@@ -21,6 +21,7 @@ local.properties
 /md/
 /.kiro/
 /app-compose/build
+/app-saf/build
 /lib_service/build
 
 # local secrets / signing files
