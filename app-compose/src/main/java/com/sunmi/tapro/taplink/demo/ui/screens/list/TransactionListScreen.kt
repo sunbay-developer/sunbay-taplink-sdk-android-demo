@@ -547,9 +547,9 @@ private fun BatchCloseSafPendingDialog(
         icon = Icons.Default.CloudUpload,
         iconTint = MaterialTheme.colorScheme.tertiary,
         iconBackgroundColor = MaterialTheme.colorScheme.tertiaryContainer,
-        confirmText = "Upload and Continue",
+        confirmText = "Upload & Continue",
         onConfirm = onConfirm,
-        dismissText = "Cancel Batch Close",
+        dismissText = "Cancel",
         onDismiss = onDismiss
     ) {}
 }

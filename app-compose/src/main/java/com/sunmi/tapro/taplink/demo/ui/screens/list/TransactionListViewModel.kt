@@ -21,8 +21,11 @@ import com.sunmi.tapro.taplink.demo.service.PaymentService
 import com.sunmi.tapro.taplink.demo.service.SafCallback
 import com.sunmi.tapro.taplink.demo.service.SafOperationError
 import com.sunmi.tapro.taplink.demo.service.SafPendingSummary
+import com.sunmi.tapro.taplink.demo.service.SafPendingPage
+import com.sunmi.tapro.taplink.demo.service.SafUploadSummary
 import com.sunmi.tapro.taplink.demo.service.SafUploadTask
 import com.sunmi.tapro.taplink.demo.service.SafUploadTaskStatusOption
+import com.sunmi.tapro.taplink.demo.service.ConnectionState
 import com.sunmi.tapro.taplink.sdk.model.common.PaymentCategory
 import com.sunmi.tapro.taplink.demo.ui.screens.list.components.FilterType
 import com.sunmi.tapro.taplink.demo.util.Constants
@@ -37,6 +40,7 @@ import kotlinx.coroutines.launch
 import java.math.BigDecimal
 import java.util.Calendar
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Transaction List Screen ViewModel
@@ -79,12 +83,14 @@ class TransactionListViewModel(
         private const val CURRENCY = "USD"
         private const val SAF_UPLOAD_POLL_INTERVAL_MS = 1_000L
         private const val SAF_UPLOAD_MAX_POLL_ATTEMPTS = 120
+        private const val SAF_PENDING_PAGE_SIZE = 100
     }
     
     // MVI State
     private val _state = MutableStateFlow(TransactionListState())
     val state: StateFlow<TransactionListState> = _state.asStateFlow()
     private var pendingBatchCloseRecovery: PendingBatchCloseRecovery? = null
+    private val safReconcileGeneration = AtomicInteger(0)
     
     init {
         loadTransactions()
@@ -162,6 +168,7 @@ class TransactionListViewModel(
                         isLoading = false
                     )
                 }
+                reconcileSafPending()
             } catch (e: Exception) {
                 android.util.Log.e(TAG, "Failed to load transactions", e)
                 _state.update {
@@ -203,8 +210,11 @@ class TransactionListViewModel(
                         filteredTransactions = filtered,
                         orderGroups = orderGroups,
                         filteredOrderGroups = filteredOrderGroups,
-                        isRefreshing = false
+                        isRefreshing = true
                     )
+                }
+                reconcileSafPending {
+                    _state.update { it.copy(isRefreshing = false) }
                 }
             } catch (e: Exception) {
                 android.util.Log.e(TAG, "Failed to refresh transactions", e)
@@ -221,6 +231,111 @@ class TransactionListViewModel(
                 }
             }
         }
+    }
+
+    private fun reconcileSafPending(onComplete: () -> Unit = {}) {
+        val generation = safReconcileGeneration.incrementAndGet()
+        if (DependencyProvider.connectionManager.connectionState.value !is ConnectionState.Connected) {
+            onComplete()
+            return
+        }
+        paymentService.getTerminalOnlineStatus(
+            object : SafCallback<com.sunmi.tapro.taplink.demo.service.TerminalOnlineStatusInfo> {
+                override fun onSuccess(
+                    result: com.sunmi.tapro.taplink.demo.service.TerminalOnlineStatusInfo
+                ) {
+                    if (safReconcileGeneration.get() != generation) return
+                    if (!result.canProcessOnline) {
+                        onComplete()
+                        return
+                    }
+                    loadSafPendingPage(generation, pageNo = 1, onComplete = onComplete)
+                }
+
+                override fun onFailure(error: SafOperationError) {
+                    if (safReconcileGeneration.get() == generation) {
+                        android.util.Log.w(
+                            TAG,
+                            "SAF online status unavailable; keeping local order list: " +
+                                "${error.code} ${error.message}"
+                        )
+                        onComplete()
+                    }
+                }
+            }
+        )
+    }
+
+    private fun loadSafPendingPage(
+        generation: Int,
+        pageNo: Int,
+        onComplete: () -> Unit,
+    ) {
+        paymentService.listSafPending(
+            pageNo = pageNo,
+            pageSize = SAF_PENDING_PAGE_SIZE,
+            callback = object : SafCallback<SafPendingPage> {
+                override fun onSuccess(result: SafPendingPage) {
+                    if (safReconcileGeneration.get() != generation) return
+                    result.items.forEach(::reconcileSafTransaction)
+                    val hasNextPage = result.pageNo * result.pageSize < result.totalCount
+                    if (hasNextPage) {
+                        loadSafPendingPage(generation, result.pageNo + 1, onComplete)
+                    } else {
+                        onComplete()
+                    }
+                }
+
+                override fun onFailure(error: SafOperationError) {
+                    if (safReconcileGeneration.get() == generation) {
+                        android.util.Log.w(
+                            TAG,
+                            "SAF pending reconciliation failed; keeping local order list: " +
+                                "${error.code} ${error.message}"
+                        )
+                        onComplete()
+                    }
+                }
+            },
+        )
+    }
+
+    private fun reconcileSafTransaction(summary: SafUploadSummary) {
+        val local = transactionRepository.getTransactionByRequestId(
+            summary.transactionRequestId
+        ) ?: return
+        val resolvedStatus = resolveSafTransactionStatus(
+            offlineApproved = summary.offlineApproved,
+            safStatus = summary.safStatus,
+        ) ?: return
+        val totalAmount = summary.totalAmount?.movePointLeft(2)
+        val orderAmount = (summary.baseAmount ?: summary.amount)?.movePointLeft(2)
+        val tipAmount = summary.tipAmount?.movePointLeft(2)
+        val unchanged = local.status == resolvedStatus &&
+            local.transactionId == summary.transactionId &&
+            local.authCode == summary.authCode &&
+            local.safStatus == summary.safStatus &&
+            local.safDetail == summary.statusDescription &&
+            (totalAmount == null || local.totalAmount == totalAmount) &&
+            (orderAmount == null || local.amount == orderAmount) &&
+            (tipAmount == null || local.tipAmount == tipAmount)
+        if (unchanged) return
+
+        transactionRepository.updateTransactionWithAmounts(
+            transactionRequestId = summary.transactionRequestId,
+            status = resolvedStatus,
+            transactionId = summary.transactionId,
+            authCode = summary.authCode,
+            errorCode = summary.transactionResultCode,
+            errorMessage = summary.transactionResultMsg ?: summary.lastError,
+            orderAmount = orderAmount,
+            totalAmount = totalAmount,
+            tipAmount = tipAmount,
+            batchNo = summary.batchNo,
+            offlineApproved = summary.offlineApproved,
+            safStatus = summary.safStatus,
+            safDetail = summary.statusDescription,
+        )
     }
     
     /**

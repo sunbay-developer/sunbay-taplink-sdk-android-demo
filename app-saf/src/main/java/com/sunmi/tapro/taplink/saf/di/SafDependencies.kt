@@ -1,8 +1,8 @@
 package com.sunmi.tapro.taplink.saf.di
 
 import android.app.Application
+import com.sunmi.tapro.taplink.demo.di.DependencyProvider
 import com.sunmi.tapro.taplink.demo.service.PaymentService
-import com.sunmi.tapro.taplink.demo.service.TaplinkPaymentService
 import com.sunmi.tapro.taplink.saf.repository.TransactionRepository
 
 /**
@@ -17,15 +17,15 @@ object SafDependencies {
     private lateinit var application: Application
 
     fun init(app: Application) {
+        if (::application.isInitialized) return
         application = app
-        // Initialize the Taplink SDK wrapper once so SAF/connection calls are ready.
-        TaplinkPaymentService.getInstance().initialize(app)
     }
 
     val paymentService: PaymentService
-        get() = TaplinkPaymentService.getInstance()
+        get() = DependencyProvider.paymentService
 
     val transactionRepository: TransactionRepository by lazy {
         TransactionRepository.getInstance()
     }
+
 }

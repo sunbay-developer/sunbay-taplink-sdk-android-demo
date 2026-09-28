@@ -73,6 +73,7 @@ import java.math.BigDecimal
 @Composable
 fun SafScreen(
     onNavigateBack: () -> Unit,
+    onNavigateToDetail: (String) -> Unit,
     viewModel: SafViewModel = viewModel(
         factory = SafViewModelFactory(
             LocalContext.current.applicationContext as android.app.Application
@@ -190,7 +191,8 @@ fun SafScreen(
                                 state = state,
                                 transactionRequestId = transactionRequestId,
                                 onTransactionRequestIdChange = { transactionRequestId = it },
-                                onIntent = onIntent
+                                onIntent = onIntent,
+                                onNavigateToDetail = onNavigateToDetail,
                             )
                         }
                         item {
@@ -236,7 +238,8 @@ fun SafScreen(
                             state = state,
                             transactionRequestId = transactionRequestId,
                             onTransactionRequestIdChange = { transactionRequestId = it },
-                            onIntent = onIntent
+                            onIntent = onIntent,
+                            onNavigateToDetail = onNavigateToDetail,
                         )
                     }
                     item { TransactionHistoryCard(state, onIntent) }
@@ -391,7 +394,8 @@ private fun PendingTransactionsCard(
     state: SafState,
     transactionRequestId: String,
     onTransactionRequestIdChange: (String) -> Unit,
-    onIntent: (SafIntent) -> Unit
+    onIntent: (SafIntent) -> Unit,
+    onNavigateToDetail: (String) -> Unit,
 ) {
     val pending = state.pendingPage
     var pendingVoidId by remember { mutableStateOf<String?>(null) }
@@ -423,12 +427,42 @@ private fun PendingTransactionsCard(
         if (pending?.items.isNullOrEmpty()) {
             InlineEmptyState("No pending SAF transactions.")
         } else {
-            pending?.items.orEmpty().forEach { item ->
+            pending.items.forEach { item ->
                 SafTransactionRow(
                     item = item,
-                    actionLabel = "Select",
-                    onAction = { onTransactionRequestIdChange(item.transactionRequestId) }
+                    actionLabel = "Details",
+                    onAction = { onNavigateToDetail(item.transactionRequestId) }
                 )
+            }
+            val hasPreviousPage = state.pendingPageNo > 1
+            val hasNextPage = state.pendingPageNo * pending.pageSize < pending.totalCount
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                OutlinedButton(
+                    onClick = rememberDebouncedClick {
+                        onIntent(SafIntent.PreviousPendingPage)
+                    },
+                    modifier = Modifier.weight(1f),
+                    enabled = hasPreviousPage && !state.isLoading,
+                ) {
+                    Text("Previous")
+                }
+                Text(
+                    text = "Page ${state.pendingPageNo}",
+                    modifier = Modifier.align(Alignment.CenterVertically),
+                    style = MaterialTheme.typography.labelLarge,
+                )
+                OutlinedButton(
+                    onClick = rememberDebouncedClick {
+                        onIntent(SafIntent.NextPendingPage)
+                    },
+                    modifier = Modifier.weight(1f),
+                    enabled = hasNextPage && !state.isLoading,
+                ) {
+                    Text("Next")
+                }
             }
         }
         OutlinedTextField(

@@ -1,8 +1,13 @@
 package com.sunmi.tapro.taplink.saf.repository
 
-import android.util.Log
+import com.sunmi.tapro.taplink.demo.service.SafUploadSummary
+import com.sunmi.tapro.taplink.demo.service.util.TLog
 import com.sunmi.tapro.taplink.demo.service.SafStatusOption
 import com.sunmi.tapro.taplink.saf.model.TransactionStatus
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import java.math.BigDecimal
 import java.util.concurrent.ConcurrentHashMap
 
@@ -24,6 +29,26 @@ class TransactionRepository private constructor() {
     )
 
     private val records = ConcurrentHashMap<String, SafRecord>()
+    private val _safTransactions = MutableStateFlow<Map<String, SafUploadSummary>>(emptyMap())
+    val safTransactions: StateFlow<Map<String, SafUploadSummary>> =
+        _safTransactions.asStateFlow()
+
+    fun cachePendingTransactions(items: List<SafUploadSummary>) {
+        _safTransactions.update { current ->
+            current + items.associateBy(SafUploadSummary::transactionRequestId)
+        }
+    }
+
+    fun upsertPendingTransaction(item: SafUploadSummary) {
+        _safTransactions.update { it + (item.transactionRequestId to item) }
+    }
+
+    fun removePendingTransaction(transactionRequestId: String) {
+        _safTransactions.update { it - transactionRequestId }
+    }
+
+    fun getSafTransaction(transactionRequestId: String): SafUploadSummary? =
+        _safTransactions.value[transactionRequestId]
 
     @Suppress("LongParameterList")
     fun updateTransactionWithAmounts(
@@ -48,7 +73,7 @@ class TransactionRepository private constructor() {
             safStatus = safStatus,
             totalAmount = totalAmount,
         )
-        Log.d(
+        TLog.Log(
             TAG,
             "SAF record updated: id=$transactionRequestId, status=$status, safStatus=$safStatus"
         )

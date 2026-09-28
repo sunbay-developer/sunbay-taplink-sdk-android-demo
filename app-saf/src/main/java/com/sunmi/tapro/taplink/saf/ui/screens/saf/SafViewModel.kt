@@ -2,13 +2,15 @@ package com.sunmi.tapro.taplink.saf.ui.screens.saf
 
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
 import com.sunmi.tapro.taplink.demo.service.PaymentService
 import com.sunmi.tapro.taplink.demo.service.PaymentCallback
 import com.sunmi.tapro.taplink.demo.service.PaymentResult
 import com.sunmi.tapro.taplink.demo.service.SafCallback
 import com.sunmi.tapro.taplink.demo.service.SafConfig
 import com.sunmi.tapro.taplink.demo.service.SafOperationError
-import com.sunmi.tapro.taplink.demo.service.SafResultListener
+import com.sunmi.tapro.taplink.demo.service.SafResultCoordinator
+import com.sunmi.tapro.taplink.demo.service.SafResultEventType
 import com.sunmi.tapro.taplink.demo.service.SafStatusOption
 import com.sunmi.tapro.taplink.demo.service.SafUploadModeOption
 import com.sunmi.tapro.taplink.demo.service.SafUploadSummary
@@ -24,6 +26,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import java.math.BigDecimal
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -31,54 +34,33 @@ class SafViewModel(
     application: Application,
     private val paymentService: PaymentService = SafDependencies.paymentService,
     private val transactionRepository: TransactionRepository = SafDependencies.transactionRepository,
+    private val safResultCoordinator: SafResultCoordinator =
+        com.sunmi.tapro.taplink.demo.di.DependencyProvider.safResultCoordinator,
 ) : AndroidViewModel(application) {
     private val _state = MutableStateFlow(SafState())
     val state: StateFlow<SafState> = _state.asStateFlow()
     private val refreshGeneration = AtomicInteger(0)
+    private val pendingGeneration = AtomicInteger(0)
 
     init {
-        paymentService.registerSafResultListener(object : SafResultListener {
-            override fun onUploaded(result: SafUploadSummary) {
-                syncTransactionStatus(result)
-                _state.update { it.copy(lastUpload = result, message = infoMessage("SAF Uploaded", result.transactionRequestId)) }
+        viewModelScope.launch {
+            safResultCoordinator.latestEvent.collect { event ->
+                event ?: return@collect
+                val title = when (event.type) {
+                    SafResultEventType.UPLOADED -> "SAF Uploaded"
+                    SafResultEventType.FINAL_RESULT -> "SAF Final Result"
+                }
+                _state.update {
+                    it.copy(
+                        lastUpload = event.result,
+                        message = infoMessage(title, event.result.transactionRequestId),
+                    )
+                }
                 refresh()
             }
-
-            override fun onFinalResult(result: SafUploadSummary) {
-                syncTransactionStatus(result)
-                _state.update { it.copy(lastUpload = result, message = infoMessage("SAF Final Result", result.transactionRequestId)) }
-                refresh()
-            }
-        })
+        }
         _state.update { it.copy(isRegistered = true) }
         refresh()
-    }
-
-    private fun syncTransactionStatus(result: SafUploadSummary) {
-        val transactionStatus = resolveSafTransactionStatus(
-            offlineApproved = result.offlineApproved,
-            safStatus = result.safStatus,
-        ) ?: return
-        transactionRepository.updateTransactionWithAmounts(
-            transactionRequestId = result.transactionRequestId,
-            status = transactionStatus,
-            transactionId = result.transactionId,
-            authCode = result.authCode,
-            errorCode = result.transactionResultCode,
-            errorMessage = result.transactionResultMsg,
-            orderAmount = result.baseAmount ?: result.amount,
-            totalAmount = result.totalAmount?.takeIf { it.signum() > 0 },
-            tipAmount = result.tipAmount,
-            batchNo = result.batchNo,
-            offlineApproved = result.offlineApproved,
-            safStatus = result.safStatus,
-            safDetail = result.statusDescription,
-        )
-    }
-
-    override fun onCleared() {
-        paymentService.removeSafResultListener()
-        super.onCleared()
     }
 
     fun handleIntent(intent: SafIntent) {
@@ -89,6 +71,8 @@ class SafViewModel(
             is SafIntent.SetUploadMode -> setUploadMode(intent.modeName)
             is SafIntent.ToggleStatus -> toggleStatus(intent.status)
             SafIntent.QueryTransactions -> queryTransactions()
+            SafIntent.PreviousPendingPage -> loadPendingPage(_state.value.pendingPageNo - 1)
+            SafIntent.NextPendingPage -> loadPendingPage(_state.value.pendingPageNo + 1)
             is SafIntent.UploadOne -> uploadOne(intent.transactionRequestId)
             is SafIntent.VoidPending -> voidPending(intent.transactionRequestId)
             is SafIntent.StartUploadAll -> startUploadAll(intent.operationId)
@@ -118,9 +102,37 @@ class SafViewModel(
         paymentService.getSafUploadMode(refreshCallback(generation, completeRequest) { value ->
             _state.update { it.copy(uploadMode = value) }
         })
-        paymentService.listSafPending(1, 20, refreshCallback(generation, completeRequest) { value ->
-            _state.update { it.copy(pendingPage = value) }
+        paymentService.listSafPending(_state.value.pendingPageNo, PAGE_SIZE, refreshCallback(generation, completeRequest) { value ->
+            transactionRepository.cachePendingTransactions(value.items)
+            _state.update { it.copy(pendingPage = value, pendingPageNo = value.pageNo) }
         })
+    }
+
+    private fun loadPendingPage(pageNo: Int) {
+        if (pageNo < 1) return
+        val generation = pendingGeneration.incrementAndGet()
+        _state.update { it.copy(isLoading = true) }
+        paymentService.listSafPending(
+            pageNo,
+            PAGE_SIZE,
+            callback(
+                onSuccess = { value ->
+                    if (pendingGeneration.get() == generation) {
+                        transactionRepository.cachePendingTransactions(value.items)
+                        _state.update {
+                            it.copy(
+                                pendingPage = value,
+                                pendingPageNo = value.pageNo,
+                                isLoading = false,
+                            )
+                        }
+                    }
+                },
+                onFailure = { error ->
+                    if (pendingGeneration.get() == generation) showError(error)
+                },
+            ),
+        )
     }
 
     private fun setOfflineMode(enabled: Boolean) {
@@ -207,6 +219,7 @@ class SafViewModel(
     private fun uploadOne(transactionRequestId: String) {
         _state.update { it.copy(isUploading = true) }
         paymentService.uploadSafTransaction(transactionRequestId, callback { value ->
+            transactionRepository.upsertPendingTransaction(value)
             _state.update { it.copy(lastUpload = value, isUploading = false, message = successMessage("Upload request accepted")) }
         })
     }
@@ -233,6 +246,7 @@ class SafViewModel(
                             safDetail = result.safDetail,
                         )
                     }
+                    transactionRepository.removePendingTransaction(transactionRequestId)
                     _state.update {
                         it.copy(
                             isVoiding = false,
@@ -396,4 +410,8 @@ class SafViewModel(
 
     private fun successMessage(content: String) =
         Message(MessageType.SUCCESS, "SAF", content, listOf(MessageAction.DISMISS))
+
+    private companion object {
+        const val PAGE_SIZE = 20
+    }
 }

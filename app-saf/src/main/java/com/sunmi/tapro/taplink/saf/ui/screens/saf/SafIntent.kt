@@ -13,6 +13,8 @@ sealed class SafIntent {
     data class SetUploadMode(val modeName: String) : SafIntent()
     data class ToggleStatus(val status: SafStatusOption) : SafIntent()
     data object QueryTransactions : SafIntent()
+    data object PreviousPendingPage : SafIntent()
+    data object NextPendingPage : SafIntent()
     data class UploadOne(val transactionRequestId: String) : SafIntent()
     data class VoidPending(val transactionRequestId: String) : SafIntent()
     data class StartUploadAll(val operationId: String) : SafIntent()
