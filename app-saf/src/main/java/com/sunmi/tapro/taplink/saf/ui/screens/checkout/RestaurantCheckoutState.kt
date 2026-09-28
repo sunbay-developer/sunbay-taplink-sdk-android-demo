@@ -1,6 +1,7 @@
 package com.sunmi.tapro.taplink.saf.ui.screens.checkout
 
 import com.sunmi.tapro.taplink.demo.service.ConnectionState
+import com.sunmi.tapro.taplink.demo.service.BatchCloseInfo
 import com.sunmi.tapro.taplink.demo.service.TerminalOnlineStatusInfo
 import com.sunmi.tapro.taplink.saf.model.DiningMode
 import com.sunmi.tapro.taplink.saf.model.Message
@@ -30,6 +31,15 @@ data class RestaurantCheckoutState(
     val terminalOfflineModeEnabled: Boolean? = null,
     val isLoadingTerminalState: Boolean = false,
     val isPaying: Boolean = false,
+    val isBatchClosing: Boolean = false,
+    val isLoadingSafPending: Boolean = false,
+    val showBatchCloseResultDialog: Boolean = false,
+    val batchCloseResult: BatchCloseInfo? = null,
+    val batchCloseBatchNo: String? = null,
+    val batchCloseError: String? = null,
+    val batchCloseProgressMessage: String? = null,
+    val showBatchCloseSafPendingDialog: Boolean = false,
+    val batchCloseSafPendingMessage: String? = null,
     val progressMessage: String? = null,
     val offlineAcceptancePrompt: OfflineAcceptancePrompt? = null,
     val recentOrders: List<RestaurantOrderRecord> = emptyList(),

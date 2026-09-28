@@ -6,8 +6,10 @@ import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
 import com.sunmi.tapro.taplink.demo.service.PaymentResult
 import com.sunmi.tapro.taplink.demo.service.SafUploadSummary
+import com.sunmi.tapro.taplink.saf.model.DiningMode
 import com.sunmi.tapro.taplink.saf.model.RestaurantOrderRecord
 import com.sunmi.tapro.taplink.saf.model.RestaurantPaymentStatus
+import com.sunmi.tapro.taplink.saf.model.RestaurantSaleMode
 import com.sunmi.tapro.taplink.saf.model.dollarsToCentsExactOrNull
 import com.sunmi.tapro.taplink.saf.model.resolvedTransactionAmount
 import com.sunmi.tapro.taplink.saf.model.resolveRestaurantPaymentStatus
@@ -60,22 +62,78 @@ class RestaurantOrderRepository private constructor(context: Context) {
     }
 
     fun applySafResult(result: SafUploadSummary) {
-        updateRecord(result.transactionRequestId) {
-            it.copy(
-                status = resolveRestaurantSafStatus(result.safStatus),
-                updatedAt = result.finalResultAt ?: result.receivedAt
-                    ?: System.currentTimeMillis(),
-                transactionId = result.transactionId ?: it.transactionId,
-                resultCode = result.transactionResultCode,
-                resultMessage = result.transactionResultMsg
-                    ?: result.statusDescription,
-                safStatus = result.safStatus,
-                offlineApproved = result.offlineApproved,
-                tipCents = result.tipAmount?.toLong() ?: it.tipCents,
-                finalTotalCents = result.resolvedTransactionAmount()?.toLong()
-                    ?: it.finalTotalCents,
-            )
+        applySafResults(listOf(result))
+    }
+
+    fun applySafResults(results: List<SafUploadSummary>) {
+        val uniqueResults = results.distinctBy(SafUploadSummary::transactionRequestId)
+        if (uniqueResults.isEmpty()) return
+
+        update { current ->
+            val existingByRequestId = current.associateBy(RestaurantOrderRecord::transactionRequestId)
+            val syncedOrders = uniqueResults.map { result ->
+                mergeSafResult(existingByRequestId[result.transactionRequestId], result)
+            }
+            val syncedRequestIds = uniqueResults.mapTo(mutableSetOf()) {
+                it.transactionRequestId
+            }
+            syncedOrders + current.filterNot {
+                it.transactionRequestId in syncedRequestIds
+            }
         }
+    }
+
+    fun clearAll() {
+        update { emptyList() }
+    }
+
+    private fun mergeSafResult(
+        existing: RestaurantOrderRecord?,
+        result: SafUploadSummary,
+    ): RestaurantOrderRecord {
+        val now = System.currentTimeMillis()
+        val subtotalCents = result.baseAmount?.toLong()
+            ?: existing?.subtotalCents
+            ?: result.amount?.toLong()
+            ?: 0L
+        val totalCents = result.resolvedTransactionAmount()?.toLong()
+            ?: existing?.finalTotalCents
+            ?: existing?.estimatedTotalCents
+            ?: subtotalCents
+        val referenceOrderId = result.referenceOrderId
+            ?: existing?.referenceOrderId
+            ?: result.transactionRequestId
+
+        return RestaurantOrderRecord(
+            referenceOrderId = referenceOrderId,
+            transactionRequestId = result.transactionRequestId,
+            tableName = existing?.tableName ?: "SAF transaction",
+            diningMode = existing?.diningMode ?: DiningMode.TAKEOUT,
+            lineSummary = existing?.lineSummary
+                ?: "Synced from the SAF pending list",
+            subtotalCents = subtotalCents,
+            taxCents = existing?.taxCents ?: 0L,
+            estimatedTotalCents = totalCents,
+            saleMode = existing?.saleMode
+                ?: if (result.offlineApproved) {
+                    RestaurantSaleMode.OFFLINE_ONLY
+                } else {
+                    RestaurantSaleMode.AUTO
+                },
+            status = resolveRestaurantSafStatus(result.safStatus),
+            createdAt = result.createTime ?: existing?.createdAt ?: now,
+            updatedAt = result.finalResultAt ?: result.receivedAt ?: existing?.updatedAt ?: now,
+            transactionId = result.transactionId ?: existing?.transactionId,
+            resultCode = result.transactionResultCode ?: existing?.resultCode,
+            resultMessage = result.transactionResultMsg
+                ?: result.statusDescription
+                ?: existing?.resultMessage,
+            safStatus = result.safStatus,
+            offlineApproved = result.offlineApproved,
+            tipCents = result.tipAmount?.toLong() ?: existing?.tipCents,
+            finalTotalCents = result.resolvedTransactionAmount()?.toLong()
+                ?: existing?.finalTotalCents,
+        )
     }
 
     fun markCommunicationUnknown(

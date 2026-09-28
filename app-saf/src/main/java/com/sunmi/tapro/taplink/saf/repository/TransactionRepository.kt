@@ -8,6 +8,7 @@ import com.sunmi.tapro.taplink.demo.service.SafUploadSummary
 import com.sunmi.tapro.taplink.demo.service.util.TLog
 import com.sunmi.tapro.taplink.demo.service.SafStatusOption
 import com.sunmi.tapro.taplink.saf.model.TransactionStatus
+import com.sunmi.tapro.taplink.saf.model.resolveSafTransactionStatus
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -43,12 +44,28 @@ class TransactionRepository private constructor(context: Context) {
 
     fun cachePendingTransactions(items: List<SafUploadSummary>) {
         updateTransactions { current ->
-            current + items.associateBy(SafUploadSummary::transactionRequestId)
+            current + items.associate { item ->
+                item.transactionRequestId to mergeSafSummary(
+                    current[item.transactionRequestId],
+                    item,
+                )
+            }
+        }
+        items.forEach { item ->
+            getSafTransaction(item.transactionRequestId)?.let(::updateLocalTransactionStatus)
         }
     }
 
     fun upsertPendingTransaction(item: SafUploadSummary) {
-        updateTransactions { it + (item.transactionRequestId to item) }
+        updateTransactions { current ->
+            current + (
+                item.transactionRequestId to mergeSafSummary(
+                    current[item.transactionRequestId],
+                    item,
+                )
+            )
+        }
+        getSafTransaction(item.transactionRequestId)?.let(::updateLocalTransactionStatus)
     }
 
     fun removePendingTransaction(transactionRequestId: String) {
@@ -74,12 +91,13 @@ class TransactionRepository private constructor(context: Context) {
         safStatus: SafStatusOption? = null,
         safDetail: String? = null,
     ) {
+        val previous = records[transactionRequestId]
         records[transactionRequestId] = SafRecord(
             transactionRequestId = transactionRequestId,
             status = status,
-            transactionId = transactionId,
-            safStatus = safStatus,
-            totalAmount = totalAmount,
+            transactionId = transactionId ?: previous?.transactionId,
+            safStatus = safStatus ?: previous?.safStatus,
+            totalAmount = totalAmount ?: previous?.totalAmount,
         )
         TLog.Log(
             TAG,
@@ -88,6 +106,56 @@ class TransactionRepository private constructor(context: Context) {
     }
 
     fun get(transactionRequestId: String): SafRecord? = records[transactionRequestId]
+
+    fun clearAllTransactions() {
+        records.clear()
+        updateTransactions { emptyMap() }
+    }
+
+    private fun updateLocalTransactionStatus(item: SafUploadSummary) {
+        val status = resolveSafTransactionStatus(
+            offlineApproved = item.offlineApproved,
+            safStatus = item.safStatus,
+        ) ?: return
+        updateTransactionWithAmounts(
+            transactionRequestId = item.transactionRequestId,
+            status = status,
+            transactionId = item.transactionId,
+            authCode = item.authCode,
+            errorCode = item.transactionResultCode,
+            errorMessage = item.transactionResultMsg ?: item.statusDescription,
+            orderAmount = item.baseAmount,
+            totalAmount = item.totalAmount ?: item.amount,
+            tipAmount = item.tipAmount,
+            batchNo = item.batchNo,
+            offlineApproved = item.offlineApproved,
+            safStatus = item.safStatus,
+            safDetail = item.statusDescription,
+        )
+    }
+
+    private fun mergeSafSummary(
+        existing: SafUploadSummary?,
+        incoming: SafUploadSummary,
+    ): SafUploadSummary = incoming.copy(
+        referenceOrderId = incoming.referenceOrderId ?: existing?.referenceOrderId,
+        transactionId = incoming.transactionId ?: existing?.transactionId,
+        baseAmount = incoming.baseAmount ?: existing?.baseAmount,
+        amount = incoming.amount ?: existing?.amount,
+        tipAmount = incoming.tipAmount ?: existing?.tipAmount,
+        totalAmount = incoming.totalAmount ?: existing?.totalAmount,
+        createTime = incoming.createTime ?: existing?.createTime,
+        receivedAt = incoming.receivedAt ?: existing?.receivedAt,
+        finalResultAt = incoming.finalResultAt ?: existing?.finalResultAt,
+        transactionResultCode = incoming.transactionResultCode ?: existing?.transactionResultCode,
+        transactionResultMsg = incoming.transactionResultMsg ?: existing?.transactionResultMsg,
+        maskedPan = incoming.maskedPan ?: existing?.maskedPan,
+        rrn = incoming.rrn ?: existing?.rrn,
+        authCode = incoming.authCode ?: existing?.authCode,
+        batchNo = incoming.batchNo ?: existing?.batchNo,
+        statusDescription = incoming.statusDescription ?: existing?.statusDescription,
+        lastError = incoming.lastError ?: existing?.lastError,
+    )
 
     private fun updateTransactions(
         transform: (Map<String, SafUploadSummary>) -> Map<String, SafUploadSummary>,

@@ -1,5 +1,6 @@
 package com.sunmi.tapro.taplink.saf.ui.screens.checkout
 
+import com.sunmi.tapro.taplink.sdk.enums.PrintReceipt
 import com.sunmi.tapro.taplink.saf.model.RestaurantSaleMode
 import com.sunmi.tapro.taplink.saf.model.RestaurantMenuCategory
 
@@ -12,6 +13,12 @@ sealed class RestaurantCheckoutIntent {
     data class SetSaleMode(val value: RestaurantSaleMode) : RestaurantCheckoutIntent()
     data object RefreshTerminalState : RestaurantCheckoutIntent()
     data object SubmitPayment : RestaurantCheckoutIntent()
+    data class BatchClose(val printReceipt: PrintReceipt) : RestaurantCheckoutIntent()
+    data object LoadSafPendingTransactions : RestaurantCheckoutIntent()
+    data object ClearRecentTransactions : RestaurantCheckoutIntent()
+    data object ConfirmBatchCloseSafUpload : RestaurantCheckoutIntent()
+    data object CancelBatchCloseSafUpload : RestaurantCheckoutIntent()
+    data object DismissBatchCloseResult : RestaurantCheckoutIntent()
     data object AcceptOffline : RestaurantCheckoutIntent()
     data object RejectOffline : RestaurantCheckoutIntent()
     data object DismissMessage : RestaurantCheckoutIntent()
