@@ -30,7 +30,6 @@ import com.sunmi.tapro.taplink.saf.di.SafDependencies
 class SafMainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        SafDependencies.safResultCoordinator.start()
         WindowCompat.setDecorFitsSystemWindows(window, false)
         WindowInsetsControllerCompat(window, window.decorView).apply {
             hide(WindowInsetsCompat.Type.navigationBars())
@@ -72,7 +71,6 @@ class SafMainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
-        SafDependencies.safResultCoordinator.start()
         when (DependencyProvider.connectionManager.connectionState.value) {
             ConnectionState.Disconnected,
             is ConnectionState.Error -> DependencyProvider.connectionManager.connect()

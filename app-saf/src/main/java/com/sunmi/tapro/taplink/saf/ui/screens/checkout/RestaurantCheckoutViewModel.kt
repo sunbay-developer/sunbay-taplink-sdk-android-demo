@@ -31,6 +31,7 @@ import com.sunmi.tapro.taplink.saf.model.RestaurantPaymentStatus
 import com.sunmi.tapro.taplink.saf.model.TransactionStatus
 import com.sunmi.tapro.taplink.saf.repository.RestaurantOrderRepository
 import com.sunmi.tapro.taplink.saf.repository.TransactionRepository
+import com.sunmi.tapro.taplink.saf.service.SafResultCoordinator
 import com.sunmi.tapro.taplink.saf.util.ErrorHandler
 import com.sunmi.tapro.taplink.saf.util.RestaurantAmount
 import com.sunmi.tapro.taplink.saf.util.SafAmountFormatter
@@ -56,6 +57,8 @@ class RestaurantCheckoutViewModel(
         SafDependencies.restaurantOrderRepository,
     private val transactionRepository: TransactionRepository =
         SafDependencies.transactionRepository,
+    private val safResultCoordinator: SafResultCoordinator =
+        SafDependencies.safResultCoordinator,
 ) : AndroidViewModel(application) {
     private data class PendingBatchCloseRecovery(
         val transactionRequestId: String,
@@ -162,41 +165,58 @@ class RestaurantCheckoutViewModel(
     private fun refreshTerminalState() {
         if (_state.value.connectionState !is ConnectionState.Connected) return
         val generation = terminalStateGeneration.incrementAndGet()
-        val remaining = AtomicInteger(2)
-        fun complete() {
-            if (terminalStateGeneration.get() == generation &&
-                remaining.decrementAndGet() == 0
-            ) {
-                _state.update { it.copy(isLoadingTerminalState = false) }
-            }
-        }
         _state.update { it.copy(isLoadingTerminalState = true) }
         paymentService.getOfflineMode(object : SafCallback<Boolean> {
             override fun onSuccess(result: Boolean) {
                 viewModelScope.launch {
-                    if (terminalStateGeneration.get() == generation) {
-                        _state.update { it.copy(terminalOfflineModeEnabled = result) }
+                    if (terminalStateGeneration.get() != generation) return@launch
+                    _state.update {
+                        it.copy(
+                            terminalOfflineModeEnabled = result,
+                            terminalOnlineStatus = if (result) it.terminalOnlineStatus else null,
+                        )
                     }
-                    complete()
+                    if (result) {
+                        safResultCoordinator.start()
+                        loadTerminalOnlineStatus(generation)
+                    } else {
+                        safResultCoordinator.close()
+                        _state.update { it.copy(isLoadingTerminalState = false) }
+                    }
                 }
             }
 
             override fun onFailure(error: SafOperationError) {
-                viewModelScope.launch { complete() }
+                viewModelScope.launch {
+                    if (terminalStateGeneration.get() == generation) {
+                        _state.update { it.copy(isLoadingTerminalState = false) }
+                    }
+                }
             }
         })
+    }
+
+    private fun loadTerminalOnlineStatus(generation: Int) {
         paymentService.getTerminalOnlineStatus(object : SafCallback<TerminalOnlineStatusInfo> {
             override fun onSuccess(result: TerminalOnlineStatusInfo) {
                 viewModelScope.launch {
                     if (terminalStateGeneration.get() == generation) {
-                        _state.update { it.copy(terminalOnlineStatus = result) }
+                        _state.update {
+                            it.copy(
+                                terminalOnlineStatus = result,
+                                isLoadingTerminalState = false,
+                            )
+                        }
                     }
-                    complete()
                 }
             }
 
             override fun onFailure(error: SafOperationError) {
-                viewModelScope.launch { complete() }
+                viewModelScope.launch {
+                    if (terminalStateGeneration.get() == generation) {
+                        _state.update { it.copy(isLoadingTerminalState = false) }
+                    }
+                }
             }
         })
     }
@@ -816,6 +836,14 @@ class RestaurantCheckoutViewModel(
                 MessageType.ERROR,
                 "Terminal unavailable",
                 "Connect a terminal before loading SAF pending transactions.",
+            )
+            return
+        }
+        if (current.terminalOfflineModeEnabled != true) {
+            showMessage(
+                MessageType.WARNING,
+                "SAF mode is disabled",
+                "Enable SAF mode before loading pending SAF transactions.",
             )
             return
         }

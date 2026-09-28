@@ -14,7 +14,6 @@ class SafDemoApplication : Application() {
             DependencyProvider.init(this)
             SafDependencies.init(this)
             TaplinkSdkInitializer.initFromPreferences(this)
-            SafDependencies.safResultCoordinator.start()
             DependencyProvider.connectionManager.connect()
             TLog.Log(TAG, "SAF demo initialized and connection started")
         } catch (error: Exception) {

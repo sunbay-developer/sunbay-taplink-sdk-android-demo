@@ -120,8 +120,10 @@ class SafViewModel(
                     if (refreshGeneration.get() != generation) return@callback
                     _state.update { it.copy(offlineModeEnabled = enabled) }
                     if (enabled) {
+                        safResultCoordinator.start()
                         refreshEnabledSafData(generation)
                     } else {
+                        safResultCoordinator.close()
                         _state.update { it.copy(isLoading = false) }
                     }
                 },
@@ -206,7 +208,12 @@ class SafViewModel(
                     )
                 )
             }
-            if (value) refresh()
+            if (value) {
+                safResultCoordinator.start()
+                refresh()
+            } else {
+                safResultCoordinator.close()
+            }
         })
     }
 
