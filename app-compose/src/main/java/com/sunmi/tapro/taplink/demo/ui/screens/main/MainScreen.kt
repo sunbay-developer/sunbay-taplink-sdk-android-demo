@@ -354,23 +354,32 @@ fun MainScreen(
             state.offlineAcceptancePrompt?.let { prompt ->
                 AlertDialog(
                     onDismissRequest = { viewModel.handleIntent(MainIntent.RejectOfflineAcceptance) },
-                    title = { Text("Offline acceptance required") },
+                    title = { Text("Offline Transaction Acceptance") },
                     text = {
-                        Text(
-                            "The terminal wants to store this sale offline.\n" +
-                                "Order: ${prompt.info.referenceOrderId}\n" +
-                                "Amount: ${prompt.info.amount}\n" +
-                                "Expires in ${prompt.info.timeoutSeconds} seconds."
-                        )
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text("The terminal requests merchant approval to accept and store this transaction for later submission.")
+                            Text("Reference: ${prompt.info.referenceOrderId}")
+                            Text("Transaction: ${prompt.info.transactionRequestId}")
+                            Text(
+                                "Amount: ${AmountFormatter.format(prompt.info.amount)}",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text("Decision time: ${prompt.info.timeoutSeconds} seconds remaining")
+                            Text(
+                                "This is not issuer approval or a guarantee of payment. The transaction will remain pending and may be declined after submission.",
+                                color = MaterialTheme.colorScheme.error
+                            )
+                        }
                     },
                     confirmButton = {
                         Button(onClick = { viewModel.handleIntent(MainIntent.AcceptOfflineAcceptance) }) {
-                            Text("Accept")
+                            Text("Accept Offline")
                         }
                     },
                     dismissButton = {
                         TextButton(onClick = { viewModel.handleIntent(MainIntent.RejectOfflineAcceptance) }) {
-                            Text("Reject")
+                            Text("Decline")
                         }
                     }
                 )

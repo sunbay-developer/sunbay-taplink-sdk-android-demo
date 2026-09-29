@@ -195,28 +195,34 @@ fun RestaurantPaymentReviewScreen(
 
     state.offlineAcceptancePrompt?.let { prompt ->
         AlertDialog(
-            onDismissRequest = {},
-            title = { Text("Accept offline payment?") },
+            onDismissRequest = { onIntent(RestaurantCheckoutIntent.RejectOffline) },
+            title = { Text("Offline Transaction Acceptance") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Amount: ${RestaurantAmount.formatCents(prompt.amountCents)}")
-                    Text("Decision expires in ${prompt.remainingSeconds} seconds.")
+                    Text("The terminal requests merchant approval to accept and store this transaction for later submission.")
+                    Text("Reference: ${prompt.referenceOrderId}")
+                    Text("Transaction: ${prompt.transactionRequestId}")
                     Text(
-                        "The guest may leave before issuer approval. This transaction can still " +
-                            "be declined after upload.",
+                        "Amount: ${RestaurantAmount.formatCents(prompt.amountCents)}",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Text("Decision time: ${prompt.remainingSeconds} seconds remaining")
+                    Text(
+                        "This is not issuer approval or a guarantee of payment. The transaction will remain pending and may be declined after submission.",
                         color = MaterialTheme.colorScheme.error,
                     )
                 }
             },
             confirmButton = {
                 Button(onClick = { onIntent(RestaurantCheckoutIntent.AcceptOffline) }) {
-                    Text("Accept")
+                    Text("Accept Offline")
                 }
             },
             dismissButton = {
                 OutlinedButton(
                     onClick = { onIntent(RestaurantCheckoutIntent.RejectOffline) }
-                ) { Text("Reject") }
+                ) { Text("Decline") }
             },
         )
     }
