@@ -9,15 +9,18 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -46,6 +49,7 @@ import com.sunmi.tapro.taplink.demo.service.ConnectionState
 import com.sunmi.tapro.taplink.saf.model.MessageAction
 import com.sunmi.tapro.taplink.saf.model.RestaurantSaleMode
 import com.sunmi.tapro.taplink.saf.ui.components.MessageCard
+import com.sunmi.tapro.taplink.saf.ui.utils.rememberDebouncedClick
 import com.sunmi.tapro.taplink.saf.ui.utils.rememberScreenConfig
 import com.sunmi.tapro.taplink.saf.util.RestaurantAmount
 
@@ -196,33 +200,102 @@ fun RestaurantPaymentReviewScreen(
     state.offlineAcceptancePrompt?.let { prompt ->
         AlertDialog(
             onDismissRequest = { onIntent(RestaurantCheckoutIntent.RejectOffline) },
-            title = { Text("Offline Transaction Acceptance") },
+            title = {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Warning,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.error,
+                    )
+                    Column {
+                        Text(
+                            text = "Offline Transaction Acceptance",
+                            style = MaterialTheme.typography.headlineSmall,
+                        )
+                        Text(
+                            text = "Merchant decision required",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("The terminal requests merchant approval to accept and store this transaction for later submission.")
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(
+                        "Store-and-Forward (SAF) allows the terminal to store this eligible " +
+                            "payment for later submission when online authorization is unavailable."
+                    )
                     Text("Reference: ${prompt.referenceOrderId}")
-                    Text("Transaction: ${prompt.transactionRequestId}")
+                    Text("Transaction request ID: ${prompt.transactionRequestId}")
                     Text(
                         "Amount: ${RestaurantAmount.formatCents(prompt.amountCents)}",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                     )
                     Text("Decision time: ${prompt.remainingSeconds} seconds remaining")
-                    Text(
-                        "This is not issuer approval or a guarantee of payment. The transaction will remain pending and may be declined after submission.",
-                        color = MaterialTheme.colorScheme.error,
-                    )
+                    Card(
+                        colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.errorContainer,
+                        ),
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Text(
+                                text = "Important risk notice",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onErrorContainer,
+                            )
+                            Text(
+                                text = "Accepting stores the transaction as pending; it is not " +
+                                    "issuer authorization or a guarantee of payment. The issuer " +
+                                    "may decline it after upload, and the merchant bears the " +
+                                    "associated risk.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onErrorContainer,
+                            )
+                        }
+                    }
                 }
             },
             confirmButton = {
-                Button(onClick = { onIntent(RestaurantCheckoutIntent.AcceptOffline) }) {
-                    Text("Accept Offline")
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    OutlinedButton(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp),
+                        onClick = rememberDebouncedClick {
+                            onIntent(RestaurantCheckoutIntent.RejectOffline)
+                        },
+                    ) {
+                        Text("Decline")
+                    }
+                    Button(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp),
+                        onClick = rememberDebouncedClick {
+                            onIntent(RestaurantCheckoutIntent.AcceptOffline)
+                        },
+                    ) {
+                        Text(
+                            text = "Accept Offline",
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                        )
+                    }
                 }
-            },
-            dismissButton = {
-                OutlinedButton(
-                    onClick = { onIntent(RestaurantCheckoutIntent.RejectOffline) }
-                ) { Text("Decline") }
             },
         )
     }

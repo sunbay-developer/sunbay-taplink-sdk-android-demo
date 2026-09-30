@@ -10,6 +10,7 @@ import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.CloudUpload
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -354,34 +355,103 @@ fun MainScreen(
             state.offlineAcceptancePrompt?.let { prompt ->
                 AlertDialog(
                     onDismissRequest = { viewModel.handleIntent(MainIntent.RejectOfflineAcceptance) },
-                    title = { Text("Offline Transaction Acceptance") },
+                    title = {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Warning,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.error,
+                            )
+                            Column {
+                                Text(
+                                    text = "Offline Transaction Acceptance",
+                                    style = MaterialTheme.typography.headlineSmall,
+                                )
+                                Text(
+                                    text = "Merchant decision required",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    },
                     text = {
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text("The terminal requests merchant approval to accept and store this transaction for later submission.")
+                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Text(
+                                "Store-and-Forward (SAF) allows the terminal to store this eligible " +
+                                    "payment for later submission when online authorization is unavailable."
+                            )
                             Text("Reference: ${prompt.info.referenceOrderId}")
-                            Text("Transaction: ${prompt.info.transactionRequestId}")
+                            Text("Transaction request ID: ${prompt.info.transactionRequestId}")
                             Text(
                                 "Amount: ${AmountFormatter.format(prompt.info.amount)}",
                                 style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.Bold,
                             )
                             Text("Decision time: ${prompt.info.timeoutSeconds} seconds remaining")
-                            Text(
-                                "This is not issuer approval or a guarantee of payment. The transaction will remain pending and may be declined after submission.",
-                                color = MaterialTheme.colorScheme.error
-                            )
+                            Card(
+                                colors = CardDefaults.cardColors(
+                                    containerColor = MaterialTheme.colorScheme.errorContainer,
+                                ),
+                            ) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(12.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    Text(
+                                        text = "Important risk notice",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onErrorContainer,
+                                    )
+                                    Text(
+                                        text = "Accepting stores the transaction as pending; it is not " +
+                                            "issuer authorization or a guarantee of payment. The issuer " +
+                                            "may decline it after upload, and the merchant bears the " +
+                                            "associated risk.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onErrorContainer,
+                                    )
+                                }
+                            }
                         }
                     },
                     confirmButton = {
-                        Button(onClick = { viewModel.handleIntent(MainIntent.AcceptOfflineAcceptance) }) {
-                            Text("Accept Offline")
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            OutlinedButton(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(48.dp),
+                                onClick = rememberDebouncedClick {
+                                    viewModel.handleIntent(MainIntent.RejectOfflineAcceptance)
+                                },
+                            ) {
+                                Text("Decline")
+                            }
+                            Button(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(48.dp),
+                                onClick = rememberDebouncedClick {
+                                    viewModel.handleIntent(MainIntent.AcceptOfflineAcceptance)
+                                },
+                            ) {
+                                Text(
+                                    text = "Accept Offline",
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                )
+                            }
                         }
                     },
-                    dismissButton = {
-                        TextButton(onClick = { viewModel.handleIntent(MainIntent.RejectOfflineAcceptance) }) {
-                            Text("Decline")
-                        }
-                    }
                 )
             }
         }
