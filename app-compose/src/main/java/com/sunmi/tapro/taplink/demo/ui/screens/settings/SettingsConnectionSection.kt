@@ -140,7 +140,12 @@ internal fun ConnectionSectionContent(
             expanded = modeDropdownExpanded,
             onDismissRequest = { modeDropdownExpanded = false }
         ) {
-            ConnectionMode.values().forEach { mode ->
+            listOf(
+                ConnectionMode.ON_DEVICE,
+                ConnectionMode.CROSS_DEVICE,
+                ConnectionMode.SUB_SCREEN,
+                ConnectionMode.CLOUD
+            ).forEach { mode ->
                 DropdownMenuItem(
                     text = {
                         Row(
