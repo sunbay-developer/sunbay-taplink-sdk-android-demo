@@ -13,3 +13,11 @@ Use the ordinary Connection, checkout and transaction-history screens on `featur
 Local tests exercise public SDK request construction and capture SDK calls with test doubles: overlapping connection callbacks, two connections without a disconnect, checkout routing and cents, original query/abort, AUTH, forced AUTH, referenced and standalone refund, void, post-auth, incremental auth, tip adjustment, batch close and per-device/global disconnect. A directory test covers default selection, explicit choice, a new checkout and a late list response after disconnect.
 
 Build with an SDK artifact containing the multi-terminal APIs. Run `:app-compose:compileDebugKotlin :app:compileDebugKotlin :lib_service:testDebugUnitTest :app-compose:testDebugUnitTest`. Validation against SDK source class JARs covers compilation and local tests. Installing the APK, exercising two physical terminals, confirming payment results and receipt printing require the matching AAR and devices.
+
+## Validation record, 2026-11-02
+
+- Baseline before validation: Demo `c4b852a`, SDK source `832ecca`, Tapro source `6591df317`.
+- SDK artifact: Gradle resolved `:app-compose` debugRuntimeClasspath through `:lib_service` to the local `:lib_taplink_sdk` project. Its debug AAR SHA-256 was `dade9ad7ad77d39cd6db02a5c78cd53862fc8ec18b9c075fbc6379c0735a5b98`. The packaged TaplinkSDK class exposed both getConnectedTerminals(ConnectedTerminalsListener) and disconnect(String).
+- APK build: `:app-compose:assembleDebug` succeeded with the local AAR. The Compose debug APK (1.0.14) SHA-256 was `906d06a2a38b9515f93be4a906b18684dcd0acb4f7658cf37ac30319a8e57076`. The traditional Demo also passed `:app:compileDebugKotlin`.
+- Local regression using the AAR: 5 lib_service tests and 3 app-compose tests passed, with zero failures, errors or skips.
+- Device preflight: ADB detected a P3H and a P3 AIR. Both installed Demo APKs differed from this build. Both installed Tapro APKs reported 0.0.9.0 and differed from the local certificationDev and standaloneDev debug APKs. Device acceptance is pending POS and terminal assignment, Host build identification and payment test setup.
