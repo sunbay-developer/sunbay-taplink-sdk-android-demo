@@ -22,6 +22,18 @@ import java.math.BigDecimal
  * error handling and callback patterns.
  */
 interface PaymentService {
+    fun getConnectedTerminals(onResult: (List<DemoTerminal>) -> Unit, onError: (String, String) -> Unit) {
+        onError("UNSUPPORTED", "Terminal list is unavailable for this service")
+    }
+    fun connectAdditionalTerminal(host: String, port: Int, listener: ConnectionListener) {
+        listener.onError("UNSUPPORTED", "Multiple terminals are unavailable for this service")
+    }
+    fun disconnectTerminal(terminalSn: String) = Unit
+    fun executeTerminalSale(terminalSn: String?, requestId: String, amountCents: Long,
+        currency: String, callback: PaymentCallback) {
+        callback.onFailure("UNSUPPORTED", "Terminal sale is unavailable for this service")
+    }
+
 
     /**
      * Establish connection to payment terminal using specified configuration
@@ -334,6 +346,12 @@ interface PaymentService {
         callback: PaymentCallback
     )
 
+    /** Query the original request on a specified terminal; null preserves legacy routing. */
+    fun executeQuery(transactionRequestId: String, terminalSn: String?, callback: PaymentCallback) {
+        if (terminalSn == null) executeQuery(transactionRequestId, callback)
+        else callback.onFailure("UNSUPPORTED", "Terminal routing is unavailable for this service")
+    }
+
     fun executeQueryByTransactionId(
         transactionId: String,
         callback: PaymentCallback
@@ -630,3 +648,6 @@ data class BatchCloseInfo(
     val cashDiscount: BigDecimal,
     val closeTime: String
 )
+
+/** A read-only SDK snapshot; unknown availability is displayed without assuming readiness. */
+data class DemoTerminal(val terminalSn: String, val state: String, val availability: String, val modes: List<String>)

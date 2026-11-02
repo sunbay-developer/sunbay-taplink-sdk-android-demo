@@ -179,6 +179,37 @@ class TaplinkPaymentService : PaymentService {
         })
     }
 
+    override fun getConnectedTerminals(onResult: (List<DemoTerminal>) -> Unit, onError: (String, String) -> Unit) {
+        TaplinkSDK.getInstance().getConnectedTerminals(object : com.sunmi.tapro.taplink.sdk.callback.ConnectedTerminalsListener {
+            override fun onResult(terminals: List<com.sunmi.tapro.taplink.sdk.model.ConnectedTerminal>) {
+                onResult(terminals.map { DemoTerminal(it.terminalSn, it.state.name, it.availability.name,
+                    it.connections.map { connection -> connection.mode }) })
+            }
+            override fun onError(error: SdkConnectionError) { onError(error.code, error.message) }
+        })
+    }
+
+    override fun connectAdditionalTerminal(host: String, port: Int, listener: ConnectionListener) {
+        val config = SdkTerminalRequests.connection(host, port)
+        TaplinkSDK.getInstance().connect(config, object : com.sunmi.tapro.taplink.sdk.callback.ConnectionListener {
+            override fun onConnected(deviceId: String, taproVersion: String) { listener.onConnected(deviceId, taproVersion) }
+            override fun onDisconnected(reason: String) { listener.onDisconnected(reason) }
+            override fun onError(error: SdkConnectionError) { listener.onError(error.code, error.message) }
+        })
+    }
+
+    override fun disconnectTerminal(terminalSn: String) { TaplinkSDK.getInstance().disconnect(terminalSn) }
+
+    override fun executeTerminalSale(terminalSn: String?, requestId: String, amountCents: Long,
+        currency: String, callback: PaymentCallback) {
+        val request = SdkTerminalRequests.sale(terminalSn, requestId, amountCents, currency, printReceipt)
+        getClient().sale(request, object : SdkPaymentCallback {
+            override fun onSuccess(result: SdkPaymentResult) { handlePaymentResult(result, callback) }
+            override fun onFailure(error: SdkPaymentError) { handlePaymentFailure("SALE", error, callback) }
+            override fun onProgress(event: SdkPaymentEvent) { forwardProgress(callback, event, "SALE") }
+        })
+    }
+
     private fun getClient(): com.sunmi.tapro.taplink.sdk.TaplinkClient {
         return TaplinkSDK.getClient()
     }
@@ -1087,7 +1118,11 @@ class TaplinkPaymentService : PaymentService {
     }
 
     override fun executeQuery(transactionRequestId: String, callback: PaymentCallback) {
-        val queryRequest = QueryRequest().setTransactionRequestId(transactionRequestId)
+        executeQuery(transactionRequestId, null, callback)
+    }
+
+    override fun executeQuery(transactionRequestId: String, terminalSn: String?, callback: PaymentCallback) {
+        val queryRequest = SdkQueryRequests.create(transactionRequestId, terminalSn)
         logSdkRequest("QUERY", queryRequest)
         getClient().query(queryRequest, object : SdkPaymentCallback {
             override fun onSuccess(result: SdkPaymentResult) { handlePaymentResult(result, callback) }

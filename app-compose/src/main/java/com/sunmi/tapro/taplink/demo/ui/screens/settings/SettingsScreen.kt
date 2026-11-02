@@ -161,7 +161,7 @@ fun SettingsScreen(
                                 state = state,
                                 onIntent = onIntent
                             )
-                            SettingsSection.DIAGNOSTICS -> CheckSectionContent()
+                            SettingsSection.DIAGNOSTICS -> CheckSectionContent(sdkTestsEnabled = state.selectedMode != ConnectionMode.CLOUD)
                         }
                         if (selectedSection != SettingsSection.DIAGNOSTICS && state.testResult != null) {
                             Spacer(modifier = Modifier.height(16.dp))
@@ -349,7 +349,7 @@ private fun getSectionDescription(section: SettingsSection): String = when (sect
     SettingsSection.PROFILE -> "View the current terminal profile"
     SettingsSection.TRANSACTION_AMOUNT -> "Configure transaction amount and receipt options"
     SettingsSection.PARAMETERS -> "Configure SDK, tax, tip, and staff parameters"
-    SettingsSection.DIAGNOSTICS -> "View Tapro, SDK, and hardware version information"
+    SettingsSection.DIAGNOSTICS -> "Test SDK request routing and view component versions"
 }
 
 @Composable
@@ -451,7 +451,7 @@ private fun PortraitSettingsDetail(
                 SettingsSection.PROFILE -> ProfileSectionContent(state, onIntent)
                 SettingsSection.TRANSACTION_AMOUNT -> TransactionAmountSectionContent(state, onIntent)
                 SettingsSection.PARAMETERS -> ParameterConfigurationSectionContent(state, onIntent)
-                SettingsSection.DIAGNOSTICS -> CheckSectionContent()
+                SettingsSection.DIAGNOSTICS -> CheckSectionContent(sdkTestsEnabled = state.selectedMode != ConnectionMode.CLOUD)
             }
 
             if (section == SettingsSection.CONNECTION && state.testResult != null) {

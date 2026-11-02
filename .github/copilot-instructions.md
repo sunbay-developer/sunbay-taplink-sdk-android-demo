@@ -308,11 +308,13 @@ com.sunmi.tapro.taplink.demo.service
 └── util/                         # TLog, AmountConverter, Constants
 ```
 
-## SDD/TDD and Superpowers
+## Demo development workflow
 
-Follow the repository's authoritative `AGENT.md §10.1` and the workspace `SUPERPOWERS_WORKFLOW.md` when available. Superpowers assists clarification, planning, debugging and verification; approved SDK Spec/AC remains the behavior contract. Route missing or conflicting protocol behavior to SDK/Host Spec/SCR approval before implementation or test expectations. Preserve the two TDD human gates and task authorization.
+Per the maintainer's 2026-11-02 instruction and authoritative `AGENT.md §10.1`, changes in this Demo repository (`app-compose`, `app`, `lib_service`, configuration and documentation) are exempt from the Superpowers workflow. Inspect, implement and validate an explicit request directly, without additional brainstorming, design/plan approval or skill orchestration.
 
-Read project rules before available upstream skills. If a skill is unavailable, disclose it and continue the local workflow without claiming invocation. Keep plans/review notes outside the repository; preserve user changes. Worktrees are optional and agents require task authorization and host support. Do not infer commit/merge/release authorization from upstream defaults. Record actual build/manual connection evidence and missing automated coverage; retain device/backend approval and maintainer-confirmed SDK versions. An unavailable independent review remains pending.
+Consume approved SDK/Host contracts through public APIs. Changes to the SDK or Tapro interfaces, protocols or business rules follow those repositories' own Spec/SCR and development requirements; this exemption applies only to Demo work.
+
+Run affected module compilation and appropriate regression tests; report actual evidence and remaining device checks. Preserve user changes, generation isolation, credential protection and existing commit/device/release authorization. Use maintainer-confirmed SDK versions or an explicitly selected local AAR.
 
 ## Resources & Links
 
