@@ -1039,7 +1039,7 @@ class SettingsViewModel(
      *
      * - SDK modes (App-to-App, Cable, LAN): A real connection must be established.
      *   We kick off reconnect() and observe the connectionState Flow until we see a
-     *   definitive Connected or Error result, with a 10-second timeout.
+     *   definitive Connected or Error result, with a 20-second timeout.
      */
     private fun testConnection() {
         viewModelScope.launch {
@@ -1074,25 +1074,10 @@ class SettingsViewModel(
                 }
 
                 // ── SDK modes (App-to-App, Cable, LAN) ─────────────────────────────
-                // A persistent connection must be established. Observe the flow and
-                // wait for the first Connected or Error state that follows the initial
-                // Disconnected emitted by reconnect().
                 connectionManager.reconnect()
-
-                var seenDisconnected = false
-                // Cable/VSP 需要与 tapro 重新完成握手（SDK 侧每秒重试，最长 30s），
-                // 10s 对刚断开重连的场景偏紧，容易误报超时。
                 val finalState = withTimeoutOrNull(20_000L) {
                     connectionManager.connectionState.first { state ->
-                        when {
-                            state is ConnectionState.Disconnected -> {
-                                seenDisconnected = true
-                                false
-                            }
-                            state is ConnectionState.Connecting -> false
-                            seenDisconnected && (state is ConnectionState.Connected || state is ConnectionState.Error) -> true
-                            else -> false
-                        }
+                        state is ConnectionState.Connected || state is ConnectionState.Error
                     }
                 }
 

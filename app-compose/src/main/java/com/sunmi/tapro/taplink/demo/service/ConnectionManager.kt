@@ -91,7 +91,8 @@ class ConnectionManager(
      * normal connect.
      */
     private fun doConnect(skipSdkInit: Boolean) {
-        scope.launch {
+        // Settings observes the result immediately after reconnect() returns on the main thread.
+        scope.launch(Dispatchers.Main.immediate) {
             try {
                 Log.d(TAG, "Starting connection... (skipSdkInit=$skipSdkInit)")
                 _connectionState.value = ConnectionState.Connecting
