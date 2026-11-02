@@ -260,9 +260,7 @@ internal fun ConnectionSectionContent(
     SdkSectionContent(state = state, onIntent = onIntent)
 
     Spacer(modifier = Modifier.height(20.dp))
-    TerminalTestSection(enabled = state.selectedMode != ConnectionMode.CLOUD)
-    Spacer(modifier = Modifier.height(12.dp))
-    SdkQueryTestSection(enabled = state.selectedMode != ConnectionMode.CLOUD)
+    com.sunmi.tapro.taplink.demo.ui.components.ConnectedDevicesSection()
 }
 
 @Composable

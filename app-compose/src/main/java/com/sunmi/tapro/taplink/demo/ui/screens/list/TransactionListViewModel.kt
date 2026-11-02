@@ -337,6 +337,10 @@ class TransactionListViewModel(
                     ) 
                 }
                 
+                val original = transactionRepository.getTransactionByRequestId(normalizedRequestId)
+                    ?: transactionRepository.getTransactionById(normalizedTransactionId)
+                val target = if (original != null) original.terminalSn else DependencyProvider.checkoutTerminalSn()
+                val paymentService = DependencyProvider.serviceForTransaction(target, paymentService)
                 if (normalizedRequestId.isNotBlank()) {
                     paymentService.executeQuery(
                         transactionRequestId = normalizedRequestId,
@@ -403,6 +407,7 @@ class TransactionListViewModel(
                 
                 // Create batch close transaction record
                 val transaction = Transaction(
+                    terminalSn = DependencyProvider.checkoutTerminalSn(),
                     transactionRequestId = transactionRequestId,
                     referenceOrderId = "BATCH-$timestamp",
                     type = TransactionType.BATCH_CLOSE,
@@ -417,7 +422,7 @@ class TransactionListViewModel(
                 transactionRepository.addTransaction(transaction)
 
                 // Execute batch close; the dialog stays on the list screen and is updated on result.
-                paymentService.executeBatchClose(
+                paymentService.forTerminal(transaction.terminalSn).executeBatchClose(
                     transactionRequestId = transactionRequestId,
                     description = "Batch Close",
                     printReceipt = printReceipt,
@@ -502,6 +507,7 @@ class TransactionListViewModel(
                 
                 // Create refund transaction record
                 val transaction = Transaction(
+                    terminalSn = DependencyProvider.checkoutTerminalSn(),
                     transactionRequestId = transactionRequestId,
                     referenceOrderId = referenceOrderId,
                     type = TransactionType.REFUND,
@@ -533,7 +539,7 @@ class TransactionListViewModel(
                 
                 // Execute refund (unreferenced refund: both original IDs empty, referenceOrderId required)
                 // In App-to-App mode, callback triggers navigation on final result
-                paymentService.executeRefund(
+                paymentService.forTerminal(transaction.terminalSn).executeRefund(
                     referenceOrderId = referenceOrderId,
                     transactionRequestId = transactionRequestId,
                     originalTransactionId = "",

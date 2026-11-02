@@ -42,6 +42,7 @@ import java.math.BigDecimal
  */
 data class Transaction(
     val transactionRequestId: String,
+    val terminalSn: String? = null,
     val transactionId: String? = null,
     val referenceOrderId: String? = null,
     val type: TransactionType,

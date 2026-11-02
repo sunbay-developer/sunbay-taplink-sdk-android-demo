@@ -22,11 +22,17 @@ object TaplinkSdkInitializer {
         secretKey = EnvironmentDefaults.Prod.SDK_AUTH_KEY
     )
 
+    @Volatile private var initialized = false
+
+    @Synchronized
+    fun ensureInitialized(context: Context): Boolean = initialized || initFromPreferences(context)
+
     fun initFromPreferences(context: Context): Boolean {
         val config = TaplinkSdkPreferences.getConfig(context, DEFAULT_CONFIG)
         return init(context, config)
     }
 
+    @Synchronized
     fun init(context: Context, config: TaplinkSdkPreferences.SdkConfig): Boolean {
         return try {
             val merchantId = config.merchantId.trim().ifBlank { null }
@@ -78,12 +84,14 @@ object TaplinkSdkInitializer {
             Log.d(TAG, "=== Taplink SDK Initialization Response ===")
             Log.d(TAG, "Status: SUCCESS")
             Log.d(TAG, "SDK Version: ${TaplinkSDK.getVersion()}")
+            initialized = true
             true
         } catch (e: Exception) {
             Log.e(TAG, "=== Taplink SDK Initialization Response ===")
             Log.e(TAG, "Status: FAILURE")
             Log.e(TAG, "Error: ${e.message}")
             Log.e(TAG, "Exception: ", e)
+            initialized = false
             false
         }
     }

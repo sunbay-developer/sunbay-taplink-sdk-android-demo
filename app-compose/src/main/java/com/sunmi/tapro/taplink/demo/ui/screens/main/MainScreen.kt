@@ -319,6 +319,9 @@ fun MainScreen(
                         },
                         modifier = Modifier.fillMaxWidth()
                     )
+                    com.sunmi.tapro.taplink.demo.ui.components.TerminalSelection(
+                        enabled = !state.isInitiatingPayment && !state.isAwaitingSecondaryTipSelection
+                    )
                     ModernPaymentButton(
                         enabled = state.canProcessPayment && !state.isAwaitingSecondaryTipSelection,
                         isLoading = state.isInitiatingPayment,

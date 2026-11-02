@@ -306,6 +306,7 @@ class TransactionDetailViewModel(
                     val transactionRequestId = generateUniqueTransactionRequestId()
                     val description = "Refund ${index + 1}/$requestCount for ${originalTransaction.type.name}"
                     val refundTransaction = Transaction(
+                        terminalSn = originalTransaction.terminalSn,
                         transactionRequestId = transactionRequestId,
                         referenceOrderId = referenceOrderId,
                         type = TransactionType.REFUND,
@@ -323,7 +324,7 @@ class TransactionDetailViewModel(
                     transactionRepository.addTransaction(refundTransaction)
                     add(transactionRequestId)
                     try {
-                        paymentService.executeRefund(
+                        DependencyProvider.serviceForTransaction(originalTransaction.terminalSn, paymentService).executeRefund(
                             referenceOrderId = referenceOrderId,
                             transactionRequestId = transactionRequestId,
                             originalTransactionId = originalTransaction.transactionId.orEmpty(),
@@ -472,6 +473,7 @@ class TransactionDetailViewModel(
                 
                 // Create new transaction record
                 val newTransaction = Transaction(
+                    terminalSn = originalTransaction.terminalSn,
                     transactionRequestId = transactionRequestId,
                     referenceOrderId = referenceOrderId,
                     type = operationType,
@@ -527,7 +529,7 @@ class TransactionDetailViewModel(
                         // so the terminal routes to the QR refund flow.
                         val refundPaymentCategory = resolveRefundPaymentCategory(originalTransaction)
 
-                        paymentService.executeRefund(
+                        DependencyProvider.serviceForTransaction(originalTransaction.terminalSn, paymentService).executeRefund(
                             referenceOrderId = referenceOrderId,
                             transactionRequestId = transactionRequestId,
                             originalTransactionId = originalTransactionId,
@@ -542,7 +544,7 @@ class TransactionDetailViewModel(
                         )
                     }
                     TransactionType.VOID -> {
-                        paymentService.executeVoid(
+                        DependencyProvider.serviceForTransaction(originalTransaction.terminalSn, paymentService).executeVoid(
                             referenceOrderId = referenceOrderId,
                             transactionRequestId = transactionRequestId,
                             originalTransactionId = originalTransactionId,
@@ -552,7 +554,7 @@ class TransactionDetailViewModel(
                         )
                     }
                     TransactionType.TIP_ADJUST -> {
-                        paymentService.executeTipAdjust(
+                        DependencyProvider.serviceForTransaction(originalTransaction.terminalSn, paymentService).executeTipAdjust(
                             referenceOrderId = referenceOrderId,
                             transactionRequestId = transactionRequestId,
                             originalTransactionId = originalTransactionId,
@@ -566,7 +568,7 @@ class TransactionDetailViewModel(
                         val tipConfig = com.sunmi.tapro.taplink.demo.util.TipConfigBuilder.buildFromPreferences(
                             DependencyProvider.requireContext()
                         )
-                        paymentService.executePostAuth(
+                        DependencyProvider.serviceForTransaction(originalTransaction.terminalSn, paymentService).executePostAuth(
                             referenceOrderId = referenceOrderId,
                             transactionRequestId = transactionRequestId,
                             originalTransactionId = originalTransactionId,
@@ -582,7 +584,7 @@ class TransactionDetailViewModel(
                         )
                     }
                     TransactionType.INCREMENT_AUTH -> {
-                        paymentService.executeIncrementalAuth(
+                        DependencyProvider.serviceForTransaction(originalTransaction.terminalSn, paymentService).executeIncrementalAuth(
                             referenceOrderId = referenceOrderId,
                             transactionRequestId = transactionRequestId,
                             originalTransactionId = originalTransactionId,
@@ -968,7 +970,7 @@ class TransactionDetailViewModel(
                 }
                 
                 // Query using transaction request ID
-                paymentService.executeQuery(
+                DependencyProvider.serviceForTransaction(transaction.terminalSn, paymentService).executeQuery(
                     transactionRequestId = transaction.transactionRequestId,
                     callback = callback
                 )

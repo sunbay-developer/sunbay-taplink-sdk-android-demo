@@ -55,7 +55,20 @@ import com.sunmi.tapro.taplink.demo.service.HeadlessProgressEvent
  * Print receipt behaviour: call [setPrintReceipt] from app/app-compose when loading settings;
  * defaults to [PrintReceipt.NONE] if not set.
  */
-class TaplinkPaymentService : PaymentService {
+class TaplinkPaymentService(
+    private val dispatch: (Any, SdkPaymentCallback) -> Unit = ::dispatchSdkPayment,
+    private val terminalSn: String? = null,
+    private val sdkProvider: () -> com.sunmi.tapro.taplink.sdk.api.TaplinkApi = { TaplinkSDK.getInstance() },
+    private val onMain: (() -> Unit) -> Unit = { action -> Handler(Looper.getMainLooper()).post { action() } }
+) : PaymentService {
+    override fun forTerminal(terminalSn: String?): PaymentService =
+        if (terminalSn == this.terminalSn) this else TaplinkPaymentService(dispatch, terminalSn, sdkProvider, onMain).also {
+            it.context = context
+            it.printReceipt = printReceipt
+            it.requestTimeout = requestTimeout
+            it.secondaryDisplayEnabled = secondaryDisplayEnabled
+        }
+
 
     companion object {
         private const val TAG = "TaplinkPaymentService"
@@ -180,7 +193,7 @@ class TaplinkPaymentService : PaymentService {
     }
 
     override fun getConnectedTerminals(onResult: (List<DemoTerminal>) -> Unit, onError: (String, String) -> Unit) {
-        TaplinkSDK.getInstance().getConnectedTerminals(object : com.sunmi.tapro.taplink.sdk.callback.ConnectedTerminalsListener {
+        sdkProvider().getConnectedTerminals(object : com.sunmi.tapro.taplink.sdk.callback.ConnectedTerminalsListener {
             override fun onResult(terminals: List<com.sunmi.tapro.taplink.sdk.model.ConnectedTerminal>) {
                 onResult(terminals.map { DemoTerminal(it.terminalSn, it.state.name, it.availability.name,
                     it.connections.map { connection -> connection.mode }) })
@@ -189,32 +202,13 @@ class TaplinkPaymentService : PaymentService {
         })
     }
 
-    override fun connectAdditionalTerminal(host: String, port: Int, listener: ConnectionListener) {
-        val config = SdkTerminalRequests.connection(host, port)
-        TaplinkSDK.getInstance().connect(config, object : com.sunmi.tapro.taplink.sdk.callback.ConnectionListener {
-            override fun onConnected(deviceId: String, taproVersion: String) { listener.onConnected(deviceId, taproVersion) }
-            override fun onDisconnected(reason: String) { listener.onDisconnected(reason) }
-            override fun onError(error: SdkConnectionError) { listener.onError(error.code, error.message) }
-        })
-    }
-
-    override fun getDefaultTerminalSn(): String? = TaplinkSDK.getInstance().getConnectedDeviceId()
+    override fun getDefaultTerminalSn(): String? = sdkProvider().getConnectedDeviceId()
     override fun releaseConnections() {
         disconnect()
-        TaplinkSDK.getInstance().removeConnectionListener()
+        sdkProvider().removeConnectionListener()
     }
 
-    override fun disconnectTerminal(terminalSn: String) { TaplinkSDK.getInstance().disconnect(terminalSn) }
-
-    override fun executeTerminalSale(terminalSn: String?, requestId: String, amountCents: Long,
-        currency: String, callback: PaymentCallback) {
-        val request = SdkTerminalRequests.sale(terminalSn, requestId, amountCents, currency, printReceipt)
-        getClient().sale(request, object : SdkPaymentCallback {
-            override fun onSuccess(result: SdkPaymentResult) { handlePaymentResult(result, callback) }
-            override fun onFailure(error: SdkPaymentError) { handlePaymentFailure("SALE", error, callback) }
-            override fun onProgress(event: SdkPaymentEvent) { forwardProgress(callback, event, "SALE") }
-        })
-    }
+    override fun disconnectTerminal(terminalSn: String) { sdkProvider().disconnect(terminalSn) }
 
     private fun getClient(): com.sunmi.tapro.taplink.sdk.TaplinkClient {
         return TaplinkSDK.getClient()
@@ -352,23 +346,23 @@ class TaplinkPaymentService : PaymentService {
     override fun connect(connectionConfig: ConnectionConfig, listener: ConnectionListener) {
         this.connectionListener = listener
         logSdkRequest("CONNECT", connectionConfig)
-        Log.d(TAG, "Current connection status: connected=${TaplinkSDK.isConnected()}, connecting=$connecting")
+        Log.d(TAG, "Current connection status: connected=${sdkProvider().isConnected()}, connecting=$connecting")
         try {
-            TaplinkSDK.connect(connectionConfig, object : SdkConnectionListener {
+            sdkProvider().connect(connectionConfig, object : SdkConnectionListener {
                 override fun onConnected(deviceId: String, taproVersion: String) {
                     Log.d(TAG, "SDK_RESULT [CONNECT]: success, deviceId=$deviceId, taproVersion=$taproVersion")
                     connecting = false
-                    handleConnected(deviceId, taproVersion)
+                    handleConnected(deviceId, taproVersion, listener)
                 }
                 override fun onDisconnected(reason: String) {
                     Log.d(TAG, "SDK_RESULT [CONNECT]: disconnected, reason=$reason")
                     connecting = false
-                    handleDisconnected(reason)
+                    handleDisconnected(reason, listener)
                 }
                 override fun onError(error: SdkConnectionError) {
                     Log.e(TAG, "SDK_FAILURE [CONNECT]: $error")
                     connecting = false
-                    handleConnectionError(error.code, error.message)
+                    handleConnectionError(error.code, error.message, listener)
                 }
             })
         } catch (e: NoSuchMethodError) {
@@ -514,56 +508,25 @@ class TaplinkPaymentService : PaymentService {
         }
     }
 
-    private fun handleConnected(deviceId: String, version: String) {
+    private fun handleConnected(deviceId: String, version: String, listener: ConnectionListener? = connectionListener) {
         connected = true
         connectedDeviceId = deviceId
         taproVersion = version
-        try {
-            Handler(Looper.getMainLooper()).post {
-                try {
-                    connectionListener?.onConnected(deviceId, version)
-                } catch (e: Exception) {
-                    Log.e(TAG, "Exception in connectionListener.onConnected", e)
-                }
-            }
-        } catch (e: Exception) {
-            Log.e(TAG, "Failed to post to main thread", e)
-            if (Looper.myLooper() == Looper.getMainLooper()) {
-                try { connectionListener?.onConnected(deviceId, version) } catch (ex: Exception) { Log.e(TAG, "Direct call also failed", ex) }
-            }
-        }
+        onMain { listener?.onConnected(deviceId, version) }
     }
 
-    private fun handleDisconnected(reason: String) {
+    private fun handleDisconnected(reason: String, listener: ConnectionListener? = connectionListener) {
         connected = false
         connectedDeviceId = null
         taproVersion = null
-        try {
-            Handler(Looper.getMainLooper()).post {
-                try { connectionListener?.onDisconnected(reason) } catch (e: Exception) { Log.e(TAG, "Exception in connectionListener.onDisconnected", e) }
-            }
-        } catch (e: Exception) {
-            Log.e(TAG, "Failed to post to main thread", e)
-            if (Looper.myLooper() == Looper.getMainLooper()) {
-                try { connectionListener?.onDisconnected(reason) } catch (ex: Exception) { Log.e(TAG, "Direct call also failed", ex) }
-            }
-        }
+        onMain { listener?.onDisconnected(reason) }
     }
 
-    private fun handleConnectionError(code: String, message: String) {
+    private fun handleConnectionError(code: String, message: String, listener: ConnectionListener? = connectionListener) {
         connected = false
         connectedDeviceId = null
         taproVersion = null
-        try {
-            Handler(Looper.getMainLooper()).post {
-                try { connectionListener?.onError(code, message) } catch (e: Exception) { Log.e(TAG, "Exception in connectionListener.onError", e) }
-            }
-        } catch (e: Exception) {
-            Log.e(TAG, "Failed to post to main thread", e)
-            if (Looper.myLooper() == Looper.getMainLooper()) {
-                try { connectionListener?.onError(code, message) } catch (ex: Exception) { Log.e(TAG, "Direct call also failed", ex) }
-            }
-        }
+        onMain { listener?.onError(code, message) }
     }
 
     private fun handlePaymentFailure(
@@ -696,11 +659,11 @@ class TaplinkPaymentService : PaymentService {
     }
 
     override fun disconnect() {
-        TaplinkSDK.disconnect()
+        sdkProvider().disconnect()
         handleDisconnected("User initiated disconnection")
     }
 
-    override fun getConnectedDeviceId(): String? = connectedDeviceId
+    override fun getConnectedDeviceId(): String? = sdkProvider().getConnectedDeviceId()
     override fun getTaproVersion(): String? = taproVersion
 
     /**
@@ -829,27 +792,27 @@ class TaplinkPaymentService : PaymentService {
         if (shouldEmitTipProcessing(tipConfig)) {
             emitTipProcessing(callback)
         }
-        val saleRequest = SaleRequest(
-            referenceOrderId = referenceOrderId,
-            transactionRequestId = transactionRequestId,
-            amount = amountInfo,
-            description = description,
-            paymentMethod = buildPaymentMethodInfo(
+        val saleRequest = SaleRequest.Builder().apply {
+            setReferenceOrderId(referenceOrderId)
+            setTransactionRequestId(transactionRequestId)
+            setAmount(amountInfo)
+            description?.let(::setDescription)
+            setPaymentMethod(buildPaymentMethodInfo(
                 paymentCategory,
                 sdkPaymentMethodId,
                 sdkSubPaymentMethodId
-            ),
-            cardNetworkType = sdkCardNetworkType,
-            attach = attach,
-            notifyUrl = null,
-            requestTimeout = requestTimeout,
-            staffInfo = staffInfo,
-            tipConfig = tipConfig,
-            printReceipt = printReceipt,
-            signatureConfig = signatureConfig
-        )
+            ))
+            sdkCardNetworkType?.let(::setCardNetworkType)
+            attach?.let(::setAttach)
+            requestTimeout?.let(::setRequestTimeout)
+            staffInfo?.let(::setStaffInfo)
+            tipConfig?.let(::setTipConfig)
+            setPrintReceipt(printReceipt)
+            signatureConfig?.let(::setSignatureConfig)
+            setTerminalSn(terminalSn)
+        }.build()
         logSdkRequest("SALE", saleRequest)
-        getClient().sale(saleRequest, object : SdkPaymentCallback {
+        dispatch(saleRequest, object : SdkPaymentCallback {
             override fun onSuccess(result: SdkPaymentResult) { handlePaymentResult(result, callback) }
             override fun onFailure(error: SdkPaymentError) { handlePaymentFailure("SALE", error, callback) }
             override fun onProgress(event: SdkPaymentEvent) { forwardProgress(callback, event, "SALE", tipConfig) }
@@ -890,19 +853,20 @@ class TaplinkPaymentService : PaymentService {
         callback: PaymentCallback,
         signatureConfig: SignatureConfig?
     ) {
-        val authRequest = AuthRequest(
-            referenceOrderId = referenceOrderId,
-            transactionRequestId = transactionRequestId,
-            amount = buildAuthAmountInfo(amount, currency),
-            description = description,
-            staffInfo = staffInfo,
-            attach = attach,
-            printReceipt = printReceipt,
-            signatureConfig = signatureConfig,
-            requestTimeout = requestTimeout
-        )
+        val authRequest = AuthRequest.Builder().apply {
+            setReferenceOrderId(referenceOrderId)
+            setTransactionRequestId(transactionRequestId)
+            (buildAuthAmountInfo(amount, currency))?.let { setAmount(it) }
+            description?.let(::setDescription)
+            staffInfo?.let(::setStaffInfo)
+            attach?.let(::setAttach)
+            setPrintReceipt(printReceipt)
+            signatureConfig?.let(::setSignatureConfig)
+            requestTimeout?.let(::setRequestTimeout)
+            setTerminalSn(terminalSn)
+        }.build()
         logSdkRequest("AUTH", authRequest)
-        getClient().auth(authRequest, object : SdkPaymentCallback {
+        dispatch(authRequest, object : SdkPaymentCallback {
             override fun onSuccess(result: SdkPaymentResult) { handlePaymentResult(result, callback) }
             override fun onFailure(error: SdkPaymentError) { handlePaymentFailure("AUTH", error, callback) }
             override fun onProgress(event: SdkPaymentEvent) { forwardProgress(callback, event, "AUTH") }
@@ -921,18 +885,19 @@ class TaplinkPaymentService : PaymentService {
         attach: String?,
         callback: PaymentCallback
     ) {
-        val forcedAuthRequest = ForcedAuthRequest(
-            referenceOrderId = referenceOrderId,
-            transactionRequestId = transactionRequestId,
-            amount = buildAuthAmountInfo(amount, currency),
-            description = description,
-            staffInfo = staffInfo,
-            attach = attach,
-            printReceipt = printReceipt,
-            requestTimeout = requestTimeout
-        )
+        val forcedAuthRequest = ForcedAuthRequest.Builder().apply {
+            setReferenceOrderId(referenceOrderId)
+            setTransactionRequestId(transactionRequestId)
+            (buildAuthAmountInfo(amount, currency))?.let { setAmount(it) }
+            description?.let(::setDescription)
+            staffInfo?.let(::setStaffInfo)
+            attach?.let(::setAttach)
+            setPrintReceipt(printReceipt)
+            requestTimeout?.let(::setRequestTimeout)
+            setTerminalSn(terminalSn)
+        }.build()
         logSdkRequest("FORCED_AUTH", forcedAuthRequest)
-        getClient().forcedAuth(forcedAuthRequest, object : SdkPaymentCallback {
+        dispatch(forcedAuthRequest, object : SdkPaymentCallback {
             override fun onSuccess(result: SdkPaymentResult) { handlePaymentResult(result, callback) }
             override fun onFailure(error: SdkPaymentError) { handlePaymentFailure("FORCED_AUTH", error, callback) }
             override fun onProgress(event: SdkPaymentEvent) { forwardProgress(callback, event, "FORCED_AUTH") }
@@ -981,7 +946,23 @@ class TaplinkPaymentService : PaymentService {
             else -> null
         }
 
-        val refundRequest = RefundRequest(
+        val refundRoute = if (isReferenced) {
+            RefundRequest.ReferencedBuilder()
+                .setTransactionRequestId(transactionRequestId)
+                .setAmount(buildAmountInfo(amount, currency))
+                .apply {
+                    originalTransactionId.takeIf { it.isNotEmpty() }?.let { setOriginalTransactionId(it) }
+                    originalTransactionRequestId.takeIf { it.isNotEmpty() }?.let { setOriginalTransactionRequestId(it) }
+                }
+                .setTerminalSn(terminalSn).build()
+        } else {
+            RefundRequest.NonReferencedBuilder()
+                .setTransactionRequestId(transactionRequestId)
+                .setAmount(buildAmountInfo(amount, currency))
+                .setReferenceOrderId(referenceOrderId.orEmpty())
+                .setTerminalSn(terminalSn).build()
+        }
+        val refundRequest = refundRoute.copy(
             transactionRequestId = transactionRequestId,
             amount = buildAmountInfo(amount, currency),
             description = finalDescription,
@@ -996,7 +977,7 @@ class TaplinkPaymentService : PaymentService {
             signatureConfig = signatureConfig.takeIf { !isReferenced }
         )
         logSdkRequest("REFUND", refundRequest)
-        getClient().refund(refundRequest, object : SdkPaymentCallback {
+        dispatch(refundRequest, object : SdkPaymentCallback {
             override fun onSuccess(result: SdkPaymentResult) { handlePaymentResult(result, callback) }
             override fun onFailure(error: SdkPaymentError) { handlePaymentFailure("REFUND", error, callback) }
             override fun onProgress(event: SdkPaymentEvent) { forwardProgress(callback, event, "REFUND") }
@@ -1014,17 +995,15 @@ class TaplinkPaymentService : PaymentService {
         val finalDescription = if (reason != null) {
             if (description.isNotEmpty()) "$description (Reason: $reason)" else "Reason: $reason"
         } else description
-        val voidRequest = VoidRequest(
-            originalTransactionId = originalTransactionId.takeIf { it.isNotEmpty() },
-            originalTransactionRequestId = null,
-            transactionRequestId = transactionRequestId,
-            description = finalDescription.takeIf { it.isNotEmpty() },
-            attach = null,
-            notifyUrl = null,
-            printReceipt = printReceipt
-        )
+        val voidRequest = VoidRequest.Builder().apply {
+            (originalTransactionId.takeIf { it.isNotEmpty() })?.let { setOriginalTransactionId(it) }
+            setTransactionRequestId(transactionRequestId)
+            (finalDescription.takeIf { it.isNotEmpty() })?.let { setDescription(it) }
+            setPrintReceipt(printReceipt)
+            setTerminalSn(terminalSn)
+        }.build()
         logSdkRequest("VOID", voidRequest)
-        getClient().void(voidRequest, object : SdkPaymentCallback {
+        dispatch(voidRequest, object : SdkPaymentCallback {
             override fun onSuccess(result: SdkPaymentResult) { handlePaymentResult(result, callback) }
             override fun onFailure(error: SdkPaymentError) { handlePaymentFailure("VOID", error, callback) }
             override fun onProgress(event: SdkPaymentEvent) { forwardProgress(callback, event, "VOID") }
@@ -1055,17 +1034,18 @@ class TaplinkPaymentService : PaymentService {
         } else {
             Log.d(TAG, "TIP_CONFIG [POST_AUTH]: tipConfig disabled, not included in request")
         }
-        val postAuthRequest = PostAuthRequest(
-            originalTransactionId = originalTransactionId,
-            transactionRequestId = transactionRequestId,
-            amount = amountInfo,
-            description = description,
-            staffInfo = staffInfo,
-            tipConfig = tipConfig,
-            printReceipt = printReceipt
-        )
+        val postAuthRequest = PostAuthRequest.Builder().apply {
+            originalTransactionId?.let(::setOriginalTransactionId)
+            setTransactionRequestId(transactionRequestId)
+            setAmount(amountInfo)
+            description?.let(::setDescription)
+            staffInfo?.let(::setStaffInfo)
+            tipConfig?.let(::setTipConfig)
+            setPrintReceipt(printReceipt)
+            setTerminalSn(terminalSn)
+        }.build()
         logSdkRequest("POST_AUTH", postAuthRequest)
-        getClient().postAuth(postAuthRequest, object : SdkPaymentCallback {
+        dispatch(postAuthRequest, object : SdkPaymentCallback {
             override fun onSuccess(result: SdkPaymentResult) { handlePaymentResult(result, callback) }
             override fun onFailure(error: SdkPaymentError) { handlePaymentFailure("POST_AUTH", error, callback) }
             override fun onProgress(event: SdkPaymentEvent) { forwardProgress(callback, event, "POST_AUTH") }
@@ -1082,16 +1062,17 @@ class TaplinkPaymentService : PaymentService {
         staffInfo: StaffInfo?,
         callback: PaymentCallback
     ) {
-        val incrementalAuthRequest = IncrementalAuthRequest(
-            originalTransactionId = originalTransactionId,
-            transactionRequestId = transactionRequestId,
-            amount = buildAuthAmountInfo(amount, currency),
-            description = description,
-            staffInfo = staffInfo,
-            printReceipt = printReceipt
-        )
+        val incrementalAuthRequest = IncrementalAuthRequest.Builder().apply {
+            originalTransactionId?.let(::setOriginalTransactionId)
+            setTransactionRequestId(transactionRequestId)
+            (buildAuthAmountInfo(amount, currency))?.let { setAmount(it) }
+            description?.let(::setDescription)
+            staffInfo?.let(::setStaffInfo)
+            setPrintReceipt(printReceipt)
+            setTerminalSn(terminalSn)
+        }.build()
         logSdkRequest("INCREMENTAL_AUTH", incrementalAuthRequest)
-        getClient().incrementalAuth(incrementalAuthRequest, object : SdkPaymentCallback {
+        dispatch(incrementalAuthRequest, object : SdkPaymentCallback {
             override fun onSuccess(result: SdkPaymentResult) { handlePaymentResult(result, callback) }
             override fun onFailure(error: SdkPaymentError) { handlePaymentFailure("INCREMENT_AUTH", error, callback) }
             override fun onProgress(event: SdkPaymentEvent) { forwardProgress(callback, event, "INCREMENT_AUTH") }
@@ -1108,15 +1089,16 @@ class TaplinkPaymentService : PaymentService {
         callback: PaymentCallback
     ) {
         val tipAmountInCents = (tipAmount * BigDecimal(CENTS_TO_DOLLARS_MULTIPLIER)).setScale(0, RoundingMode.HALF_UP)
-        val tipAdjustRequest = TipAdjustRequest(
-            transactionRequestId = transactionRequestId,
-            originalTransactionId = originalTransactionId.takeIf { it.isNotEmpty() },
-            originalTransactionRequestId = originalTransactionRequestId.takeIf { it.isNotEmpty() },
-            tipAmount = tipAmountInCents,
-            attach = description.takeIf { it.isNotEmpty() }
-        )
+        val tipAdjustRequest = TipAdjustRequest.Builder().apply {
+            setTransactionRequestId(transactionRequestId)
+            (originalTransactionId.takeIf { it.isNotEmpty() })?.let { setOriginalTransactionId(it) }
+            (originalTransactionRequestId.takeIf { it.isNotEmpty() })?.let { setOriginalTransactionRequestId(it) }
+            tipAmountInCents?.let(::setTipAmount)
+            (description.takeIf { it.isNotEmpty() })?.let { setAttach(it) }
+            setTerminalSn(terminalSn)
+        }.build()
         logSdkRequest("TIP_ADJUST", tipAdjustRequest)
-        getClient().tipAdjust(tipAdjustRequest, object : SdkPaymentCallback {
+        dispatch(tipAdjustRequest, object : SdkPaymentCallback {
             override fun onSuccess(result: SdkPaymentResult) { handlePaymentResult(result, callback) }
             override fun onFailure(error: SdkPaymentError) { handlePaymentFailure("TIP_ADJUST", error, callback) }
             override fun onProgress(event: SdkPaymentEvent) { forwardProgress(callback, event, "TIP_ADJUST") }
@@ -1124,13 +1106,13 @@ class TaplinkPaymentService : PaymentService {
     }
 
     override fun executeQuery(transactionRequestId: String, callback: PaymentCallback) {
-        executeQuery(transactionRequestId, null, callback)
+        executeQuery(transactionRequestId, terminalSn, callback)
     }
 
     override fun executeQuery(transactionRequestId: String, terminalSn: String?, callback: PaymentCallback) {
         val queryRequest = SdkQueryRequests.create(transactionRequestId, terminalSn)
         logSdkRequest("QUERY", queryRequest)
-        getClient().query(queryRequest, object : SdkPaymentCallback {
+        dispatch(queryRequest, object : SdkPaymentCallback {
             override fun onSuccess(result: SdkPaymentResult) { handlePaymentResult(result, callback) }
             override fun onFailure(error: SdkPaymentError) { handlePaymentFailure("QUERY", error, callback) }
             override fun onProgress(event: SdkPaymentEvent) { forwardProgress(callback, event, "QUERY") }
@@ -1138,9 +1120,9 @@ class TaplinkPaymentService : PaymentService {
     }
 
     override fun executeQueryByTransactionId(transactionId: String, callback: PaymentCallback) {
-        val queryRequest = QueryRequest().setTransactionId(transactionId)
+        val queryRequest = QueryRequest().setTransactionId(transactionId).setTerminalSn(terminalSn)
         logSdkRequest("QUERY_BY_TXN_ID", queryRequest)
-        getClient().query(queryRequest, object : SdkPaymentCallback {
+        dispatch(queryRequest, object : SdkPaymentCallback {
             override fun onSuccess(result: SdkPaymentResult) { handlePaymentResult(result, callback) }
             override fun onFailure(error: SdkPaymentError) { handlePaymentFailure("QUERY", error, callback) }
             override fun onProgress(event: SdkPaymentEvent) { forwardProgress(callback, event, "QUERY") }
@@ -1153,13 +1135,14 @@ class TaplinkPaymentService : PaymentService {
         printReceipt: PrintReceipt,
         callback: PaymentCallback
     ) {
-        val batchCloseRequest = BatchCloseRequest(
-            transactionRequestId = transactionRequestId,
-            description = description,
-            printReceipt = printReceipt
-        )
+        val batchCloseRequest = BatchCloseRequest.Builder().apply {
+            setTransactionRequestId(transactionRequestId)
+            description?.let(::setDescription)
+            setPrintReceipt(printReceipt)
+            setTerminalSn(terminalSn)
+        }.build()
         logSdkRequest("BATCH_CLOSE", batchCloseRequest)
-        getClient().batchClose(batchCloseRequest, object : SdkPaymentCallback {
+        dispatch(batchCloseRequest, object : SdkPaymentCallback {
             override fun onSuccess(result: SdkPaymentResult) { handlePaymentResult(result, callback) }
             override fun onFailure(error: SdkPaymentError) { handlePaymentFailure("BATCH_CLOSE", error, callback) }
             override fun onProgress(event: SdkPaymentEvent) { forwardProgress(callback, event, "BATCH_CLOSE") }
@@ -1172,13 +1155,13 @@ class TaplinkPaymentService : PaymentService {
         description: String?,
         callback: PaymentCallback
     ) {
-        val abortRequest = AbortRequest(
-            originalTransactionRequestId = originalTransactionRequestId,
-            description = description,
-            attach = null
-        )
+        val abortRequest = AbortRequest.Builder().apply {
+            originalTransactionRequestId?.let(::setOriginalTransactionRequestId)
+            description?.let(::setDescription)
+            setTerminalSn(terminalSn)
+        }.build()
         logSdkRequest("ABORT", abortRequest)
-        getClient().abort(abortRequest, object : SdkPaymentCallback {
+        dispatch(abortRequest, object : SdkPaymentCallback {
             override fun onSuccess(result: SdkPaymentResult) {
                 Log.d(TAG, "SDK_RESULT [ABORT]: code=${result.code}, msg=${result.message}, " +
                     "transactionRequestId=${result.transactionRequestId}, transactionStatus=${result.transactionStatus}")
@@ -1215,7 +1198,7 @@ class TaplinkPaymentService : PaymentService {
 
         // Use the dedicated SDK API so Tapro can keep the original request-id
         // consistency check and the WAITING_CARD gate in one place.
-        TaplinkSDK.switchToManualEntry(originalTransactionRequestId, object : SdkPaymentCallback {
+        val sdkCallback = object : SdkPaymentCallback {
             override fun onSuccess(result: SdkPaymentResult) { handlePaymentResult(result, callback) }
             override fun onFailure(error: SdkPaymentError) {
                 handlePaymentFailure("SWITCH_TO_MANUAL_ENTRY", error, callback)
@@ -1223,7 +1206,12 @@ class TaplinkPaymentService : PaymentService {
             override fun onProgress(event: SdkPaymentEvent) {
                 forwardProgress(callback, event, "SWITCH_TO_MANUAL_ENTRY")
             }
-        })
+        }
+        if (terminalSn != null) {
+            sdkProvider().switchToManualEntry(terminalSn, originalTransactionRequestId, sdkCallback)
+        } else {
+            TaplinkSDK.switchToManualEntry(originalTransactionRequestId, sdkCallback)
+        }
     }
 
 //    override fun executeAbort(
@@ -1250,4 +1238,23 @@ class TaplinkPaymentService : PaymentService {
 //            override fun onProgress(event: SdkPaymentEvent) { callback.onProgress("PROCESSING", getProgressMessage(event, "ABORT")) }
 //        })
 //    }
+}
+
+/** Public SDK calls used by the normal checkout flow. */
+private fun dispatchSdkPayment(request: Any, callback: SdkPaymentCallback) {
+    val client = TaplinkSDK.getClient()
+    when (request) {
+        is SaleRequest -> client.sale(request, callback)
+        is AuthRequest -> client.auth(request, callback)
+        is ForcedAuthRequest -> client.forcedAuth(request, callback)
+        is RefundRequest -> client.refund(request, callback)
+        is VoidRequest -> client.void(request, callback)
+        is PostAuthRequest -> client.postAuth(request, callback)
+        is IncrementalAuthRequest -> client.incrementalAuth(request, callback)
+        is TipAdjustRequest -> client.tipAdjust(request, callback)
+        is QueryRequest -> client.query(request, callback)
+        is BatchCloseRequest -> client.batchClose(request, callback)
+        is AbortRequest -> client.abort(request, callback)
+        else -> error("Unsupported SDK request: ${request.javaClass.simpleName}")
+    }
 }

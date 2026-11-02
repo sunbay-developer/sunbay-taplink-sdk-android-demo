@@ -12,10 +12,8 @@ import com.sunmi.tapro.taplink.demo.util.ErrorMessageConverter
 import com.sunmi.tapro.taplink.demo.util.TaplinkSdkInitializer
 import com.sunmi.tapro.taplink.demo.util.TaplinkSdkPreferences
 import com.sunmi.tapro.taplink.demo.util.TipConfigPreferences
-import com.sunmi.tapro.taplink.sdk.TaplinkSDK
 import com.sunmi.tapro.taplink.sdk.config.ConnectionConfig
 import com.sunmi.tapro.taplink.sdk.enums.AppToAppMode
-import com.sunmi.tapro.taplink.sdk.enums.ConnectionStatus
 import com.sunmi.tapro.taplink.sdk.enums.CrossDeviceStrategy
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -46,15 +44,6 @@ class ConnectionManager(
 ) {
     companion object {
         private const val TAG = "ConnectionManager"
-
-        /** 等待 SDK 真正进入 DISCONNECTED 的最长时间。 */
-        private const val SDK_DISCONNECT_TIMEOUT_MS = 3_000L
-
-        /** 轮询 SDK 连接状态的间隔。 */
-        private const val SDK_DISCONNECT_POLL_INTERVAL_MS = 50L
-
-        /** 串口/USB 句柄释放后的缓冲时间，避免立即 re-open 失败。 */
-        private const val SDK_PORT_RELEASE_SETTLE_MS = 300L
     }
     
     // Coroutine scope for connection operations
@@ -172,6 +161,7 @@ class ConnectionManager(
                             Log.d(TAG, "Ignoring stale onConnected (gen $generation, current $connectionGeneration)")
                             return
                         }
+                        com.sunmi.tapro.taplink.demo.di.DependencyProvider.terminalDirectory.refresh()
                         Log.d(TAG, "Connected successfully - Device: $deviceId, Version: $taproVersion")
                         // 仅在 Settings 开启副屏时请求播放器就绪。
                         if (ConnectionPreferences.isSecondaryDisplayAdEnabled(context)) {
@@ -185,16 +175,25 @@ class ConnectionManager(
                     }
                     
                     override fun onDisconnected(reason: String) {
-                        // 终态回调（断开/恢复失败 E213）始终投递给 UI，不按 generation 丢弃。
-                        // 断开是「这条连接确实结束了」的终态通知，对用户永远有效；
-                        // 真实 POS 应用必须处理它，否则会回到「连上又掉却无任何回调」的问题。
+                        if (generation != connectionGeneration) return
                         Log.d(TAG, "Disconnected - Reason: $reason")
-                        _connectionState.value = ConnectionState.Disconnected
-                        currentMode = null
+                        paymentService.getConnectedTerminals({ terminals ->
+                            if (generation == connectionGeneration) {
+                                val remaining = terminals.firstOrNull { it.state == "CONNECTED" }
+                                _connectionState.value = if (remaining == null) ConnectionState.Disconnected
+                                    else ConnectionState.Connected(ConnectionMode.LAN, remaining.terminalSn, "")
+                                currentMode = if (remaining == null) null else ConnectionMode.LAN
+                            }
+                        }, { _, _ ->
+                            if (generation == connectionGeneration) {
+                                _connectionState.value = ConnectionState.Disconnected
+                                currentMode = null
+                            }
+                        })
                     }
                     
                     override fun onError(code: String, message: String) {
-                        // 连接错误终态始终投递给 UI，不按 generation 丢弃（与 onDisconnected 同理，贴近真实 POS 应用）。
+                        if (generation != connectionGeneration) return
                         Log.e(TAG, "Connection error - Code: $code, Message: $message")
                         _connectionState.value = ConnectionState.Error(
                             code = code,
@@ -418,13 +417,6 @@ class ConnectionManager(
                 return
             }
 
-            // Ensure local Taplink SDK is disconnected
-            try {
-                com.sunmi.tapro.taplink.demo.di.DependencyProvider.taplinkPaymentService.disconnect()
-            } catch (e: Exception) {
-                Log.w(TAG, "Failed to disconnect Taplink SDK (may not have been connected)", e)
-            }
-
             // Store config in CloudPaymentService for lazy CloudHttpClient creation
             val sdkConfig = TaplinkSdkPreferences.getConfig(context, TaplinkSdkInitializer.DEFAULT_CONFIG)
             val merchantId = cloudConfig.merchantId.ifBlank { sdkConfig.merchantId }
@@ -520,40 +512,11 @@ class ConnectionManager(
     /**
      * Reconnect to payment terminal
      * 
-     * Disconnects current connection and reconnects using saved preferences.
+     * Connects using saved preferences while retaining existing terminal sessions.
      * Detects mode switching and handles cross-mode transitions properly.
      */
     fun reconnect() {
-        scope.launch {
-            Log.d(TAG, "Reconnecting...")
-            val previousMode = currentMode
-
-            // Disconnect the previous service properly
-            if (previousMode != null) {
-                try {
-                    if (previousMode == ConnectionMode.CLOUD) {
-                        // Previous was Cloud: shut down CloudHttpClient
-                        val cloudService = com.sunmi.tapro.taplink.demo.di.DependencyProvider.cloudPaymentService
-                        cloudService.shutdown()
-                    } else {
-                        // Previous was a Taplink SDK mode (CABLE/LAN/APP_TO_APP).
-                        // Must explicitly disconnect so the SDK releases its internal
-                        // session (especially the VSP serial port) before we try to
-                        // reconnect. Without this, TaplinkSDK.connect() on an already-open
-                        // VSP port never fires onConnected, causing a 10-second timeout.
-                        com.sunmi.tapro.taplink.demo.di.DependencyProvider.taplinkPaymentService.disconnect()
-                        awaitSdkDisconnected()
-                    }
-                } catch (e: Exception) {
-                    Log.e(TAG, "Error disconnecting previous mode ($previousMode)", e)
-                }
-            }
-
-            _connectionState.value = ConnectionState.Disconnected
-            currentMode = null
-
-            connect()
-        }
+        connect()
     }
 
     /**
@@ -572,9 +535,7 @@ class ConnectionManager(
      *
      * It simply rebuilds the transport connection through the shared [doConnect]
      * body (with skipSdkInit = true) using the last saved connection config. Because
-     * the link is already DISCONNECTED here (not an open VSP/serial session),
-     * connecting directly is safe and does not need the disconnect +
-     * awaitSdkDisconnected() dance that [reconnect] performs for VSP port release.
+     * existing sessions remain owned by the SDK during this connection attempt.
      *
      * The generation counter advances inside [doConnect] as usual; that only guards
      * ConnectionListener (connection-state) callbacks and does not affect the
@@ -589,37 +550,6 @@ class ConnectionManager(
         doConnect(skipSdkInit = true)
     }
 
-    /**
-     * Wait until the Taplink SDK reports [ConnectionStatus.DISCONNECTED].
-     *
-     * SDK 的 disconnect() 同步返回，但底层资源（VSP 串口、接收协程）是在状态翻转前后
-     * 陆续释放的。在状态仍为 CONNECTED/CONNECTING 时再次调用 connect()，SDK 会把
-     * listener 挂到队列上或直接复用旧连接，导致 onConnected 永不触发。
-     *
-     * 因此这里轮询真实状态而不是固定 delay；额外留一小段时间让 USB 句柄彻底释放。
-     */
-    private suspend fun awaitSdkDisconnected(
-        timeoutMs: Long = SDK_DISCONNECT_TIMEOUT_MS
-    ) {
-        val reachedDisconnected = kotlinx.coroutines.withTimeoutOrNull(timeoutMs) {
-            while (TaplinkSDK.getConnectionStatus() != ConnectionStatus.DISCONNECTED) {
-                kotlinx.coroutines.delay(SDK_DISCONNECT_POLL_INTERVAL_MS)
-            }
-            true
-        } != null
-
-        if (!reachedDisconnected) {
-            Log.w(
-                TAG,
-                "SDK did not reach DISCONNECTED within ${timeoutMs}ms " +
-                    "(status=${TaplinkSDK.getConnectionStatus()}), continuing anyway"
-            )
-        }
-
-        // USB/VSP 设备句柄关闭后，系统驱动需要短暂时间才允许重新 open。
-        kotlinx.coroutines.delay(SDK_PORT_RELEASE_SETTLE_MS)
-    }
-    
     /**
      * Get connection mode from preferences
      */
@@ -749,7 +679,7 @@ class ConnectionManager(
             return false
         }
 
-        val initOk = TaplinkSdkInitializer.initFromPreferences(context)
+        val initOk = TaplinkSdkInitializer.ensureInitialized(context)
         if (!initOk) {
             Log.e(TAG, "Taplink SDK initialization failed before connect")
             _connectionState.value = ConnectionState.Error(

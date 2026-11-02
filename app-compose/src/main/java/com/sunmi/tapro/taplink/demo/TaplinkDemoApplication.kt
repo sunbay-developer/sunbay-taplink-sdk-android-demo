@@ -94,21 +94,6 @@ class TaplinkDemoApplication : Application() {
                     Log.e(TAG, "Failed to show toast", e)
                 }
                 
-                // Try to update connection state to show error to user
-                try {
-                    applicationScope.launch {
-                        try {
-                            val connectionManager = DependencyProvider.connectionManager
-                            // Force disconnect to clean up state
-                            connectionManager.disconnect()
-                        } catch (e: Exception) {
-                            Log.e(TAG, "Failed to disconnect", e)
-                        }
-                    }
-                } catch (e: Exception) {
-                    Log.e(TAG, "Failed to update connection state", e)
-                }
-                
                 // Don't call default handler - prevent crash
                 // Instead, just log the error and continue
                 Log.e(TAG, "Exception handled - app will continue running")

@@ -22,19 +22,16 @@ import java.math.BigDecimal
  * error handling and callback patterns.
  */
 interface PaymentService {
+    /** Capture a terminal for this request and all operations on its original transaction. */
+    fun forTerminal(terminalSn: String?): PaymentService = this
+
     fun getConnectedTerminals(onResult: (List<DemoTerminal>) -> Unit, onError: (String, String) -> Unit) {
         onError("UNSUPPORTED", "Terminal list is unavailable for this service")
-    }
-    fun connectAdditionalTerminal(host: String, port: Int, listener: ConnectionListener) {
-        listener.onError("UNSUPPORTED", "Multiple terminals are unavailable for this service")
     }
     fun disconnectTerminal(terminalSn: String) = Unit
     fun getDefaultTerminalSn(): String? = getConnectedDeviceId()
     fun releaseConnections() { disconnect() }
-    fun executeTerminalSale(terminalSn: String?, requestId: String, amountCents: Long,
-        currency: String, callback: PaymentCallback) {
-        callback.onFailure("UNSUPPORTED", "Terminal sale is unavailable for this service")
-    }
+
 
 
     /**

@@ -79,6 +79,7 @@ class MainViewModel(
     val state: StateFlow<MainState> = _state.asStateFlow()
     
     init {
+        DependencyProvider.terminalDirectory.beginCheckout()
         loadProducts()
         observeConnectionStatus()
         reloadSettings()
@@ -478,7 +479,9 @@ class MainViewModel(
                 val referenceOrderId = "${com.sunmi.tapro.taplink.demo.util.Constants.ORDER_ID_PREFIX}$timestamp"
                 val transactionRequestId = "${com.sunmi.tapro.taplink.demo.util.Constants.TRANSACTION_REQUEST_ID_PREFIX}${timestamp}"
 
+                DependencyProvider.terminalDirectory.beginCheckout()
                 val draftTransaction = Transaction(
+                    terminalSn = DependencyProvider.checkoutTerminalSn(),
                     transactionRequestId = transactionRequestId,
                     referenceOrderId = referenceOrderId,
                     type = TransactionType.SALE,
@@ -584,6 +587,7 @@ class MainViewModel(
                 
                 // Create transaction record
                 val transaction = Transaction(
+                    terminalSn = DependencyProvider.checkoutTerminalSn(),
                     transactionRequestId = transactionRequestId,
                     referenceOrderId = referenceOrderId,
                     type = TransactionType.SALE,
@@ -618,7 +622,7 @@ class MainViewModel(
                 val tipConfig = com.sunmi.tapro.taplink.demo.util.TipConfigBuilder.buildFromPreferences(
                     getApplication()
                 )
-                paymentService.executeSale(
+                paymentService.forTerminal(transaction.terminalSn).executeSale(
                     referenceOrderId = referenceOrderId,
                     transactionRequestId = transactionRequestId,
                     amount = payableAmount,
@@ -693,6 +697,7 @@ class MainViewModel(
                 
                 // Create transaction record
                 val transaction = Transaction(
+                    terminalSn = DependencyProvider.checkoutTerminalSn(),
                     transactionRequestId = transactionRequestId,
                     referenceOrderId = referenceOrderId,
                     type = TransactionType.AUTH,
@@ -713,7 +718,7 @@ class MainViewModel(
                 _state.update { it.copy(isInitiatingPayment = true) }
 
                 // Execute payment — navigation happens on first SDK callback
-                paymentService.executeAuth(
+                paymentService.forTerminal(transaction.terminalSn).executeAuth(
                     referenceOrderId = referenceOrderId,
                     transactionRequestId = transactionRequestId,
                     amount = payableAmount,
@@ -778,6 +783,7 @@ class MainViewModel(
                 
                 // Create transaction record
                 val transaction = Transaction(
+                    terminalSn = DependencyProvider.checkoutTerminalSn(),
                     transactionRequestId = transactionRequestId,
                     referenceOrderId = referenceOrderId,
                     type = TransactionType.FORCED_AUTH,
@@ -800,7 +806,7 @@ class MainViewModel(
                 _state.update { it.copy(isInitiatingPayment = true) }
 
                 // Execute payment — navigation happens on first SDK callback
-                paymentService.executeForcedAuth(
+                paymentService.forTerminal(transaction.terminalSn).executeForcedAuth(
                     referenceOrderId = referenceOrderId,
                     transactionRequestId = transactionRequestId,
                     amount = payableAmount,
@@ -1109,6 +1115,7 @@ class MainViewModel(
      * Payment buttons remain enabled to allow new transactions.
      */
     private fun clearOrder() {
+        DependencyProvider.terminalDirectory.beginCheckout()
         _state.update {
             it.copy(
                 orderItems = emptyList(),

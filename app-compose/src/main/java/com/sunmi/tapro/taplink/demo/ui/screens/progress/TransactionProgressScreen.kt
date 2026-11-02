@@ -128,26 +128,15 @@ fun TransactionProgressScreen(
     var showManualEntryInputs by rememberSaveable(transactionId) { mutableStateOf(false) }
     val secondaryScreenScope = rememberCoroutineScope()
 
-    // Reconnect prompt: when the connection drops while a transaction is still in
-    // progress, ask the user whether to re-establish it. Confirming reuses the same
-    // ConnectionManager.recoverConnection() path as the test button above, which
-    // rebuilds the transport link WITHOUT calling disconnect(). Skipping disconnect
-    // keeps the in-flight traceId -> PaymentCallback mappings intact (disconnect would
-    // clearAllCallbacks()), so once the link is restored the Host-pushed events still
-    // match their callback and the ongoing transaction's progress/result updates keep
-    // flowing to the UI.
+    // Registered LAN sessions recover through the SDK. The saved endpoint may now identify another terminal.
     var showReconnectDialog by remember { mutableStateOf(false) }
     val isConnectionDown = connectionState is ConnectionState.Disconnected ||
         connectionState is ConnectionState.Error
-    LaunchedEffect(isConnectionDown, state.isPending()) {
-        if (isConnectionDown && state.isPending()) {
-            showReconnectDialog = true
-        } else if (!isConnectionDown) {
-            // Connection restored (or re-established) — dismiss the prompt.
-            showReconnectDialog = false
-        }
+    LaunchedEffect(isConnectionDown, state.isPending(), state.transaction?.terminalSn) {
+        showReconnectDialog = state.transaction != null && state.transaction?.terminalSn == null &&
+            isConnectionDown && state.isPending()
     }
-    
+
     // Load transaction on first composition
     LaunchedEffect(transactionId) {
         viewModel.handleIntent(TransactionProgressIntent.LoadTransaction(transactionId))
@@ -206,29 +195,6 @@ fun TransactionProgressScreen(
                             onClick = rememberDebouncedClick { viewModel.handleIntent(TransactionProgressIntent.NavigateBack) }
                         ) {
                             Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
-                        }
-                    }
-                },
-                actions = {
-                    // Test-only entry: manually re-establish the connection while a
-                    // transaction is in progress, so a dropped network / changed LAN port
-                    // can be recovered without leaving this screen. Uses
-                    // recoverConnection() which rebuilds the transport link WITHOUT
-                    // calling disconnect(), so the in-flight traceId -> PaymentCallback
-                    // mappings survive and Host-pushed events still update the UI.
-                    if (state.isPending()) {
-                        TextButton(
-                            onClick = rememberDebouncedClick {
-                                DependencyProvider.connectionManager.recoverConnection()
-                            }
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.Refresh,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("Reconnect (Test)")
                         }
                     }
                 },
@@ -813,6 +779,7 @@ private fun SettlePaymentSelectionContent(
             .padding(horizontal = 24.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
+        com.sunmi.tapro.taplink.demo.ui.components.TerminalSelection(enabled = !state.isStartingPayment)
         // Top bar: payment option switch (left) + split toggle (right)
         Row(
             modifier = Modifier.fillMaxWidth(),

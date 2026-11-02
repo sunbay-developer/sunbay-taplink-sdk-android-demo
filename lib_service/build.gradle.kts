@@ -4,6 +4,7 @@ plugins {
 }
 
 android {
+    testOptions { unitTests.isReturnDefaultValues = true }
     namespace = "com.sunmi.tapro.taplink.demo.service"
     compileSdk = Integer.parseInt(libs.versions.compileSdk.get())
 

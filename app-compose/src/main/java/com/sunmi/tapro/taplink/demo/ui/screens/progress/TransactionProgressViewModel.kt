@@ -53,9 +53,13 @@ import kotlin.coroutines.resume
  */
 class TransactionProgressViewModel(
     private val transactionRepository: TransactionRepository,
-    private val paymentService: PaymentService
+    paymentService: PaymentService
 ) : ViewModel() {
     
+    private val basePaymentService = paymentService
+    private val paymentService: PaymentService
+        get() = DependencyProvider.serviceForTransaction(currentTransaction?.terminalSn, basePaymentService)
+
     companion object {
         private const val TAG = "TransactionProgressVM"
         
@@ -517,6 +521,11 @@ class TransactionProgressViewModel(
             return
         }
 
+        val targetSn = DependencyProvider.checkoutTerminalSn()
+        // Capture before any coroutine or callback can change the visible selection.
+        val paymentService = basePaymentService.forTerminal(targetSn)
+        currentTransaction = transaction.copy(terminalSn = targetSn)
+
         val selected = _state.value.selectedPaymentOption
         val stateValue = _state.value
         val splitAmount = if (stateValue.isSplitMode) {
@@ -561,10 +570,11 @@ class TransactionProgressViewModel(
             PaymentOption.TransactionType.FORCED_AUTH -> saleBaseAmount
             PaymentOption.TransactionType.AUTH -> transaction.totalAmount ?: transaction.amount
         }
-        var transactionForRequest = transaction
+        var transactionForRequest = transaction.copy(terminalSn = targetSn)
         if (stateValue.isSplitMode) {
             val splitRequestId = generateRetryTransactionRequestId()
             val splitTransaction = transaction.copy(
+                terminalSn = targetSn,
                 transactionRequestId = splitRequestId,
                 status = TransactionStatus.PENDING,
                 timestamp = System.currentTimeMillis(),
@@ -600,6 +610,7 @@ class TransactionProgressViewModel(
 
         transactionRepository.updateTransaction(transactionForRequest.transactionRequestId) { txn ->
             txn.copy(
+                terminalSn = targetSn,
                 type = when (selected.transactionType) {
                     PaymentOption.TransactionType.SALE -> TransactionType.SALE
                     PaymentOption.TransactionType.AUTH -> TransactionType.AUTH
@@ -861,6 +872,7 @@ class TransactionProgressViewModel(
      * @param transaction Transaction to retry
      */
     private fun retryTransactionByType(transaction: Transaction) {
+        val paymentService = DependencyProvider.serviceForTransaction(transaction.terminalSn, basePaymentService)
         Log.i(
             TAG,
             "Dispatch retry payment request: requestId=${transaction.transactionRequestId}, type=${transaction.type}, referenceOrderId=${transaction.referenceOrderId}"
@@ -1298,8 +1310,8 @@ class TransactionProgressViewModel(
 
         val callback = object : PaymentCallback {
             override fun onSuccess(result: PaymentResult) {
-                val currentTransaction = currentTransaction ?: return
                 if (result.isFailed()) {
+                    if (currentTransaction?.transactionRequestId != transaction.transactionRequestId) return
                     Log.w(TAG, "abortTransaction result rejected: code=${result.code} msg=${result.message}")
                     _state.update {
                         it.copy(
@@ -1320,11 +1332,12 @@ class TransactionProgressViewModel(
 
                 Log.d(TAG, "abortTransaction result completed: code=${result.code} msg=${result.message}")
                 transactionRepository.updateTransactionStatus(
-                    transactionRequestId = currentTransaction.transactionRequestId,
+                    transactionRequestId = transaction.transactionRequestId,
                     status = TransactionStatus.FAILED,
                     errorCode = result.transactionResultCode ?: "USER_CANCELLED",
                     errorMessage = result.message ?: "Transaction cancelled by user"
                 )
+                if (currentTransaction?.transactionRequestId != transaction.transactionRequestId) return
                 _state.update {
                     it.copy(
                         isLoading = false,
@@ -1340,6 +1353,7 @@ class TransactionProgressViewModel(
             }
 
             override fun onFailure(code: String, message: String) {
+                if (currentTransaction?.transactionRequestId != transaction.transactionRequestId) return
                 // Abort was rejected by the terminal — the transaction is still running on the
                 // Tapro side. Do NOT mark as failed. Restore the waiting UI so the user can
                 // see that the transaction is still in progress and wait for it to complete.
@@ -1361,6 +1375,7 @@ class TransactionProgressViewModel(
             }
 
             override fun onProgress(status: String, message: String) {
+                if (currentTransaction?.transactionRequestId != transaction.transactionRequestId) return
                 // Optional: show abort progress messages
                 _state.update {
                     it.copy(

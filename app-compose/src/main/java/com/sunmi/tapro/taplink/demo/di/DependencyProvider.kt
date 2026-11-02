@@ -31,7 +31,17 @@ import com.sunmi.tapro.taplink.demo.util.PrintReceiptMapping
  * application startup time.
  */
 object DependencyProvider {
+    val terminalDirectory by lazy {
+        com.sunmi.tapro.taplink.demo.repository.TerminalDirectory(taplinkPaymentService)
+    }
+
     
+    fun checkoutTerminalSn(): String? =
+        if (paymentService === taplinkPaymentService) terminalDirectory.targetForNewTransaction() else null
+
+    fun serviceForTransaction(terminalSn: String?, fallback: PaymentService = paymentService): PaymentService =
+        if (terminalSn == null) fallback else taplinkPaymentService.forTerminal(terminalSn)
+
     private lateinit var application: Application
     
     /**

@@ -1,0 +1,93 @@
+package com.sunmi.tapro.taplink.demo.service
+
+import com.sunmi.tapro.taplink.sdk.api.TaplinkApi
+import com.sunmi.tapro.taplink.sdk.config.ConnectionConfig
+import com.sunmi.tapro.taplink.sdk.enums.ConnectionMode
+import com.sunmi.tapro.taplink.sdk.enums.PrintReceipt
+import com.sunmi.tapro.taplink.sdk.model.request.QueryRequest
+import com.sunmi.tapro.taplink.sdk.model.request.transaction.*
+import org.junit.Assert.*
+import org.junit.Test
+import java.lang.reflect.Proxy
+import java.math.BigDecimal
+
+class NormalSdkFlowTest {
+    private val callback = object : PaymentCallback {
+        override fun onSuccess(result: PaymentResult) = Unit
+        override fun onFailure(code: String, message: String) = Unit
+    }
+
+    @Test fun normalSaleQueryAbortStayOnOriginalTerminalAfterAnotherCheckout() {
+        val sent = mutableListOf<Pair<String, Any>>()
+        val root = TaplinkPaymentService(dispatch = { request, _ -> sent += request.javaClass.simpleName to request })
+        root.setRequestTimeoutMillis(20000)
+        root.setPrintReceipt(PrintReceipt.NONE)
+        val original = root.forTerminal("A")
+        original.executeSale("ORDER-A", "REQ-A", BigDecimal("12.34"), "USD", "sale", callback = callback)
+        root.forTerminal("B").executeSale("ORDER-B", "REQ-B", BigDecimal("5.00"), "USD", "sale", callback = callback)
+        original.executeQuery("REQ-A", callback)
+        original.executeAbort(null, "REQ-A", "cancel original", callback)
+        val sale = sent[0].second as SaleRequest
+        assertEquals("A", sale.terminalSn)
+        assertEquals(BigDecimal("1234"), sale.amount.orderAmount)
+        assertEquals(20000L, sale.requestTimeout)
+        assertEquals(PrintReceipt.NONE, sale.printReceipt)
+        assertEquals("B", (sent[1].second as SaleRequest).terminalSn)
+        assertEquals("A", (sent[2].second as QueryRequest).terminalSn)
+        assertEquals("REQ-A", (sent[2].second as QueryRequest).transactionRequestId)
+        assertEquals("A", (sent[3].second as AbortRequest).terminalSn)
+        assertEquals("REQ-A", (sent[3].second as AbortRequest).originalTransactionRequestId)
+    }
+
+    @Test fun existingTransactionOperationsCarryTargetAndPreserveAmountConversion() {
+        val sent = mutableListOf<Pair<String, Any>>()
+        val service = TaplinkPaymentService(dispatch = { request, _ -> sent += request.javaClass.simpleName to request }).forTerminal("A")
+        service.executeAuth("ORDER-A", "AUTH-A", BigDecimal.TEN, "USD", "auth", callback = callback)
+        service.executeForcedAuth("ORDER-A", "FORCE-A", BigDecimal.TEN, "USD", "force", callback = callback)
+        service.executeRefund("ORDER-A", "REFUND-A", "TX-A", "REQ-A", BigDecimal.ONE, "USD", "refund", null, callback = callback)
+        service.executeRefund("ORDER-A", "REFUND-B", "", "", BigDecimal.ONE, "USD", "refund", null, callback = callback)
+        service.executeVoid("ORDER-A", "VOID-A", "TX-A", "void", null, callback)
+        service.executePostAuth("ORDER-A", "POST-A", "TX-A", BigDecimal.TEN, "USD", "post", callback = callback)
+        service.executeIncrementalAuth("ORDER-A", "INC-A", "TX-A", BigDecimal.ONE, "USD", "inc", callback = callback)
+        service.executeTipAdjust("ORDER-A", "TIP-A", "TX-A", "REQ-A", BigDecimal.ONE, "tip", callback)
+        service.executeBatchClose("BATCH-A", "batch", PrintReceipt.NONE, callback)
+        assertEquals(9, sent.size)
+        sent.forEach { assertEquals(it.first, "A", (it.second as BaseTransactionRequest).terminalSn) }
+        assertEquals(BigDecimal("1000"), (sent[0].second as AuthRequest).amount.orderAmount)
+        assertEquals("TX-A", (sent[2].second as RefundRequest).originalTransactionId)
+        assertNull((sent[2].second as RefundRequest).referenceOrderId)
+        assertEquals("ORDER-A", (sent[3].second as RefundRequest).referenceOrderId)
+        service.executeQueryByTransactionId("TX-A", callback)
+        assertEquals("A", (sent.last().second as QueryRequest).terminalSn)
+    }
+
+    @Test fun repeatedConnectDoesNotDisconnectAndCallbacksKeepTheirOwnListener() {
+        val connections = mutableListOf<Pair<ConnectionConfig, com.sunmi.tapro.taplink.sdk.callback.ConnectionListener>>()
+        val disconnects = mutableListOf<String>()
+        val sdk = Proxy.newProxyInstance(TaplinkApi::class.java.classLoader, arrayOf(TaplinkApi::class.java)) { _, method, args ->
+            when (method.name) {
+                "isConnected" -> false
+                "connect" -> { connections += (args[0] as ConnectionConfig) to (args[1] as com.sunmi.tapro.taplink.sdk.callback.ConnectionListener); Unit }
+                "disconnect" -> { disconnects += args?.firstOrNull()?.toString() ?: "ALL"; Unit }
+                else -> null
+            }
+        } as TaplinkApi
+        val service = TaplinkPaymentService(sdkProvider = { sdk }, onMain = { it() })
+        val events = mutableListOf<String>()
+        fun listener(label: String) = object : ConnectionListener {
+            override fun onConnected(deviceId: String, taproVersion: String) { events += "$label:$deviceId" }
+            override fun onDisconnected(reason: String) { events += "$label:disconnected" }
+            override fun onError(code: String, message: String) = Unit
+        }
+        service.connect(ConnectionConfig().setConnectionMode(ConnectionMode.LAN).setHost("192.168.1.10").setPort(8443), listener("first"))
+        service.connect(ConnectionConfig().setConnectionMode(ConnectionMode.LAN).setHost("192.168.1.11").setPort(8443), listener("second"))
+        connections[1].second.onConnected("B", "1.1.1")
+        connections[0].second.onConnected("A", "1.1.1")
+        assertEquals(listOf("second:B", "first:A"), events)
+        assertTrue(disconnects.isEmpty())
+        assertEquals(listOf("192.168.1.10", "192.168.1.11"), connections.map { it.first.host })
+        service.disconnectTerminal("A")
+        service.disconnect()
+        assertEquals(listOf("A", "ALL"), disconnects)
+    }
+}
