@@ -29,6 +29,8 @@ interface PaymentService {
         listener.onError("UNSUPPORTED", "Multiple terminals are unavailable for this service")
     }
     fun disconnectTerminal(terminalSn: String) = Unit
+    fun getDefaultTerminalSn(): String? = getConnectedDeviceId()
+    fun releaseConnections() { disconnect() }
     fun executeTerminalSale(terminalSn: String?, requestId: String, amountCents: Long,
         currency: String, callback: PaymentCallback) {
         callback.onFailure("UNSUPPORTED", "Terminal sale is unavailable for this service")

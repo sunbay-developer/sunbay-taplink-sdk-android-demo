@@ -112,7 +112,7 @@ class TerminalTestViewModel : ViewModel() {
         val requestId = UUID.randomUUID().toString().replace("-", "")
         val captured = ++generation
         // Freeze the selected terminal and retain it for reconciliation after a timeout.
-        val sn = snapshot.selectedSn ?: service.getConnectedDeviceId()?.takeUnless { it == "unknown" }
+        val sn = snapshot.selectedSn ?: service.getDefaultTerminalSn()?.takeUnless { it == "unknown" }
         if (sn.isNullOrBlank()) {
             _state.update { it.event("Connect a verified terminal before starting a payment") }
             return

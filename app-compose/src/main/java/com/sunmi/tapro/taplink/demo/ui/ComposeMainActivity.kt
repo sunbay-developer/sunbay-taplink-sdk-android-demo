@@ -110,4 +110,10 @@ class ComposeMainActivity : ComponentActivity() {
             }
         }
     }
+    override fun onDestroy() {
+        if (isFinishing) {
+            DependencyProvider.taplinkPaymentService.releaseConnections()
+        }
+        super.onDestroy()
+    }
 }

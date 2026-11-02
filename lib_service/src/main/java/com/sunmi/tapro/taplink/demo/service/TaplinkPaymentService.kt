@@ -198,6 +198,12 @@ class TaplinkPaymentService : PaymentService {
         })
     }
 
+    override fun getDefaultTerminalSn(): String? = TaplinkSDK.getInstance().getConnectedDeviceId()
+    override fun releaseConnections() {
+        disconnect()
+        TaplinkSDK.getInstance().removeConnectionListener()
+    }
+
     override fun disconnectTerminal(terminalSn: String) { TaplinkSDK.getInstance().disconnect(terminalSn) }
 
     override fun executeTerminalSale(terminalSn: String?, requestId: String, amountCents: Long,
