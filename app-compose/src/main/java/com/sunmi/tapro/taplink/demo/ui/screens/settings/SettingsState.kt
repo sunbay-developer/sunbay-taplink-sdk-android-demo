@@ -1,5 +1,6 @@
 package com.sunmi.tapro.taplink.demo.ui.screens.settings
 
+import com.sunmi.tapro.taplink.demo.model.LanEndpoint
 import com.sunmi.tapro.taplink.demo.model.ConnectionMode
 import com.sunmi.tapro.taplink.demo.model.Message
 import com.sunmi.tapro.taplink.demo.util.CloudPreferences
@@ -50,15 +51,15 @@ data class SettingsState(
     
     // LAN Configuration
     val ipAddress: String = "",
-    val port: String = "",
+    val port: String = LanEndpoint().port,
     val lanAutoReconnect: Boolean = false,
 
     // Cross-Device Configuration (ConnectionMode.CROSS_DEVICE)
     val crossDeviceStrategy: ConnectionPreferences.CrossDeviceStrategy = ConnectionPreferences.CrossDeviceStrategy.LAN,
     val crossDeviceIpAddress: String = "",
-    val additionalLanIps: String = "",
+    val additionalEndpoints: List<LanEndpoint> = emptyList(),
     val lanBatchStatus: String = "",
-    val crossDevicePort: String = "",
+    val crossDevicePort: String = LanEndpoint().port,
     val crossDeviceCableProtocol: ConnectionPreferences.CableProtocol = ConnectionPreferences.CableProtocol.USB_VSP,
     
     // Print Receipt Configuration
@@ -196,12 +197,14 @@ data class SettingsState(
     val usesLan: Boolean get() = selectedMode == ConnectionMode.LAN ||
         (selectedMode == ConnectionMode.CROSS_DEVICE && crossDeviceStrategy == ConnectionPreferences.CrossDeviceStrategy.LAN)
 
-    fun lanHosts(): List<String> {
+    fun lanEndpoints(): List<LanEndpoint> {
         if (!usesLan) return emptyList()
-        val primary = if (selectedMode == ConnectionMode.LAN) ipAddress else crossDeviceIpAddress
-        return (listOf(primary) + additionalLanIps.split(',', '\n')).map { it.trim() }
-            .filter { it.isNotEmpty() }.distinct()
+        val first = if (selectedMode == ConnectionMode.LAN) LanEndpoint(ipAddress, port)
+            else LanEndpoint(crossDeviceIpAddress, crossDevicePort)
+        return listOf(first) + additionalEndpoints
     }
+
+    fun uniqueLanEndpoints() = lanEndpoints().distinctBy { it.ip to it.port.toIntOrNull() }
 
     fun isValidIpAddress(): Boolean = isValidIpAddress(ipAddress)
 

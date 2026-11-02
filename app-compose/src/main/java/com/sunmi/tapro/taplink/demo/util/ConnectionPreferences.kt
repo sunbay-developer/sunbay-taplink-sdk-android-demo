@@ -1,5 +1,6 @@
 package com.sunmi.tapro.taplink.demo.util
 
+import com.sunmi.tapro.taplink.demo.model.LanEndpoint
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.core.content.edit
@@ -83,11 +84,25 @@ object ConnectionPreferences {
         }
     }
 
-    fun additionalLanIps(context: Context): String =
-        getPreferences(context).getString("additional_lan_ips", "").orEmpty()
+    fun additionalEndpoints(context: Context, previousPort: Int): List<LanEndpoint> {
+        val prefs = getPreferences(context)
+        val stored = prefs.getString("additional_lan_endpoints", null)
+        if (stored == null) {
+            return prefs.getString("additional_lan_ips", "").orEmpty().split(',', '\n')
+                .map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+                .map { LanEndpoint(it, previousPort.toString()) }
+        }
+        val rows = org.json.JSONArray(stored)
+        return List(rows.length()) { i ->
+            val row = rows.getJSONObject(i)
+            LanEndpoint(row.getString("ip"), row.getString("port"))
+        }
+    }
 
-    fun saveAdditionalLanIps(context: Context, value: String) {
-        getPreferences(context).edit { putString("additional_lan_ips", value) }
+    fun saveAdditionalEndpoints(context: Context, endpoints: List<LanEndpoint>) {
+        val rows = org.json.JSONArray()
+        endpoints.forEach { rows.put(org.json.JSONObject().put("ip", it.ip).put("port", it.port)) }
+        getPreferences(context).edit { putString("additional_lan_endpoints", rows.toString()) }
     }
 
     fun saveLanConfig(context: Context, ip: String, port: Int) {

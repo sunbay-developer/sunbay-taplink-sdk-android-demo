@@ -94,7 +94,7 @@ class ConnectionManager(
      */
     private fun doConnect(
         skipSdkInit: Boolean,
-        lanHost: String? = null,
+        lanEndpoint: Pair<String, Int>? = null,
         onAttemptResult: ((ConnectionState) -> Unit)? = null
     ) {
         fun publish(result: ConnectionState) {
@@ -164,10 +164,10 @@ class ConnectionManager(
 
                 // Create connection config based on mode
                 val config = createConnectionConfig(mode)
-                if (lanHost != null) {
+                if (lanEndpoint != null) {
                     check(mode == ConnectionMode.LAN ||
                         (mode == ConnectionMode.CROSS_DEVICE && config.crossDeviceStrategy == CrossDeviceStrategy.LAN))
-                    config.setHost(lanHost)
+                    config.setHost(lanEndpoint.first).setPort(lanEndpoint.second)
                 }
                 
                 // Connect using payment service
@@ -526,9 +526,9 @@ class ConnectionManager(
         }
     }
 
-    suspend fun connectLanHost(host: String): ConnectionState? {
+    suspend fun connectLanHost(host: String, port: Int): ConnectionState? {
         val result = CompletableDeferred<ConnectionState>()
-        doConnect(skipSdkInit = false, lanHost = host, onAttemptResult = { result.complete(it) })
+        doConnect(skipSdkInit = false, lanEndpoint = host to port, onAttemptResult = { result.complete(it) })
         val generation = connectionGeneration
         val outcome = withTimeoutOrNull(20_000L) { result.await() }
         if (outcome !is ConnectionState.Connected && generation == connectionGeneration) {

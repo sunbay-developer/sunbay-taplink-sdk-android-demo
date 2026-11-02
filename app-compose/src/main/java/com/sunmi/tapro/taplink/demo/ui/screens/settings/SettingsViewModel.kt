@@ -67,7 +67,6 @@ class SettingsViewModel(
         
         // Default values
         private const val DEFAULT_IP_ADDRESS = ""
-        private const val DEFAULT_PORT = "8080"
     }
     
     // MVI State
@@ -93,7 +92,7 @@ class SettingsViewModel(
             is SettingsIntent.SelectMode -> selectMode(intent.mode)
             is SettingsIntent.UpdateAppToAppMode -> updateAppToAppMode(intent.mode)
             is SettingsIntent.UpdateCableProtocol -> updateCableProtocol(intent.protocol)
-            is SettingsIntent.UpdateAdditionalLanIps -> _state.update { it.copy(additionalLanIps = intent.value, lanBatchStatus = "") }
+            is SettingsIntent.UpdateAdditionalEndpoints -> _state.update { it.copy(additionalEndpoints = intent.rows, lanBatchStatus = "") }
             is SettingsIntent.UpdateIpAddress -> updateIpAddress(intent.ipAddress)
             is SettingsIntent.UpdatePort -> updatePort(intent.port)
             is SettingsIntent.UpdateLanAutoReconnect ->
@@ -256,7 +255,8 @@ class SettingsViewModel(
                         selectedMode = mode,
                         appToAppMode = savedAppToAppMode,
                         cableProtocol = savedCableProtocol,
-                        additionalLanIps = ConnectionPreferences.additionalLanIps(context),
+                        additionalEndpoints = ConnectionPreferences.additionalEndpoints(context,
+                            if (mode == ConnectionMode.LAN) savedPort else savedCrossDevicePort),
                         ipAddress = savedIp ?: DEFAULT_IP_ADDRESS,
                         port = savedPort.toString(),
                         crossDeviceStrategy = savedCrossDeviceStrategy,
@@ -1056,12 +1056,14 @@ class SettingsViewModel(
                     return@launch
                 }
 
-                val hosts = currentState.lanHosts()
-                val invalid = hosts.firstOrNull { !currentState.isValidIpAddress(it) }
-                if (invalid != null) {
-                    _state.update { it.copy(isTesting = false, lanBatchStatus = "Invalid IPv4 address: $invalid") }
+                val rows = currentState.lanEndpoints()
+                val invalid = rows.indexOfFirst { !currentState.isValidIpAddress(it.ip) || !it.isValidPort() }
+                if (invalid >= 0) {
+                    _state.update { it.copy(isTesting = false,
+                        lanBatchStatus = "Terminal ${invalid + 1}: enter an IPv4 address and a port from 1 to 65535.") }
                     return@launch
                 }
+                val endpoints = currentState.uniqueLanEndpoints()
                 // Save settings (mode + mode-specific config) before connecting
                 saveSettingsInternal()
 
@@ -1082,11 +1084,12 @@ class SettingsViewModel(
                     return@launch
                 }
 
-                if (hosts.size > 1) {
+                if (endpoints.size > 1) {
                     val results = mutableListOf<String>()
-                    for (host in hosts) {
+                    for (endpoint in endpoints) {
+                        val host = "${endpoint.ip}:${endpoint.port}"
                         _state.update { it.copy(lanBatchStatus = (results + "$host · Connecting…").joinToString("\n")) }
-                        val result = connectionManager.connectLanHost(host)
+                        val result = connectionManager.connectLanHost(endpoint.ip, endpoint.port.toInt())
                         results += when (result) {
                             is ConnectionState.Connected -> "$host · Connected · ${result.deviceId}"
                             is ConnectionState.Error -> "$host · ${result.code}: ${result.message}"
@@ -1688,7 +1691,7 @@ class SettingsViewModel(
             }
             
             ConnectionPreferences.saveConnectionMode(context, prefMode)
-            if (currentState.usesLan) ConnectionPreferences.saveAdditionalLanIps(context, currentState.additionalLanIps)
+            if (currentState.usesLan) ConnectionPreferences.saveAdditionalEndpoints(context, currentState.additionalEndpoints)
             
             // Save mode-specific configuration
             when (currentState.selectedMode) {

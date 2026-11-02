@@ -1,5 +1,6 @@
 package com.sunmi.tapro.taplink.demo.ui.screens.settings
 
+import com.sunmi.tapro.taplink.demo.model.LanEndpoint
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -8,6 +9,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Cable
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Cloud
@@ -219,14 +221,10 @@ internal fun ConnectionSectionContent(
             onCableProtocolChange = { onIntent(SettingsIntent.UpdateCableProtocol(it)) }
         )
         ConnectionMode.LAN -> LanConfiguration(
-            ipAddress = state.ipAddress,
-            port = state.port,
             autoReconnect = state.lanAutoReconnect,
             isAutoDiscovering = state.isAutoDiscovering,
             isQrScanning = state.isQrScanning,
-            additionalAddresses = { AdditionalLanAddresses(state, onIntent) },
-            onIpAddressChange = { onIntent(SettingsIntent.UpdateIpAddress(it)) },
-            onPortChange = { onIntent(SettingsIntent.UpdatePort(it)) },
+            addressList = { LanAddressList(state, onIntent) },
             onAutoReconnectChange = { onIntent(SettingsIntent.UpdateLanAutoReconnect(it)) },
             onAutoDiscover = { onIntent(SettingsIntent.AutoDiscoverAndConnect) },
             onScanQr = { onIntent(SettingsIntent.ScanQrAndConnect) }
@@ -349,27 +347,7 @@ fun CrossDeviceConfiguration(
 
         if (state.crossDeviceStrategy == ConnectionPreferences.CrossDeviceStrategy.LAN) {
             Spacer(modifier = Modifier.height(8.dp))
-            OutlinedTextField(
-                value = state.crossDeviceIpAddress,
-                onValueChange = { onIntent(SettingsIntent.UpdateCrossDeviceIpAddress(it)) },
-                label = { Text("IP Address") },
-                modifier = Modifier.fillMaxWidth(),
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                supportingText = { Text("Terminal IP address for LAN strategy") }
-            )
-            Spacer(modifier = Modifier.height(8.dp))
-            OutlinedTextField(
-                value = state.crossDevicePort,
-                onValueChange = { onIntent(SettingsIntent.UpdateCrossDevicePort(it)) },
-                label = { Text("Port") },
-                modifier = Modifier.fillMaxWidth(),
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                supportingText = { Text("Port number for LAN strategy") }
-            )
-            Spacer(modifier = Modifier.height(8.dp))
-            AdditionalLanAddresses(state, onIntent)
+            LanAddressList(state, onIntent)
             LanAutoReconnectSetting(
                 enabled = state.lanAutoReconnect,
                 onEnabledChange = { onIntent(SettingsIntent.UpdateLanAutoReconnect(it)) }
@@ -628,16 +606,47 @@ fun CableConfiguration(
 }
 
 @Composable
-private fun AdditionalLanAddresses(state: SettingsState, onIntent: (SettingsIntent) -> Unit) {
-    OutlinedTextField(
-        value = state.additionalLanIps,
-        onValueChange = { onIntent(SettingsIntent.UpdateAdditionalLanIps(it)) },
-        enabled = !state.isTesting,
-        label = { Text("Additional IP addresses (optional)") },
-        supportingText = { Text("One IPv4 address per line, or separate with commas. All use the port above.") },
-        modifier = Modifier.fillMaxWidth(),
-        maxLines = 4
-    )
+private fun LanAddressList(state: SettingsState, onIntent: (SettingsIntent) -> Unit) {
+    val rows = state.lanEndpoints()
+    fun update(index: Int, endpoint: LanEndpoint) {
+        if (index == 0) {
+            val legacy = state.selectedMode == ConnectionMode.LAN
+            if (endpoint.ip != rows.first().ip) onIntent(if (legacy) SettingsIntent.UpdateIpAddress(endpoint.ip)
+                else SettingsIntent.UpdateCrossDeviceIpAddress(endpoint.ip))
+            if (endpoint.port != rows.first().port) onIntent(if (legacy) SettingsIntent.UpdatePort(endpoint.port)
+                else SettingsIntent.UpdateCrossDevicePort(endpoint.port))
+        } else {
+            val extra = state.additionalEndpoints.toMutableList()
+            extra[index - 1] = endpoint
+            onIntent(SettingsIntent.UpdateAdditionalEndpoints(extra))
+        }
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        rows.forEachIndexed { index, endpoint ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                OutlinedTextField(value = endpoint.ip, onValueChange = { update(index, endpoint.copy(ip = it.trim())) },
+                    label = { Text("IP address") }, singleLine = true, enabled = !state.isTesting,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1.7f))
+                OutlinedTextField(value = endpoint.port, onValueChange = { update(index, endpoint.copy(port = it)) },
+                    label = { Text("Port") }, singleLine = true, enabled = !state.isTesting,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f))
+                if (index > 0) {
+                    IconButton(enabled = !state.isTesting, onClick = {
+                        onIntent(SettingsIntent.UpdateAdditionalEndpoints(state.additionalEndpoints.filterIndexed { i, _ -> i != index - 1 }))
+                    }) { Icon(Icons.Default.Close, contentDescription = "Remove terminal ${index + 1}") }
+                } else {
+                    Spacer(Modifier.width(48.dp))
+                }
+            }
+        }
+        TextButton(enabled = !state.isTesting, onClick = {
+            onIntent(SettingsIntent.UpdateAdditionalEndpoints(state.additionalEndpoints + LanEndpoint()))
+        }) {
+            Icon(Icons.Default.Add, contentDescription = null)
+            Text("Add terminal")
+        }
+    }
     if (state.lanBatchStatus.isNotEmpty()) {
         Text(state.lanBatchStatus, style = MaterialTheme.typography.bodyMedium,
             modifier = Modifier.padding(vertical = 8.dp))
@@ -645,27 +654,19 @@ private fun AdditionalLanAddresses(state: SettingsState, onIntent: (SettingsInte
 }
 
 @Composable
-fun LanConfiguration(
-    ipAddress: String,
-    port: String,
+private fun LanConfiguration(
     autoReconnect: Boolean,
     isAutoDiscovering: Boolean,
     isQrScanning: Boolean,
-    onIpAddressChange: (String) -> Unit,
-    onPortChange: (String) -> Unit,
     onAutoReconnectChange: (Boolean) -> Unit,
     onAutoDiscover: () -> Unit,
     onScanQr: () -> Unit,
-    additionalAddresses: @Composable () -> Unit
+    addressList: @Composable () -> Unit
 ) {
     Column {
         Text("LAN Configuration", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(modifier = Modifier.height(8.dp))
-        OutlinedTextField(value = ipAddress, onValueChange = onIpAddressChange, label = { Text("IP Address") }, placeholder = { Text("") }, modifier = Modifier.fillMaxWidth(), singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), supportingText = { Text("IP address of the payment terminal") })
-        Spacer(modifier = Modifier.height(8.dp))
-        OutlinedTextField(value = port, onValueChange = onPortChange, label = { Text("Port") }, placeholder = { Text("8080") }, modifier = Modifier.fillMaxWidth(), singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), supportingText = { Text("Port number (8443-8463)") })
-        Spacer(modifier = Modifier.height(8.dp))
-        additionalAddresses()
+        addressList()
         LanAutoReconnectSetting(
             enabled = autoReconnect,
             onEnabledChange = onAutoReconnectChange
