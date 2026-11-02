@@ -4,7 +4,7 @@ Updated on 2026-11-02 for SDK multi-terminal production wiring. The current cons
 
 ## Entry point
 
-Open **app-compose → Settings → Diagnostics → SDK request routing test**. The same section is available in portrait and landscape. Connect using the existing connection settings before running a query. Cloud mode disables the Android SDK test controls.
+Open **app-compose → Settings → Connection → SDK request routing test**. The same section is available in portrait and landscape. Connect using the existing connection settings before running a query. Cloud mode disables the Android SDK test controls.
 
 This section queries an existing transaction. It does not create payments, reconnect, initialize the SDK, or modify the order record. The original transaction request ID and optional SN are captured when Query is pressed. Changing the input fields later does not reroute that query.
 
@@ -36,7 +36,7 @@ Tapro's two-copy receipt fix is `e89eaab40`; Tapro's SDK dependency remains unch
 
 ## Multi-terminal flow
 
-Open **Settings → Diagnostics → Connected terminals** after initializing the Android SDK through the existing app settings.
+Open **Settings → Connection → Connected terminals** after initializing the Android SDK through the existing app settings.
 
 1. Enter Tapro A's IP/port and press **Add terminal**; repeat for B. Each successful new-capability LAN handshake registers an independent terminal session.
 2. The list comes from SDK `getConnectedTerminals`, refreshed once per second while this ViewModel is active. It shows SN, connection state, availability and mode. Refresh only reads SDK state; it sends no payment or discovery request.

@@ -23,7 +23,7 @@ import com.sunmi.tapro.taplink.sdk.TaplinkSDK
 // ─── Diagnostics Section ──────────────────────────────────────────────────────
 
 @Composable
-internal fun CheckSectionContent(sdkTestsEnabled: Boolean) {
+internal fun CheckSectionContent() {
     val context = LocalContext.current
     // Version info is computed when this composable is first composed (i.e. when Diagnostics is expanded).
     val taproVersion = remember {
@@ -53,8 +53,6 @@ internal fun CheckSectionContent(sdkTestsEnabled: Boolean) {
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        TerminalTestSection(enabled = sdkTestsEnabled)
-        SdkQueryTestSection(enabled = sdkTestsEnabled)
         Text(
             text = "Check the versions of key components used by this application.",
             style = MaterialTheme.typography.bodySmall,

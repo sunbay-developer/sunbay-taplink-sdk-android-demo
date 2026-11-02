@@ -258,6 +258,11 @@ internal fun ConnectionSectionContent(
     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
     Spacer(modifier = Modifier.height(16.dp))
     SdkSectionContent(state = state, onIntent = onIntent)
+
+    Spacer(modifier = Modifier.height(20.dp))
+    TerminalTestSection(enabled = state.selectedMode != ConnectionMode.CLOUD)
+    Spacer(modifier = Modifier.height(12.dp))
+    SdkQueryTestSection(enabled = state.selectedMode != ConnectionMode.CLOUD)
 }
 
 @Composable
