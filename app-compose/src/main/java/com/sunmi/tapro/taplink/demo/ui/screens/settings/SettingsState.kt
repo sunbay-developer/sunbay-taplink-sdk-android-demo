@@ -56,6 +56,8 @@ data class SettingsState(
     // Cross-Device Configuration (ConnectionMode.CROSS_DEVICE)
     val crossDeviceStrategy: ConnectionPreferences.CrossDeviceStrategy = ConnectionPreferences.CrossDeviceStrategy.LAN,
     val crossDeviceIpAddress: String = "",
+    val additionalLanIps: String = "",
+    val lanBatchStatus: String = "",
     val crossDevicePort: String = "",
     val crossDeviceCableProtocol: ConnectionPreferences.CableProtocol = ConnectionPreferences.CableProtocol.USB_VSP,
     
@@ -191,11 +193,21 @@ data class SettingsState(
     /**
      * Check if IP address format is valid (basic validation)
      */
+    val usesLan: Boolean get() = selectedMode == ConnectionMode.LAN ||
+        (selectedMode == ConnectionMode.CROSS_DEVICE && crossDeviceStrategy == ConnectionPreferences.CrossDeviceStrategy.LAN)
+
+    fun lanHosts(): List<String> {
+        if (!usesLan) return emptyList()
+        val primary = if (selectedMode == ConnectionMode.LAN) ipAddress else crossDeviceIpAddress
+        return (listOf(primary) + additionalLanIps.split(',', '\n')).map { it.trim() }
+            .filter { it.isNotEmpty() }.distinct()
+    }
+
     fun isValidIpAddress(): Boolean = isValidIpAddress(ipAddress)
 
     fun isValidCrossDeviceIpAddress(): Boolean = isValidIpAddress(crossDeviceIpAddress)
 
-    private fun isValidIpAddress(value: String): Boolean {
+    internal fun isValidIpAddress(value: String): Boolean {
         if (value.isBlank()) return false
         val parts = value.split(".")
         if (parts.size != 4) return false

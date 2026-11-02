@@ -15,6 +15,8 @@ import com.sunmi.tapro.taplink.demo.util.TipConfigPreferences
 import com.sunmi.tapro.taplink.sdk.config.ConnectionConfig
 import com.sunmi.tapro.taplink.sdk.enums.AppToAppMode
 import com.sunmi.tapro.taplink.sdk.enums.CrossDeviceStrategy
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -90,7 +92,15 @@ class ConnectionManager(
      * paymentService.connect + ConnectionListener registration) is identical to a
      * normal connect.
      */
-    private fun doConnect(skipSdkInit: Boolean) {
+    private fun doConnect(
+        skipSdkInit: Boolean,
+        lanHost: String? = null,
+        onAttemptResult: ((ConnectionState) -> Unit)? = null
+    ) {
+        fun publish(result: ConnectionState) {
+            _connectionState.value = result
+            onAttemptResult?.invoke(result)
+        }
         // Settings observes the result immediately after reconnect() returns on the main thread.
         scope.launch(Dispatchers.Main.immediate) {
             try {
@@ -121,6 +131,7 @@ class ConnectionManager(
                 // down previous callbacks, which would orphan an in-flight transaction's
                 // traceId -> PaymentCallback mapping and cause Host push events to miss.
                 if (!skipSdkInit && !ensureSdkInitializedForLocalModes()) {
+                    onAttemptResult?.invoke(_connectionState.value)
                     return@launch
                 }
 
@@ -153,6 +164,11 @@ class ConnectionManager(
 
                 // Create connection config based on mode
                 val config = createConnectionConfig(mode)
+                if (lanHost != null) {
+                    check(mode == ConnectionMode.LAN ||
+                        (mode == ConnectionMode.CROSS_DEVICE && config.crossDeviceStrategy == CrossDeviceStrategy.LAN))
+                    config.setHost(lanHost)
+                }
                 
                 // Connect using payment service
                 paymentService.connect(config, object : ConnectionListener {
@@ -168,11 +184,11 @@ class ConnectionManager(
                         if (ConnectionPreferences.isSecondaryDisplayAdEnabled(context)) {
                             paymentService.ensureUsbScreenPlayerReady()
                         }
-                        _connectionState.value = ConnectionState.Connected(
+                        publish(ConnectionState.Connected(
                             mode = mode,
                             deviceId = deviceId,
                             version = taproVersion
-                        )
+                        ))
                     }
                     
                     override fun onDisconnected(reason: String) {
@@ -196,34 +212,34 @@ class ConnectionManager(
                     override fun onError(code: String, message: String) {
                         if (generation != connectionGeneration) return
                         Log.e(TAG, "Connection error - Code: $code, Message: $message")
-                        _connectionState.value = ConnectionState.Error(
+                        publish(ConnectionState.Error(
                             code = code,
                             message = message
-                        )
+                        ))
                     }
                 })
                 
             } catch (e: NoSuchMethodError) {
                 // Handle SDK version mismatch or API incompatibility
                 Log.e(TAG, "SDK API incompatibility detected", e)
-                _connectionState.value = ConnectionState.Error(
+                publish(ConnectionState.Error(
                     code = "SDK_INCOMPATIBLE",
                     message = "SDK version mismatch. Please check SDK integration."
-                )
+                ))
             } catch (e: IllegalStateException) {
                 // Handle configuration errors (e.g., missing LAN IP)
                 Log.e(TAG, "Configuration error", e)
-                _connectionState.value = ConnectionState.Error(
+                publish(ConnectionState.Error(
                     code = "CONFIG_ERROR",
                     message = e.message ?: "Configuration error"
-                )
+                ))
             } catch (e: Exception) {
                 // Handle any other unexpected errors
                 Log.e(TAG, "Connection failed with exception", e)
-                _connectionState.value = ConnectionState.Error(
+                publish(ConnectionState.Error(
                     code = "EXCEPTION",
                     message = e.message ?: "Unknown error"
-                )
+                ))
             }
         }
     }
@@ -508,6 +524,22 @@ class ConnectionManager(
             currentMode = null
             connectCloud(com.sunmi.tapro.taplink.demo.di.DependencyProvider.cloudPaymentService)
         }
+    }
+
+    suspend fun connectLanHost(host: String): ConnectionState? {
+        val result = CompletableDeferred<ConnectionState>()
+        doConnect(skipSdkInit = false, lanHost = host, onAttemptResult = { result.complete(it) })
+        val generation = connectionGeneration
+        val outcome = withTimeoutOrNull(20_000L) { result.await() }
+        if (outcome !is ConnectionState.Connected && generation == connectionGeneration) {
+            paymentServiceProvider(context).getConnectedTerminals({ terminals ->
+                val online = terminals.firstOrNull { it.state == "CONNECTED" }
+                if (online != null && generation == connectionGeneration && _connectionState.value !is ConnectionState.Connected) {
+                    _connectionState.value = ConnectionState.Connected(currentMode ?: ConnectionMode.LAN, online.terminalSn, "")
+                }
+            }, { _, _ -> })
+        }
+        return outcome
     }
 
     /**

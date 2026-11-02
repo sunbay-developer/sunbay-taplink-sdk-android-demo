@@ -15,6 +15,7 @@ sealed class SettingsIntent {
     
     // Configuration Updates
     data class UpdateCableProtocol(val protocol: ConnectionPreferences.CableProtocol) : SettingsIntent()
+    data class UpdateAdditionalLanIps(val value: String) : SettingsIntent()
     data class UpdateIpAddress(val ipAddress: String) : SettingsIntent()
     data class UpdatePort(val port: String) : SettingsIntent()
     data class UpdateLanAutoReconnect(val enabled: Boolean) : SettingsIntent()

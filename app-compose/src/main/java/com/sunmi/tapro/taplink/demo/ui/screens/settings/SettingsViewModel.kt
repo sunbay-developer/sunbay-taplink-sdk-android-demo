@@ -93,6 +93,7 @@ class SettingsViewModel(
             is SettingsIntent.SelectMode -> selectMode(intent.mode)
             is SettingsIntent.UpdateAppToAppMode -> updateAppToAppMode(intent.mode)
             is SettingsIntent.UpdateCableProtocol -> updateCableProtocol(intent.protocol)
+            is SettingsIntent.UpdateAdditionalLanIps -> _state.update { it.copy(additionalLanIps = intent.value, lanBatchStatus = "") }
             is SettingsIntent.UpdateIpAddress -> updateIpAddress(intent.ipAddress)
             is SettingsIntent.UpdatePort -> updatePort(intent.port)
             is SettingsIntent.UpdateLanAutoReconnect ->
@@ -255,6 +256,7 @@ class SettingsViewModel(
                         selectedMode = mode,
                         appToAppMode = savedAppToAppMode,
                         cableProtocol = savedCableProtocol,
+                        additionalLanIps = ConnectionPreferences.additionalLanIps(context),
                         ipAddress = savedIp ?: DEFAULT_IP_ADDRESS,
                         port = savedPort.toString(),
                         crossDeviceStrategy = savedCrossDeviceStrategy,
@@ -1044,7 +1046,8 @@ class SettingsViewModel(
     private fun testConnection() {
         viewModelScope.launch {
             try {
-                _state.update { it.copy(isTesting = true, testResult = null, message = null) }
+                if (_state.value.isTesting) return@launch
+                _state.update { it.copy(isTesting = true, testResult = null, message = null, lanBatchStatus = "") }
 
                 val currentState = _state.value
 
@@ -1053,6 +1056,12 @@ class SettingsViewModel(
                     return@launch
                 }
 
+                val hosts = currentState.lanHosts()
+                val invalid = hosts.firstOrNull { !currentState.isValidIpAddress(it) }
+                if (invalid != null) {
+                    _state.update { it.copy(isTesting = false, lanBatchStatus = "Invalid IPv4 address: $invalid") }
+                    return@launch
+                }
                 // Save settings (mode + mode-specific config) before connecting
                 saveSettingsInternal()
 
@@ -1073,6 +1082,20 @@ class SettingsViewModel(
                     return@launch
                 }
 
+                if (hosts.size > 1) {
+                    val results = mutableListOf<String>()
+                    for (host in hosts) {
+                        _state.update { it.copy(lanBatchStatus = (results + "$host · Connecting…").joinToString("\n")) }
+                        val result = connectionManager.connectLanHost(host)
+                        results += when (result) {
+                            is ConnectionState.Connected -> "$host · Connected · ${result.deviceId}"
+                            is ConnectionState.Error -> "$host · ${result.code}: ${result.message}"
+                            else -> "$host · Timed out"
+                        }
+                    }
+                    _state.update { it.copy(isTesting = false, lanBatchStatus = results.joinToString("\n")) }
+                    return@launch
+                }
                 // ── SDK modes (App-to-App, Cable, LAN) ─────────────────────────────
                 connectionManager.reconnect()
                 val finalState = withTimeoutOrNull(20_000L) {
@@ -1665,6 +1688,7 @@ class SettingsViewModel(
             }
             
             ConnectionPreferences.saveConnectionMode(context, prefMode)
+            if (currentState.usesLan) ConnectionPreferences.saveAdditionalLanIps(context, currentState.additionalLanIps)
             
             // Save mode-specific configuration
             when (currentState.selectedMode) {

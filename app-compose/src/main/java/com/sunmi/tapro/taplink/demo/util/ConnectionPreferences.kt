@@ -83,6 +83,13 @@ object ConnectionPreferences {
         }
     }
 
+    fun additionalLanIps(context: Context): String =
+        getPreferences(context).getString("additional_lan_ips", "").orEmpty()
+
+    fun saveAdditionalLanIps(context: Context, value: String) {
+        getPreferences(context).edit { putString("additional_lan_ips", value) }
+    }
+
     fun saveLanConfig(context: Context, ip: String, port: Int) {
         getPreferences(context).edit {
             putString(KEY_LAN_IP, ip)

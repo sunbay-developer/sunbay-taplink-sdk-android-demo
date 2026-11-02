@@ -8,6 +8,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.AttachMoney
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.*
@@ -175,32 +176,23 @@ private fun TransactionDetailScreenContent(
 
             state.transaction != null -> {
                 // Transaction details content
-                Column(Modifier.fillMaxSize()) {
-                    if (state.transaction.terminalSn != null ||
-                        DependencyProvider.paymentService ===
-                            DependencyProvider.taplinkPaymentService) {
-                        FollowUpTerminalSelector(state) { sn ->
-                            viewModel.handleIntent(TransactionDetailIntent.SelectFollowUpTerminal(sn))
-                        }
-                    }
-                    TransactionDetailContent(
-                        state = state,
-                        onPerformOperation = { operationType ->
-                            viewModel.handleIntent(
-                                TransactionDetailIntent.PerformOperation(
-                                    operationType
-                                )
+                TransactionDetailContent(
+                    state = state,
+                    onPerformOperation = { operationType ->
+                        viewModel.handleIntent(
+                            TransactionDetailIntent.PerformOperation(
+                                operationType
                             )
-                        },
-                        onDismissMessage = {
-                            viewModel.handleIntent(TransactionDetailIntent.DismissMessage)
-                        },
-                        onQueryTransaction = {
-                            viewModel.handleIntent(TransactionDetailIntent.QueryTransaction)
-                        },
-                        viewModel = viewModel
-                    )
-                }
+                        )
+                    },
+                    onDismissMessage = {
+                        viewModel.handleIntent(TransactionDetailIntent.DismissMessage)
+                    },
+                    onQueryTransaction = {
+                        viewModel.handleIntent(TransactionDetailIntent.QueryTransaction)
+                    },
+                    viewModel = viewModel
+                )
             }
 
             else -> {
@@ -234,9 +226,10 @@ private fun FollowUpTerminalSelector(state: TransactionDetailState, select: (Str
     var custom by remember { mutableStateOf(false) }
     var input by remember { mutableStateOf("") }
     val original = state.transaction?.terminalSn ?: "SDK default"
-    Box(Modifier.padding(horizontal = 16.dp)) {
-        OutlinedButton(onClick = { expanded = true }, enabled = !state.isQuerying) {
-            Text("Follow-up terminal: ${state.followUpSnOverride ?: original}")
+    Box {
+        TextButton(onClick = { expanded = true }, enabled = !state.isQuerying) {
+            Text("Follow-up terminal: ${state.followUpSnOverride ?: original}", modifier = Modifier.weight(1f, fill = false))
+            Icon(Icons.Default.ArrowDropDown, contentDescription = null)
         }
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             DropdownMenuItem(text = { Text("Original · $original") }, onClick = {
@@ -285,9 +278,17 @@ private fun TransactionDetailContent(
     val transaction = state.transaction ?: return
     val screenConfig = rememberScreenConfig()
 
+    val terminalSelector: @Composable () -> Unit = {
+        if (transaction.terminalSn != null || DependencyProvider.paymentService === DependencyProvider.taplinkPaymentService) {
+            FollowUpTerminalSelector(state) { sn ->
+                viewModel.handleIntent(TransactionDetailIntent.SelectFollowUpTerminal(sn))
+            }
+        }
+    }
     Box(modifier = Modifier.fillMaxSize()) {
         if (screenConfig.isLandscape) {
             TransactionDetailTableScreen(
+                terminalSelector = terminalSelector,
                 transaction = transaction,
                 orderItems = state.orderItems,
                 isCardInfoExpanded = state.isCardInfoExpanded,
@@ -341,6 +342,7 @@ private fun TransactionDetailContent(
                                           transaction.type != TransactionType.BATCH_CLOSE
                 if (shouldShowOperations) {
                     OperationPanel(
+                        terminalSelector = terminalSelector,
                         availableOperations = state.availableOperations,
                         isQuerying = state.isQuerying,
                         isEnabled = !state.isLoading && !state.isQuerying,

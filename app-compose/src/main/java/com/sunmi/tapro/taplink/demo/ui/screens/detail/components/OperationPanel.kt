@@ -55,6 +55,7 @@ fun OperationPanel(
     labelOverrides: Map<TransactionType, String> = emptyMap(),
     onPerformOperation: (TransactionType) -> Unit,
     onQueryClick: () -> Unit,
+    terminalSelector: @Composable () -> Unit,
     @SuppressLint("ModifierParameter") modifier: Modifier = Modifier
 ) {
     var showActionsDialog by remember { mutableStateOf(false) }
@@ -75,6 +76,7 @@ fun OperationPanel(
             )
         ) {
             Column(modifier = Modifier.padding(16.dp)) {
+                terminalSelector()
                 if (showDirectButton) {
                     if (availableOperations.size == 1) {
                         OutlinedButton(

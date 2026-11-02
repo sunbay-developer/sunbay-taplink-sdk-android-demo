@@ -35,7 +35,8 @@ fun TransactionDetailTableScreen(
     labelOverrides: Map<TransactionType, String>,
     onToggleCardInfo: () -> Unit,
     onPerformOperation: (TransactionType) -> Unit,
-    onQueryTransaction: () -> Unit
+    onQueryTransaction: () -> Unit,
+    terminalSelector: @Composable () -> Unit
 ) {
     Column(modifier = Modifier.fillMaxSize()) {
         TransactionHeader(transaction = transaction, compact = true)
@@ -90,6 +91,7 @@ fun TransactionDetailTableScreen(
                         transaction.type != TransactionType.BATCH_CLOSE
                     if (shouldShowOperations) {
                         OperationPanel(
+                            terminalSelector = terminalSelector,
                             availableOperations = availableOperations,
                             isQuerying = isQuerying,
                             isEnabled = !isLoading && !isQuerying,

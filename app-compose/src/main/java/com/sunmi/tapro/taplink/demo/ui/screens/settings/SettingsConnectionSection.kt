@@ -224,6 +224,7 @@ internal fun ConnectionSectionContent(
             autoReconnect = state.lanAutoReconnect,
             isAutoDiscovering = state.isAutoDiscovering,
             isQrScanning = state.isQrScanning,
+            additionalAddresses = { AdditionalLanAddresses(state, onIntent) },
             onIpAddressChange = { onIntent(SettingsIntent.UpdateIpAddress(it)) },
             onPortChange = { onIntent(SettingsIntent.UpdatePort(it)) },
             onAutoReconnectChange = { onIntent(SettingsIntent.UpdateLanAutoReconnect(it)) },
@@ -368,6 +369,7 @@ fun CrossDeviceConfiguration(
                 supportingText = { Text("Port number for LAN strategy") }
             )
             Spacer(modifier = Modifier.height(8.dp))
+            AdditionalLanAddresses(state, onIntent)
             LanAutoReconnectSetting(
                 enabled = state.lanAutoReconnect,
                 onEnabledChange = { onIntent(SettingsIntent.UpdateLanAutoReconnect(it)) }
@@ -626,6 +628,23 @@ fun CableConfiguration(
 }
 
 @Composable
+private fun AdditionalLanAddresses(state: SettingsState, onIntent: (SettingsIntent) -> Unit) {
+    OutlinedTextField(
+        value = state.additionalLanIps,
+        onValueChange = { onIntent(SettingsIntent.UpdateAdditionalLanIps(it)) },
+        enabled = !state.isTesting,
+        label = { Text("Additional IP addresses (optional)") },
+        supportingText = { Text("One IPv4 address per line, or separate with commas. All use the port above.") },
+        modifier = Modifier.fillMaxWidth(),
+        maxLines = 4
+    )
+    if (state.lanBatchStatus.isNotEmpty()) {
+        Text(state.lanBatchStatus, style = MaterialTheme.typography.bodyMedium,
+            modifier = Modifier.padding(vertical = 8.dp))
+    }
+}
+
+@Composable
 fun LanConfiguration(
     ipAddress: String,
     port: String,
@@ -636,7 +655,8 @@ fun LanConfiguration(
     onPortChange: (String) -> Unit,
     onAutoReconnectChange: (Boolean) -> Unit,
     onAutoDiscover: () -> Unit,
-    onScanQr: () -> Unit
+    onScanQr: () -> Unit,
+    additionalAddresses: @Composable () -> Unit
 ) {
     Column {
         Text("LAN Configuration", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -645,6 +665,7 @@ fun LanConfiguration(
         Spacer(modifier = Modifier.height(8.dp))
         OutlinedTextField(value = port, onValueChange = onPortChange, label = { Text("Port") }, placeholder = { Text("8080") }, modifier = Modifier.fillMaxWidth(), singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), supportingText = { Text("Port number (8443-8463)") })
         Spacer(modifier = Modifier.height(8.dp))
+        additionalAddresses()
         LanAutoReconnectSetting(
             enabled = autoReconnect,
             onEnabledChange = onAutoReconnectChange
