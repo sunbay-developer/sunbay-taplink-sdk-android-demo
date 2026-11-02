@@ -33,3 +33,17 @@ Profile device query: select a terminal in Settings → Profile, then tap Refres
 From Transaction History, open an order on terminal A. The follow-up terminal defaults to the original order. Select B (or enter an unregistered test SN), then query the order. Check the actual response and confirm A's history remains intact. Select Original to query A again. Apply the same selection to referenced refunds, voids, tip adjustments, post-authorizations and incremental authorizations. Each new follow-up record stores its actual target and retains its original order references.
 
 Device verification: on P3 AIR, an existing P3H order initially showed its original SN. Query with TEST-UNKNOWN-SN displayed “Terminal is not registered (Code: 212)”. Selecting Original restored the P3H SN.
+
+### Non-LAN connection audit, 2026-11-02
+
+SDK ea86734, Tapro ca142365f (includes the LAN frame fix), Demo db7f6ac. Local verification only. The Demo AAR SHA-256 was 5eaa0472f96a07a97a7f5a88b442567eee6c915eb0040f292f920dc59c9d5032. Its public API exposes getConnectedTerminals; its ConnectionConfig lacks the N04 session-control switch.
+
+| Mode | Current production path | Local acceptance |
+|---|---|---|
+| On-Device | Tapro LocalTransactionImpl.getExtraInfos returns DeviceProxy.device.getSN() under deviceId. LocalServiceKernel also reports success with an empty map when the Binder metadata call throws. The SDK can deliver unknown and skips verified registration for this transport. | Real SN possible on success; mandatory identity and list/state missing. |
+| Cable | Transport handshakes establish AOA, VSP or RS232 connectivity. No non-LAN signed CONNECT_RESULT from the Host carrying terminalSn and canAcceptTransaction was found. | Identity, list and availability missing. |
+| Sub-Screen | The SDK opens the remote player after the VSP connection. Player success forwards the earlier deviceId. | Player readiness alone does not verify the terminal identity or register its state. |
+
+TaplinkApiImpl registers only a verified LanClientKernel grant. List availability also reads LAN control state. Demo projects the SDK response. The approved Host and SDK N04-AC1 and SDK R7 still need a dual-end implementation and local integration cases covering callback SN, list SN, mode, availability and rejection when identity is missing.
+
+Selected JVM suites passed: SDK 22 tests (mode configuration, protocol selection and LAN control), Host 37 (AOA probe, VSP activation, sub-screen prewarm and terminal info), Demo 9 (directory and SDK request routing). No suite exercised a real non-LAN Host identity grant flowing through the SDK callback and into the Demo list. All three acceptance rows remain open.
