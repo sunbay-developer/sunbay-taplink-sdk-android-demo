@@ -25,7 +25,7 @@ interface PaymentService {
     /** Capture a terminal for this request and all operations on its original transaction. */
     fun forTerminal(terminalSn: String?): PaymentService = this
 
-    fun getConnectedTerminals(onResult: (List<DemoTerminal>) -> Unit, onError: (String, String) -> Unit) {
+    fun getConnectedTerminals(onResult: (List<DemoTerminal>) -> Unit, onError: (String, String) -> Unit, logRequest: Boolean = false) {
         onError("UNSUPPORTED", "Terminal list is unavailable for this service")
     }
     fun disconnectTerminal(terminalSn: String) = Unit

@@ -1,5 +1,8 @@
 package com.sunmi.tapro.taplink.demo.di
 
+import com.sunmi.tapro.taplink.demo.repository.TerminalDirectory
+import com.sunmi.tapro.taplink.demo.service.util.TLog
+import com.sunmi.tapro.taplink.demo.BuildConfig
 import android.app.Application
 import android.content.Context
 import com.fasterxml.jackson.annotation.JsonInclude
@@ -32,7 +35,11 @@ import com.sunmi.tapro.taplink.demo.util.PrintReceiptMapping
  */
 object DependencyProvider {
     val terminalDirectory by lazy {
-        com.sunmi.tapro.taplink.demo.repository.TerminalDirectory(taplinkPaymentService)
+        TerminalDirectory(taplinkPaymentService) { change ->
+            if (BuildConfig.DEBUG) {
+                TLog.Log("TaplinkConnection", "GET_CONNECTED_TERMINALS $change")
+            }
+        }
     }
 
     

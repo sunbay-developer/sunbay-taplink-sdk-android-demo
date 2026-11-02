@@ -33,7 +33,10 @@ data class TerminalDirectoryState(
 }
 
 /** Shared checkout selection; submitted transactions store their own immutable SN. */
-class TerminalDirectory(private val service: PaymentService) {
+class TerminalDirectory(
+    private val service: PaymentService,
+    private val logChange: (String) -> Unit = {}
+) {
     private val generation = AtomicInteger()
     private val mutableState = MutableStateFlow(TerminalDirectoryState())
     val state = mutableState.asStateFlow()
@@ -52,13 +55,37 @@ class TerminalDirectory(private val service: PaymentService) {
         }
     }
 
-    fun refresh() {
+    fun refresh(manual: Boolean = false) {
         val request = generation.incrementAndGet()
         service.getConnectedTerminals({ devices ->
-            if (request == generation.get()) mutableState.update { it.refreshed(devices) }
+            applySnapshot(request, devices, null, manual)
         }, { code, message ->
-            if (request == generation.get()) mutableState.update { it.copy(error = "$code: $message") }
-        })
+            applySnapshot(request, emptyList(), "$code: $message", manual)
+        }, logRequest = manual)
+    }
+
+    @Synchronized
+    private fun applySnapshot(request: Int, devices: List<DemoTerminal>, error: String?, manual: Boolean) {
+        if (request != generation.get()) return
+        val previous = state.value
+        if (error != null) {
+            mutableState.update { it.copy(error = error) }
+            if (!manual && error != previous.error) logChange("ERROR $error")
+            return
+        }
+        mutableState.update { it.refreshed(devices) }
+        if (manual || previous.terminals == devices) return
+        val before = previous.terminals.associateBy { it.terminalSn }
+        val after = devices.associateBy { it.terminalSn }
+        for (sn in before.keys + after.keys) {
+            val old = before[sn]
+            val new = after[sn]
+            if (old == new) continue
+            fun summary(device: DemoTerminal?) = device?.let {
+                "${it.state}/${it.availability} (${it.modes.joinToString()})"
+            } ?: "absent"
+            logChange("$sn: ${summary(old)} -> ${summary(new)}")
+        }
     }
 
     fun disconnect(sn: String) {

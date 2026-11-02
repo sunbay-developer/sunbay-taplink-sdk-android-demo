@@ -227,7 +227,7 @@ private fun FollowUpTerminalSelector(state: TransactionDetailState, select: (Str
     var input by remember { mutableStateOf("") }
     val original = state.transaction?.terminalSn ?: "SDK default"
     Box {
-        TextButton(onClick = { expanded = true }, enabled = !state.isQuerying) {
+        TextButton(onClick = { DependencyProvider.terminalDirectory.refresh(); expanded = true }, enabled = !state.isQuerying) {
             Text("Follow-up terminal: ${state.followUpSnOverride ?: original}", modifier = Modifier.weight(1f, fill = false))
             Icon(Icons.Default.ArrowDropDown, contentDescription = null)
         }

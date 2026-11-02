@@ -180,7 +180,6 @@ class ConnectionManager(
                                 mode == ConnectionMode.CROSS_DEVICE && config.crossDeviceStrategy == CrossDeviceStrategy.LAN)) {
                             directory.bind(LanEndpoint(host, port.toString()), deviceId)
                         }
-                        directory.refresh()
                         Log.d(TAG, "Connected successfully - Device: $deviceId, Version: $taproVersion")
                         // 仅在 Settings 开启副屏时请求播放器就绪。
                         if (ConnectionPreferences.isSecondaryDisplayAdEnabled(context)) {

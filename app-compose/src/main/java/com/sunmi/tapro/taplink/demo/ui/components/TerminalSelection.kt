@@ -15,13 +15,19 @@ import com.sunmi.tapro.taplink.demo.util.ConnectionPreferences.ConnectionMode
 import kotlinx.coroutines.delay
 
 @Composable
-internal fun observeTerminals(): com.sunmi.tapro.taplink.demo.repository.TerminalDirectoryState {
+internal fun observeTerminals(pollAvailability: Boolean = false): com.sunmi.tapro.taplink.demo.repository.TerminalDirectoryState {
     val directory = DependencyProvider.terminalDirectory
     val state by directory.state.collectAsStateWithLifecycle()
     val owner = LocalLifecycleOwner.current
-    LaunchedEffect(owner) {
+    LaunchedEffect(owner, pollAvailability) {
         owner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-            while (true) { directory.refresh(); delay(1000) }
+            directory.refresh()
+            if (pollAvailability) {
+                while (true) {
+                    delay(1000)
+                    directory.refresh()
+                }
+            }
         }
     }
     return state
@@ -34,7 +40,7 @@ fun TerminalSelection(enabled: Boolean = true) {
     var expanded by remember { mutableStateOf(false) }
     if (state.terminals.size > 1) {
         Box(Modifier.fillMaxWidth()) {
-            OutlinedButton(onClick = { expanded = true }, enabled = enabled, modifier = Modifier.fillMaxWidth()) {
+            OutlinedButton(onClick = { DependencyProvider.terminalDirectory.refresh(); expanded = true }, enabled = enabled, modifier = Modifier.fillMaxWidth()) {
                 Text("Payment terminal: ${state.selectedSn.orEmpty()}")
             }
             DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
@@ -51,13 +57,13 @@ fun TerminalSelection(enabled: Boolean = true) {
 
 @Composable
 fun ConnectedDevicesSection() {
-    val state = observeTerminals()
+    val state = observeTerminals(pollAvailability = true)
     val directory = DependencyProvider.terminalDirectory
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Connected devices", style = MaterialTheme.typography.titleMedium)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TextButton(onClick = directory::refresh) { Text("Refresh") }
+                TextButton(onClick = { directory.refresh(manual = true) }) { Text("Refresh") }
                 TextButton(onClick = directory::disconnectAll) { Text("Disconnect all") }
             }
             state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }

@@ -1,5 +1,7 @@
 package com.sunmi.tapro.taplink.demo.util
 
+import com.sunmi.tapro.taplink.sdk.callback.TerminalConnectionListener
+import com.sunmi.tapro.taplink.demo.di.DependencyProvider
 import android.content.Context
 import android.util.Log
 import com.sunmi.tapro.taplink.demo.service.TaplinkPaymentService
@@ -23,6 +25,20 @@ object TaplinkSdkInitializer {
     )
 
     @Volatile private var initialized = false
+
+    private val terminalListener = TerminalConnectionListener {
+        DependencyProvider.terminalDirectory.refresh()
+    }
+    private var observingTerminalEvents = false
+
+    @Synchronized
+    fun observeTerminalEvents(enabled: Boolean) {
+        observingTerminalEvents = enabled
+        if (!initialized) return
+        val sdk = TaplinkSDK.getInstance()
+        if (enabled) sdk.addTerminalConnectionListener(terminalListener)
+        else sdk.removeTerminalConnectionListener(terminalListener)
+    }
 
     @Synchronized
     fun ensureInitialized(context: Context): Boolean = initialized || initFromPreferences(context)
@@ -78,6 +94,8 @@ object TaplinkSdkInitializer {
 
             Log.d(TAG, "=== Calling TaplinkSDK.init() ===")
             TaplinkSDK.init(context, taplinkConfig)
+            // SDK initialization clears previous listener registrations.
+            if (observingTerminalEvents) TaplinkSDK.getInstance().addTerminalConnectionListener(terminalListener)
             TaplinkPaymentService.getInstance()
                 .setRequestTimeoutMillis(requestTimeoutMillis?.toLong())
 

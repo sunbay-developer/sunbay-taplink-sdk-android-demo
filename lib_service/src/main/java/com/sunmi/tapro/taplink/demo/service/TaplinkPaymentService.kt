@@ -205,17 +205,17 @@ class TaplinkPaymentService(
         else sdkProvider().getTerminalInfo(terminalSn, sdkCallback)
     }
 
-    override fun getConnectedTerminals(onResult: (List<DemoTerminal>) -> Unit, onError: (String, String) -> Unit) {
-        val operation = connectionRequest("GET_CONNECTED_TERMINALS")
+    override fun getConnectedTerminals(onResult: (List<DemoTerminal>) -> Unit, onError: (String, String) -> Unit, logRequest: Boolean) {
+        val operation = if (logRequest) connectionRequest("GET_CONNECTED_TERMINALS") else null
         sdkProvider().getConnectedTerminals(object : com.sunmi.tapro.taplink.sdk.callback.ConnectedTerminalsListener {
             override fun onResult(terminals: List<com.sunmi.tapro.taplink.sdk.model.ConnectedTerminal>) {
                 val devices = terminals.map { DemoTerminal(it.terminalSn, it.state.name, it.availability.name,
                     it.connections.map { connection -> connection.mode }) }
-                connectionLog(operation, "RESP $devices")
+                operation?.let { connectionLog(it, "RESP $devices") }
                 onResult(devices)
             }
             override fun onError(error: SdkConnectionError) {
-                connectionLog(operation, "ERROR ${error.code}: ${error.message}")
+                operation?.let { connectionLog(it, "ERROR ${error.code}: ${error.message}") }
                 onError(error.code, error.message)
             }
         })

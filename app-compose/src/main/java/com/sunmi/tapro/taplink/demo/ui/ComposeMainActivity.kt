@@ -1,5 +1,6 @@
 package com.sunmi.tapro.taplink.demo.ui
 
+import com.sunmi.tapro.taplink.demo.util.TaplinkSdkInitializer
 import android.content.pm.ActivityInfo
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -110,6 +111,16 @@ class ComposeMainActivity : ComponentActivity() {
             }
         }
     }
+    override fun onStart() {
+        super.onStart()
+        TaplinkSdkInitializer.observeTerminalEvents(true)
+    }
+
+    override fun onStop() {
+        TaplinkSdkInitializer.observeTerminalEvents(false)
+        super.onStop()
+    }
+
     override fun onDestroy() {
         if (isFinishing) {
             DependencyProvider.taplinkPaymentService.releaseConnections()

@@ -31,6 +31,44 @@ class TerminalDirectoryTest {
         assertNull(chosen.refreshed(emptyList()).selectedSn)
     }
 
+    @Test fun automaticSnapshotsLogOnlyChangesAndNewErrorsWhileManualRefreshRequestsFullLogs() {
+        val changes = mutableListOf<String>()
+        val flags = mutableListOf<Boolean>()
+        var devices = listOf(device("A"), device("B"))
+        var error: String? = null
+        val service = Proxy.newProxyInstance(PaymentService::class.java.classLoader, arrayOf(PaymentService::class.java)) { _, _, args ->
+            flags += args[2] as Boolean
+            @Suppress("UNCHECKED_CAST")
+            val success = args[0] as (List<DemoTerminal>) -> Unit
+            @Suppress("UNCHECKED_CAST")
+            val failure = args[1] as (String, String) -> Unit
+            error?.let { failure("T01", it) } ?: success(devices)
+        } as PaymentService
+        val directory = TerminalDirectory(service, changes::add)
+        directory.refresh()
+        assertEquals(2, changes.size)
+        changes.clear()
+        directory.refresh()
+        devices = devices.reversed()
+        directory.refresh()
+        directory.refresh(manual = true)
+        assertEquals(listOf(false, false, false, true), flags)
+        assertTrue(changes.isEmpty())
+        devices = listOf(device("A").copy(availability = "BUSY"))
+        directory.refresh()
+        assertTrue(changes.any { "READY" in it && "BUSY" in it })
+        assertTrue(changes.any { it.startsWith("B:") && it.endsWith("absent") })
+        changes.clear()
+        error = "not initialized"
+        repeat(3) { directory.refresh() }
+        assertEquals(listOf("ERROR T01: not initialized"), changes)
+        error = null
+        directory.refresh()
+        error = "not initialized"
+        directory.refresh()
+        assertEquals(2, changes.size)
+    }
+
     @Test fun disconnectOneKeepsOtherAndLateListCannotRestoreDisconnectedDevice() {
         val pending = mutableListOf<(List<DemoTerminal>) -> Unit>()
         val disconnected = mutableListOf<String>()
