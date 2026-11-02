@@ -59,6 +59,7 @@ class TransactionDetailViewModel(
      */
     fun handleIntent(intent: TransactionDetailIntent) {
         when (intent) {
+            is TransactionDetailIntent.SelectFollowUpTerminal -> _state.update { it.copy(followUpSnOverride = intent.terminalSn) }
             is TransactionDetailIntent.LoadTransaction -> loadTransaction(intent.transactionId)
             is TransactionDetailIntent.PerformOperation -> performOperation(intent.operationType)
             is TransactionDetailIntent.ShowOperationDialog -> showOperationDialog(intent.operationType)
@@ -85,7 +86,13 @@ class TransactionDetailViewModel(
      * Fetches transaction from repository and calculates available operations
      */
     private fun loadTransaction(transactionId: String) {
-        _state.update { it.copy(isLoading = true, transactionId = transactionId) }
+        _state.update { current ->
+            current.copy(
+                isLoading = true,
+                transactionId = transactionId,
+                followUpSnOverride = if (current.transactionId == transactionId) current.followUpSnOverride else null
+            )
+        }
         
         viewModelScope.launch {
             try {
@@ -243,7 +250,9 @@ class TransactionDetailViewModel(
     }
 
     private fun executeRefundBatch(amount: BigDecimal, requestCount: Int) {
-        val originalTransaction = _state.value.transaction ?: return
+        val detail = _state.value
+        val originalTransaction = detail.transaction ?: return
+        val targetSn = detail.followUpTerminalSn
         if (requestCount !in 2..10) {
             showInvalidRefundBatchMessage("Refund request count must be between 2 and 10")
             return
@@ -306,7 +315,7 @@ class TransactionDetailViewModel(
                     val transactionRequestId = generateUniqueTransactionRequestId()
                     val description = "Refund ${index + 1}/$requestCount for ${originalTransaction.type.name}"
                     val refundTransaction = Transaction(
-                        terminalSn = originalTransaction.terminalSn,
+                        terminalSn = targetSn,
                         transactionRequestId = transactionRequestId,
                         referenceOrderId = referenceOrderId,
                         type = TransactionType.REFUND,
@@ -324,7 +333,7 @@ class TransactionDetailViewModel(
                     transactionRepository.addTransaction(refundTransaction)
                     add(transactionRequestId)
                     try {
-                        DependencyProvider.serviceForTransaction(originalTransaction.terminalSn, paymentService).executeRefund(
+                        DependencyProvider.serviceForTransaction(targetSn, paymentService).executeRefund(
                             referenceOrderId = referenceOrderId,
                             transactionRequestId = transactionRequestId,
                             originalTransactionId = originalTransaction.transactionId.orEmpty(),
@@ -412,7 +421,9 @@ class TransactionDetailViewModel(
         taxAmount: BigDecimal? = null,
         surchargeAmount: BigDecimal? = null
     ) {
-        val originalTransaction = _state.value.transaction ?: return
+        val detail = _state.value
+        val originalTransaction = detail.transaction ?: return
+        val targetSn = detail.followUpTerminalSn
         // Use display amount (order + tip etc.) so progress screen and APIs use correct total
         val originalDisplayAmount = originalTransaction.getDisplayAmount()
         
@@ -473,7 +484,7 @@ class TransactionDetailViewModel(
                 
                 // Create new transaction record
                 val newTransaction = Transaction(
-                    terminalSn = originalTransaction.terminalSn,
+                    terminalSn = targetSn,
                     transactionRequestId = transactionRequestId,
                     referenceOrderId = referenceOrderId,
                     type = operationType,
@@ -529,7 +540,7 @@ class TransactionDetailViewModel(
                         // so the terminal routes to the QR refund flow.
                         val refundPaymentCategory = resolveRefundPaymentCategory(originalTransaction)
 
-                        DependencyProvider.serviceForTransaction(originalTransaction.terminalSn, paymentService).executeRefund(
+                        DependencyProvider.serviceForTransaction(targetSn, paymentService).executeRefund(
                             referenceOrderId = referenceOrderId,
                             transactionRequestId = transactionRequestId,
                             originalTransactionId = originalTransactionId,
@@ -544,7 +555,7 @@ class TransactionDetailViewModel(
                         )
                     }
                     TransactionType.VOID -> {
-                        DependencyProvider.serviceForTransaction(originalTransaction.terminalSn, paymentService).executeVoid(
+                        DependencyProvider.serviceForTransaction(targetSn, paymentService).executeVoid(
                             referenceOrderId = referenceOrderId,
                             transactionRequestId = transactionRequestId,
                             originalTransactionId = originalTransactionId,
@@ -554,7 +565,7 @@ class TransactionDetailViewModel(
                         )
                     }
                     TransactionType.TIP_ADJUST -> {
-                        DependencyProvider.serviceForTransaction(originalTransaction.terminalSn, paymentService).executeTipAdjust(
+                        DependencyProvider.serviceForTransaction(targetSn, paymentService).executeTipAdjust(
                             referenceOrderId = referenceOrderId,
                             transactionRequestId = transactionRequestId,
                             originalTransactionId = originalTransactionId,
@@ -568,7 +579,7 @@ class TransactionDetailViewModel(
                         val tipConfig = com.sunmi.tapro.taplink.demo.util.TipConfigBuilder.buildFromPreferences(
                             DependencyProvider.requireContext()
                         )
-                        DependencyProvider.serviceForTransaction(originalTransaction.terminalSn, paymentService).executePostAuth(
+                        DependencyProvider.serviceForTransaction(targetSn, paymentService).executePostAuth(
                             referenceOrderId = referenceOrderId,
                             transactionRequestId = transactionRequestId,
                             originalTransactionId = originalTransactionId,
@@ -584,7 +595,7 @@ class TransactionDetailViewModel(
                         )
                     }
                     TransactionType.INCREMENT_AUTH -> {
-                        DependencyProvider.serviceForTransaction(originalTransaction.terminalSn, paymentService).executeIncrementalAuth(
+                        DependencyProvider.serviceForTransaction(targetSn, paymentService).executeIncrementalAuth(
                             referenceOrderId = referenceOrderId,
                             transactionRequestId = transactionRequestId,
                             originalTransactionId = originalTransactionId,
@@ -842,7 +853,9 @@ class TransactionDetailViewModel(
      * Uses the transaction request ID to query the current status
      */
     private fun queryTransaction() {
-        val transaction = _state.value.transaction ?: return
+        val detail = _state.value
+        val transaction = detail.transaction ?: return
+        val targetSn = detail.followUpTerminalSn
         
         _state.update {
             it.copy(
@@ -861,6 +874,18 @@ class TransactionDetailViewModel(
                 val callback = object : PaymentCallback {
                     override fun onSuccess(result: PaymentResult) {
                         viewModelScope.launch {
+                            if (targetSn != transaction.terminalSn) {
+                                _state.update {
+                                    it.copy(isQuerying = false, message = Message(
+                                        type = if (result.isFailed()) MessageType.ERROR else MessageType.INFO,
+                                        title = "Query result · $targetSn",
+                                        content = "${result.code}: ${result.message}" +
+                                            (result.transactionStatus?.let { status -> " ($status)" } ?: ""),
+                                        actions = listOf(MessageAction.DISMISS)
+                                    ))
+                                }
+                                return@launch
+                            }
                             // If the query itself was rejected (e.g. API not permitted),
                             // do NOT update the original transaction status
                             if (result.isFailed() && result.transactionId == null) {
@@ -945,7 +970,7 @@ class TransactionDetailViewModel(
                                     message = Message(
                                         type = MessageType.ERROR,
                                         title = "Query Failed",
-                                        content = "Failed to query transaction: $message (Code: $code)",
+                                        content = "Query on ${targetSn ?: "SDK default"} failed: $message (Code: $code)",
                                         actions = listOf(MessageAction.RETRY, MessageAction.DISMISS)
                                     )
                                 )
@@ -970,7 +995,7 @@ class TransactionDetailViewModel(
                 }
                 
                 // Query using transaction request ID
-                DependencyProvider.serviceForTransaction(transaction.terminalSn, paymentService).executeQuery(
+                DependencyProvider.serviceForTransaction(targetSn, paymentService).executeQuery(
                     transactionRequestId = transaction.transactionRequestId,
                     callback = callback
                 )

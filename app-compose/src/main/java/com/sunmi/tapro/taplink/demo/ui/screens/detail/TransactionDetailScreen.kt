@@ -1,5 +1,7 @@
 package com.sunmi.tapro.taplink.demo.ui.screens.detail
 
+import com.sunmi.tapro.taplink.demo.di.DependencyProvider
+import com.sunmi.tapro.taplink.demo.ui.components.observeTerminals
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
@@ -173,23 +175,32 @@ private fun TransactionDetailScreenContent(
 
             state.transaction != null -> {
                 // Transaction details content
-                TransactionDetailContent(
-                    state = state,
-                    onPerformOperation = { operationType ->
-                        viewModel.handleIntent(
-                            TransactionDetailIntent.PerformOperation(
-                                operationType
+                Column(Modifier.fillMaxSize()) {
+                    if (state.transaction.terminalSn != null ||
+                        DependencyProvider.paymentService ===
+                            DependencyProvider.taplinkPaymentService) {
+                        FollowUpTerminalSelector(state) { sn ->
+                            viewModel.handleIntent(TransactionDetailIntent.SelectFollowUpTerminal(sn))
+                        }
+                    }
+                    TransactionDetailContent(
+                        state = state,
+                        onPerformOperation = { operationType ->
+                            viewModel.handleIntent(
+                                TransactionDetailIntent.PerformOperation(
+                                    operationType
+                                )
                             )
-                        )
-                    },
-                    onDismissMessage = {
-                        viewModel.handleIntent(TransactionDetailIntent.DismissMessage)
-                    },
-                    onQueryTransaction = {
-                        viewModel.handleIntent(TransactionDetailIntent.QueryTransaction)
-                    },
-                    viewModel = viewModel
-                )
+                        },
+                        onDismissMessage = {
+                            viewModel.handleIntent(TransactionDetailIntent.DismissMessage)
+                        },
+                        onQueryTransaction = {
+                            viewModel.handleIntent(TransactionDetailIntent.QueryTransaction)
+                        },
+                        viewModel = viewModel
+                    )
+                }
             }
 
             else -> {
@@ -213,6 +224,47 @@ private fun TransactionDetailScreenContent(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun FollowUpTerminalSelector(state: TransactionDetailState, select: (String?) -> Unit) {
+    val devices = observeTerminals().terminals
+    var expanded by remember { mutableStateOf(false) }
+    var custom by remember { mutableStateOf(false) }
+    var input by remember { mutableStateOf("") }
+    val original = state.transaction?.terminalSn ?: "SDK default"
+    Box(Modifier.padding(horizontal = 16.dp)) {
+        OutlinedButton(onClick = { expanded = true }, enabled = !state.isQuerying) {
+            Text("Follow-up terminal: ${state.followUpSnOverride ?: original}")
+        }
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            DropdownMenuItem(text = { Text("Original · $original") }, onClick = {
+                select(null)
+                expanded = false
+            })
+            devices.filter { it.terminalSn != state.transaction?.terminalSn }.forEach { device ->
+                DropdownMenuItem(text = { Text(device.terminalSn) }, onClick = {
+                    select(device.terminalSn)
+                    expanded = false
+                })
+            }
+            DropdownMenuItem(text = { Text("Enter a test SN…") }, onClick = {
+                input = state.followUpSnOverride.orEmpty()
+                expanded = false
+                custom = true
+            })
+        }
+    }
+    if (custom) {
+        AlertDialog(onDismissRequest = { custom = false }, title = { Text("Test terminal SN") },
+            text = { OutlinedTextField(value = input, onValueChange = { input = it },
+                label = { Text("Terminal SN") }, singleLine = true) },
+            confirmButton = { TextButton(enabled = input.isNotBlank(), onClick = {
+                select(input.trim())
+                custom = false
+            }) { Text("Use SN") } },
+            dismissButton = { TextButton(onClick = { custom = false }) { Text("Cancel") } })
     }
 }
 

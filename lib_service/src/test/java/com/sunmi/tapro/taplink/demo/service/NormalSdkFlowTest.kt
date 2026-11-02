@@ -17,6 +17,21 @@ class NormalSdkFlowTest {
         override fun onFailure(code: String, message: String) = Unit
     }
 
+    @Test fun detailOverrideTargetsAnotherTerminalWithOriginalOrderReferences() {
+        val sent = mutableListOf<Any>()
+        val target = TaplinkPaymentService(dispatch = { request, _ -> sent += request }).forTerminal("B")
+        target.executeQuery("REQ-A", callback)
+        target.executeRefund("ORDER-A", "REFUND-B", "TX-A", "REQ-A", BigDecimal.ONE,
+            "USD", "Refund", null, callback = callback)
+        val query = sent[0] as QueryRequest
+        assertEquals("B", query.terminalSn)
+        assertEquals("REQ-A", query.transactionRequestId)
+        val refund = sent[1] as RefundRequest
+        assertEquals("B", refund.terminalSn)
+        assertEquals("TX-A", refund.originalTransactionId)
+        assertNull(refund.originalTransactionRequestId)
+    }
+
     @Test fun terminalInfoRoutesToSelectedSnOrUsesLegacyOverload() {
         val targets = mutableListOf<String?>()
         val sdk = Proxy.newProxyInstance(TaplinkApi::class.java.classLoader, arrayOf(TaplinkApi::class.java)) { _, method, args ->
