@@ -43,7 +43,7 @@ sealed class SettingsIntent {
     object ApplySdkConfig : SettingsIntent()
 
     // Connected TaPro profile
-    object RefreshProfile : SettingsIntent()
+    data class RefreshProfile(val terminalSn: String?) : SettingsIntent()
 
     // Cloud Configuration
     data class UpdateCloudApiKey(val apiKey: String) : SettingsIntent()

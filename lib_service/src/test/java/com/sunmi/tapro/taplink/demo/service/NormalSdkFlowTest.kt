@@ -17,6 +17,24 @@ class NormalSdkFlowTest {
         override fun onFailure(code: String, message: String) = Unit
     }
 
+    @Test fun terminalInfoRoutesToSelectedSnOrUsesLegacyOverload() {
+        val targets = mutableListOf<String?>()
+        val sdk = Proxy.newProxyInstance(TaplinkApi::class.java.classLoader, arrayOf(TaplinkApi::class.java)) { _, method, args ->
+            assertEquals("getTerminalInfo", method.name)
+            targets.add(if (args.size == 2) args[0] as String else null)
+            null
+        } as TaplinkApi
+        val service = TaplinkPaymentService(sdkProvider = { sdk })
+        val listener = object : TerminalInfoCallback {
+            override fun onSuccess(info: TerminalInfo) = Unit
+            override fun onFailure(code: String, message: String) = Unit
+        }
+        service.forTerminal("B").getTerminalInfo(listener)
+        service.forTerminal("A").getTerminalInfo(listener)
+        service.getTerminalInfo(listener)
+        assertEquals(listOf("B", "A", null), targets)
+    }
+
     @Test fun normalSaleQueryAbortStayOnOriginalTerminalAfterAnotherCheckout() {
         val sent = mutableListOf<Pair<String, Any>>()
         val root = TaplinkPaymentService(dispatch = { request, _ -> sent += request.javaClass.simpleName to request })

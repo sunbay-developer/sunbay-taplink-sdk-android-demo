@@ -15,7 +15,7 @@ import com.sunmi.tapro.taplink.demo.util.ConnectionPreferences.ConnectionMode
 import kotlinx.coroutines.delay
 
 @Composable
-private fun observeTerminals(): com.sunmi.tapro.taplink.demo.repository.TerminalDirectoryState {
+internal fun observeTerminals(): com.sunmi.tapro.taplink.demo.repository.TerminalDirectoryState {
     val directory = DependencyProvider.terminalDirectory
     val state by directory.state.collectAsStateWithLifecycle()
     val owner = LocalLifecycleOwner.current

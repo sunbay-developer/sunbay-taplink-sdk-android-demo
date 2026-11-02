@@ -121,7 +121,7 @@ class SettingsViewModel(
                 updateSdkConfigTimeoutSeconds(intent.timeoutSeconds)
             is SettingsIntent.SwitchSdkEnvironment -> switchSdkEnvironment(intent.environment)
             is SettingsIntent.ApplySdkConfig -> applySdkConfig()
-            is SettingsIntent.RefreshProfile -> refreshProfile()
+            is SettingsIntent.RefreshProfile -> refreshProfile(intent.terminalSn)
             is SettingsIntent.UpdateCloudApiKey -> updateCloudApiKey(intent.apiKey)
             is SettingsIntent.UpdateCloudBaseUrl -> updateCloudBaseUrl(intent.baseUrl)
             is SettingsIntent.UpdateCloudTerminalSn -> updateCloudTerminalSn(intent.terminalSn)
@@ -1399,7 +1399,7 @@ class SettingsViewModel(
         }
     }
 
-    private fun refreshProfile() {
+    private fun refreshProfile(terminalSn: String?) {
         viewModelScope.launch {
             _state.update { it.copy(isProfileLoading = true, message = null) }
 
@@ -1421,18 +1421,9 @@ class SettingsViewModel(
                 saveSettingsInternal()
                 connectionManager.connect()
 
-                var seenConnecting = false
                 val connectionResult = withTimeoutOrNull(20_000L) {
-                    connectionManager.connectionState.first { connectionState ->
-                        when (connectionState) {
-                            is ConnectionState.Connecting -> {
-                                seenConnecting = true
-                                false
-                            }
-                            is ConnectionState.Connected,
-                            is ConnectionState.Error -> seenConnecting
-                            ConnectionState.Disconnected -> false
-                        }
+                    connectionManager.connectionState.first {
+                        it is ConnectionState.Connected || it is ConnectionState.Error
                     }
                 }
 
@@ -1455,12 +1446,12 @@ class SettingsViewModel(
                 }
             }
 
-            queryTerminalInfo()
+            queryTerminalInfo(terminalSn)
         }
     }
 
-    private fun queryTerminalInfo() {
-        DependencyProvider.paymentService.getTerminalInfo(object : TerminalInfoCallback {
+    private fun queryTerminalInfo(terminalSn: String?) {
+        DependencyProvider.paymentService.forTerminal(terminalSn).getTerminalInfo(object : TerminalInfoCallback {
             override fun onSuccess(info: TerminalInfo) {
                 cachedTerminalInfo = info
                 _state.update {

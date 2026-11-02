@@ -148,7 +148,7 @@ class TaplinkPaymentService(
             "GET_TERMINAL_INFO",
             mapOf("action" to "GET_TERMINAL_INFO")
         )
-        getClient().getTerminalInfo(object : SdkTerminalInfoCallback {
+        val sdkCallback = object : SdkTerminalInfoCallback {
             override fun onSuccess(info: com.sunmi.tapro.taplink.sdk.model.response.TerminalInfo) {
                 logSdkResult(info)
                 callback.onSuccess(
@@ -189,7 +189,9 @@ class TaplinkPaymentService(
                 logSdkFailure("GET_TERMINAL_INFO", error)
                 callback.onFailure(error.code, error.message)
             }
-        })
+        }
+        if (terminalSn == null) sdkProvider().getTerminalInfo(sdkCallback)
+        else sdkProvider().getTerminalInfo(terminalSn, sdkCallback)
     }
 
     override fun getConnectedTerminals(onResult: (List<DemoTerminal>) -> Unit, onError: (String, String) -> Unit) {
@@ -210,9 +212,7 @@ class TaplinkPaymentService(
 
     override fun disconnectTerminal(terminalSn: String) { sdkProvider().disconnect(terminalSn) }
 
-    private fun getClient(): com.sunmi.tapro.taplink.sdk.TaplinkClient {
-        return TaplinkSDK.getClient()
-    }
+
 
     private fun buildAmountInfo(
         amount: BigDecimal,

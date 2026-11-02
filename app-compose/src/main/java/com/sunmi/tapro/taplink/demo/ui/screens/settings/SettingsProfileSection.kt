@@ -15,7 +15,10 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.material3.FilterChip
+import com.sunmi.tapro.taplink.demo.ui.components.observeTerminals
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -35,8 +38,24 @@ internal fun ProfileSectionContent(
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
 
+        val terminals = observeTerminals().terminals
+        var selectedSn by rememberSaveable { mutableStateOf<String?>(null) }
+        val targetSn = selectedSn?.takeIf { sn -> terminals.any { it.terminalSn == sn } }
+            ?: terminals.firstOrNull()?.terminalSn
+        if (terminals.isNotEmpty()) {
+            Text("Query terminal", style = MaterialTheme.typography.titleSmall)
+            terminals.forEach { terminal ->
+                FilterChip(
+                    selected = targetSn == terminal.terminalSn,
+                    onClick = { selectedSn = terminal.terminalSn },
+                    enabled = !state.isProfileLoading,
+                    label = { Text(terminal.terminalSn) }
+                )
+            }
+        }
+
         Button(
-            onClick = rememberDebouncedClick { onIntent(SettingsIntent.RefreshProfile) },
+            onClick = rememberDebouncedClick { onIntent(SettingsIntent.RefreshProfile(targetSn)) },
             enabled = !state.isProfileLoading,
             modifier = Modifier.fillMaxWidth()
         ) {
@@ -51,7 +70,7 @@ internal fun ProfileSectionContent(
             Text(if (state.isProfileLoading) "Refreshing Profile" else "Refresh Profile")
         }
 
-        state.terminalInfo?.let { info ->
+        state.terminalInfo?.takeIf { targetSn == null || it.terminal.sn == targetSn }?.let { info ->
             MerchantProfileCard(info)
             DeviceProfileCard(info)
         } ?: Text(
