@@ -21,3 +21,9 @@ Build with an SDK artifact containing the multi-terminal APIs. Run `:app-compose
 - APK build: `:app-compose:assembleDebug` succeeded with the local AAR. The Compose debug APK (1.0.14) SHA-256 was `906d06a2a38b9515f93be4a906b18684dcd0acb4f7658cf37ac30319a8e57076`. The traditional Demo also passed `:app:compileDebugKotlin`.
 - Local regression using the AAR: 5 lib_service tests and 3 app-compose tests passed, with zero failures, errors or skips.
 - Device preflight: ADB detected a P3H and a P3 AIR. Both installed Demo APKs differed from this build. Both installed Tapro APKs reported 0.0.9.0 and differed from the local certificationDev and standaloneDev debug APKs. Device acceptance is pending POS and terminal assignment, Host build identification and payment test setup.
+
+### Connection-only device run
+
+P3 AIR ran the Compose Demo. P3H ran the new standaloneProdDebug Tapro. With Host baseline 6591df317 the Host accepted CONNECT but sent the JSON response as a binary WebSocket frame. The SDK rejected it with PROTOCOL_ERROR. With Host fix 4f2516a4f the callback returned the P3H serial number before any transaction, matching the device serial. Refresh showed CONNECTED / READY / LAN. Disconnecting the device removed its row. Restarting the Demo connected to the same terminal again. The Host codec suite passed all seven tests.
+
+The maintainer requires the new SDK and new Tapro to confirm the real terminalSn before reporting success and expose the connected device through the list API in every connection mode. Only LAN has device evidence here. The current SDK registry is populated by verified LAN control grants. On-device, Cable and Sub-Screen require separate coverage, including callback-to-list consistency. The Demo Cloud service also inherits the unsupported list implementation. Payment tests are outside this device run.
