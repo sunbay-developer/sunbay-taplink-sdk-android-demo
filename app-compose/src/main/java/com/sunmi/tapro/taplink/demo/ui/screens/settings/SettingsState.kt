@@ -58,6 +58,8 @@ data class SettingsState(
     val crossDeviceStrategy: ConnectionPreferences.CrossDeviceStrategy = ConnectionPreferences.CrossDeviceStrategy.LAN,
     val crossDeviceIpAddress: String = "",
     val additionalEndpoints: List<LanEndpoint> = emptyList(),
+    val connectingEndpoint: LanEndpoint? = null,
+    val endpointErrors: Map<LanEndpoint, String> = emptyMap(),
     val lanBatchStatus: String = "",
     val crossDevicePort: String = LanEndpoint().port,
     val crossDeviceCableProtocol: ConnectionPreferences.CableProtocol = ConnectionPreferences.CableProtocol.USB_VSP,

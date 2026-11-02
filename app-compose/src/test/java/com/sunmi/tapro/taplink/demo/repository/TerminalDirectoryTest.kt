@@ -8,6 +8,20 @@ import java.lang.reflect.Proxy
 class TerminalDirectoryTest {
     private fun device(sn: String) = DemoTerminal(sn, "CONNECTED", "READY", listOf("LAN"))
 
+    @Test fun rowsMatchTheVerifiedSnAndPortRegardlessOfSnapshotOrder() {
+        val a = com.sunmi.tapro.taplink.demo.model.LanEndpoint("10.0.0.1", "8443")
+        val b = a.copy(port = "8444")
+        val second = device("B").copy(state = "RECOVERING", availability = "RECOVERING")
+        val state = TerminalDirectoryState().bound(a, "A").bound(b, "B")
+            .refreshed(listOf(second, device("A").copy(availability = "BUSY")))
+        assertEquals("BUSY", state.terminalAt(a)?.availability)
+        assertEquals(second, state.terminalAt(b))
+        val afterDisconnect = state.refreshed(listOf(second))
+        assertNull(afterDisconnect.terminalAt(a))
+        assertEquals(second, afterDisconnect.terminalAt(b))
+        assertNull(state.bound(b, "A").terminalAt(a))
+    }
+
     @Test fun firstDeviceIsDefaultAndAddingAnotherPreservesChoice() {
         val initial = TerminalDirectoryState().refreshed(listOf(device("A"), device("B")))
         assertEquals("A", initial.selectedSn)
@@ -40,7 +54,9 @@ class TerminalDirectoryTest {
         assertEquals("A", directory.targetForNewTransaction())
         directory.select("B")
         directory.refresh() // Delayed pre-disconnect response.
-        directory.disconnect("A")
+        val endpoint = com.sunmi.tapro.taplink.demo.model.LanEndpoint("10.0.0.1")
+        directory.bind(endpoint, "A")
+        directory.disconnectEndpoint(endpoint)
         pending[2](listOf(device("B")))
         pending[1](listOf(device("A"), device("B")))
         assertEquals(listOf("A"), disconnected)

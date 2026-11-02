@@ -72,6 +72,17 @@ class TaplinkPaymentService(
 
     companion object {
         private const val TAG = "TaplinkPaymentService"
+        private val connectionLogSequence = java.util.concurrent.atomic.AtomicLong()
+
+        private fun connectionRequest(action: String, details: String = ""): String {
+            val operation = "$action#${connectionLogSequence.incrementAndGet()}"
+            connectionLog(operation, "REQ $details")
+            return operation
+        }
+
+        private fun connectionLog(operation: String, message: String) {
+            if (BuildConfig.DEBUG) com.sunmi.tapro.taplink.demo.service.util.TLog.Log("TaplinkConnection", "$operation $message")
+        }
         private const val CENTS_TO_DOLLARS_MULTIPLIER = 100
         private const val AMOUNT_DECIMAL_PLACES = 2
 
@@ -195,12 +206,18 @@ class TaplinkPaymentService(
     }
 
     override fun getConnectedTerminals(onResult: (List<DemoTerminal>) -> Unit, onError: (String, String) -> Unit) {
+        val operation = connectionRequest("GET_CONNECTED_TERMINALS")
         sdkProvider().getConnectedTerminals(object : com.sunmi.tapro.taplink.sdk.callback.ConnectedTerminalsListener {
             override fun onResult(terminals: List<com.sunmi.tapro.taplink.sdk.model.ConnectedTerminal>) {
-                onResult(terminals.map { DemoTerminal(it.terminalSn, it.state.name, it.availability.name,
-                    it.connections.map { connection -> connection.mode }) })
+                val devices = terminals.map { DemoTerminal(it.terminalSn, it.state.name, it.availability.name,
+                    it.connections.map { connection -> connection.mode }) }
+                connectionLog(operation, "RESP $devices")
+                onResult(devices)
             }
-            override fun onError(error: SdkConnectionError) { onError(error.code, error.message) }
+            override fun onError(error: SdkConnectionError) {
+                connectionLog(operation, "ERROR ${error.code}: ${error.message}")
+                onError(error.code, error.message)
+            }
         })
     }
 
@@ -210,7 +227,16 @@ class TaplinkPaymentService(
         sdkProvider().removeConnectionListener()
     }
 
-    override fun disconnectTerminal(terminalSn: String) { sdkProvider().disconnect(terminalSn) }
+    override fun disconnectTerminal(terminalSn: String) {
+        val operation = connectionRequest("DISCONNECT", "terminalSn=$terminalSn")
+        try {
+            sdkProvider().disconnect(terminalSn)
+            connectionLog(operation, "RETURN terminalSn=$terminalSn")
+        } catch (e: Exception) {
+            connectionLog(operation, "ERROR terminalSn=$terminalSn ${e.message}")
+            throw e
+        }
+    }
 
 
 
@@ -345,27 +371,32 @@ class TaplinkPaymentService(
 
     override fun connect(connectionConfig: ConnectionConfig, listener: ConnectionListener) {
         this.connectionListener = listener
+        val operation = connectionRequest("CONNECT", "mode=${connectionConfig.connectionMode} host=${connectionConfig.host} port=${connectionConfig.port}")
         logSdkRequest("CONNECT", connectionConfig)
         Log.d(TAG, "Current connection status: connected=${sdkProvider().isConnected()}, connecting=$connecting")
         try {
             sdkProvider().connect(connectionConfig, object : SdkConnectionListener {
                 override fun onConnected(deviceId: String, taproVersion: String) {
                     Log.d(TAG, "SDK_RESULT [CONNECT]: success, deviceId=$deviceId, taproVersion=$taproVersion")
+                    connectionLog(operation, "RESP terminalSn=$deviceId taproVersion=$taproVersion")
                     connecting = false
                     handleConnected(deviceId, taproVersion, listener)
                 }
                 override fun onDisconnected(reason: String) {
                     Log.d(TAG, "SDK_RESULT [CONNECT]: disconnected, reason=$reason")
                     connecting = false
+                    connectionLog(operation, "EVENT disconnected: $reason")
                     handleDisconnected(reason, listener)
                 }
                 override fun onError(error: SdkConnectionError) {
                     Log.e(TAG, "SDK_FAILURE [CONNECT]: $error")
                     connecting = false
+                    connectionLog(operation, "ERROR ${error.code}: ${error.message}")
                     handleConnectionError(error.code, error.message, listener)
                 }
             })
         } catch (e: NoSuchMethodError) {
+            connectionLog(operation, "ERROR ${e.message}")
             Log.e(TAG, "SDK API incompatibility detected", e)
             connecting = false
             handleConnectionError(
@@ -373,6 +404,7 @@ class TaplinkPaymentService(
                 "SDK version mismatch. Please check SDK integration: ${e.message}"
             )
         } catch (e: Exception) {
+            connectionLog(operation, "ERROR ${e.message}")
             Log.e(TAG, "Unexpected error during connection", e)
             connecting = false
             handleConnectionError(
@@ -659,7 +691,9 @@ class TaplinkPaymentService(
     }
 
     override fun disconnect() {
+        val operation = connectionRequest("DISCONNECT_ALL")
         sdkProvider().disconnect()
+        connectionLog(operation, "RETURN")
         handleDisconnected("User initiated disconnection")
     }
 

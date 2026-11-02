@@ -1,5 +1,6 @@
 package com.sunmi.tapro.taplink.demo.ui.screens.settings
 
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.sunmi.tapro.taplink.demo.model.LanEndpoint
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -607,6 +608,8 @@ fun CableConfiguration(
 
 @Composable
 private fun LanAddressList(state: SettingsState, onIntent: (SettingsIntent) -> Unit) {
+    // ConnectedDevicesSection polls the same directory while this screen is visible.
+    val directory by com.sunmi.tapro.taplink.demo.di.DependencyProvider.terminalDirectory.state.collectAsStateWithLifecycle()
     val rows = state.lanEndpoints()
     fun update(index: Int, endpoint: LanEndpoint) {
         if (index == 0) {
@@ -623,20 +626,47 @@ private fun LanAddressList(state: SettingsState, onIntent: (SettingsIntent) -> U
     }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         rows.forEachIndexed { index, endpoint ->
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically) {
-                OutlinedTextField(value = endpoint.ip, onValueChange = { update(index, endpoint.copy(ip = it.trim())) },
-                    label = { Text("IP address") }, singleLine = true, enabled = !state.isTesting,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1.7f))
-                OutlinedTextField(value = endpoint.port, onValueChange = { update(index, endpoint.copy(port = it)) },
-                    label = { Text("Port") }, singleLine = true, enabled = !state.isTesting,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f))
-                if (index > 0) {
-                    IconButton(enabled = !state.isTesting, onClick = {
-                        onIntent(SettingsIntent.UpdateAdditionalEndpoints(state.additionalEndpoints.filterIndexed { i, _ -> i != index - 1 }))
-                    }) { Icon(Icons.Default.Close, contentDescription = "Remove terminal ${index + 1}") }
-                } else {
-                    Spacer(Modifier.width(48.dp))
+            val key = endpoint.normalized()
+            val terminal = directory.terminalAt(endpoint)
+            val editable = terminal == null && !state.isTesting
+            Column {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    OutlinedTextField(value = endpoint.ip, onValueChange = { update(index, endpoint.copy(ip = it.trim())) },
+                        label = { Text("IP address") }, singleLine = true, enabled = editable,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1.7f))
+                    OutlinedTextField(value = endpoint.port, onValueChange = { update(index, endpoint.copy(port = it)) },
+                        label = { Text("Port") }, singleLine = true, enabled = editable,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f))
+                    if (index > 0) {
+                        IconButton(enabled = editable, onClick = {
+                            onIntent(SettingsIntent.UpdateAdditionalEndpoints(state.additionalEndpoints.filterIndexed { i, _ -> i != index - 1 }))
+                        }) { Icon(Icons.Default.Close, contentDescription = "Remove terminal ${index + 1}") }
+                    } else {
+                        Spacer(Modifier.width(48.dp))
+                    }
+                }
+                val status = when {
+                    state.connectingEndpoint == key -> "Connecting…"
+                    directory.error != null -> "Status unavailable: ${directory.error}"
+                    terminal != null -> "${terminal.state} · ${terminal.availability} · ${terminal.modes.joinToString()}"
+                    else -> "Disconnected"
+                }
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(status, style = MaterialTheme.typography.bodySmall)
+                        state.endpointErrors[key]?.let { Text(it, style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error) }
+                        directory.endpointSerials[key]?.let { Text("SN: $it", style = MaterialTheme.typography.bodySmall) }
+                    }
+                    if (terminal != null) {
+                        TextButton(enabled = !state.isTesting, onClick = { onIntent(SettingsIntent.DisconnectEndpoint(endpoint)) }) {
+                            Text("Disconnect")
+                        }
+                    } else {
+                        TextButton(enabled = !state.isTesting && state.isValidIpAddress(endpoint.ip) && endpoint.isValidPort(),
+                            onClick = { onIntent(SettingsIntent.ConnectEndpoint(endpoint)) }) { Text("Connect") }
+                    }
                 }
             }
         }

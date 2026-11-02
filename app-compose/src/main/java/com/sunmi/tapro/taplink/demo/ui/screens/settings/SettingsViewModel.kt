@@ -1,5 +1,6 @@
 package com.sunmi.tapro.taplink.demo.ui.screens.settings
 
+import com.sunmi.tapro.taplink.demo.model.LanEndpoint
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -149,6 +150,16 @@ class SettingsViewModel(
             is SettingsIntent.UpdateStaffTipRecipientId ->
                 updateStaffTipRecipientId(intent.tipRecipientId)
             is SettingsIntent.TestConnection -> testConnection()
+            is SettingsIntent.ConnectEndpoint -> testConnection(intent.endpoint)
+            is SettingsIntent.DisconnectEndpoint -> {
+                val key = intent.endpoint.normalized()
+                try {
+                    DependencyProvider.terminalDirectory.disconnectEndpoint(key)
+                    _state.update { it.copy(endpointErrors = it.endpointErrors - key) }
+                } catch (e: Exception) {
+                    _state.update { it.copy(endpointErrors = it.endpointErrors + (key to (e.message ?: "Disconnect failed"))) }
+                }
+            }
             is SettingsIntent.AutoDiscoverAndConnect -> autoDiscoverAndConnect()
             is SettingsIntent.ScanQrAndConnect -> scanQrAndConnect()
             is SettingsIntent.ExitApplication -> exitApplication()
@@ -1043,7 +1054,7 @@ class SettingsViewModel(
      *   We kick off reconnect() and observe the connectionState Flow until we see a
      *   definitive Connected or Error result, with a 20-second timeout.
      */
-    private fun testConnection() {
+    private fun testConnection(row: LanEndpoint? = null) {
         viewModelScope.launch {
             try {
                 if (_state.value.isTesting) return@launch
@@ -1051,19 +1062,19 @@ class SettingsViewModel(
 
                 val currentState = _state.value
 
-                if (!validateConfiguration(currentState)) {
+                if (row == null && !validateConfiguration(currentState)) {
                     _state.update { it.copy(isTesting = false) }
                     return@launch
                 }
 
-                val rows = currentState.lanEndpoints()
+                val rows = row?.let { listOf(it) } ?: currentState.lanEndpoints()
                 val invalid = rows.indexOfFirst { !currentState.isValidIpAddress(it.ip) || !it.isValidPort() }
                 if (invalid >= 0) {
                     _state.update { it.copy(isTesting = false,
                         lanBatchStatus = "Terminal ${invalid + 1}: enter an IPv4 address and a port from 1 to 65535.") }
                     return@launch
                 }
-                val endpoints = currentState.uniqueLanEndpoints()
+                val endpoints = row?.let { listOf(it) } ?: currentState.uniqueLanEndpoints()
                 // Save settings (mode + mode-specific config) before connecting
                 saveSettingsInternal()
 
@@ -1084,19 +1095,25 @@ class SettingsViewModel(
                     return@launch
                 }
 
-                if (endpoints.size > 1) {
-                    val results = mutableListOf<String>()
-                    for (endpoint in endpoints) {
-                        val host = "${endpoint.ip}:${endpoint.port}"
-                        _state.update { it.copy(lanBatchStatus = (results + "$host · Connecting…").joinToString("\n")) }
-                        val result = connectionManager.connectLanHost(endpoint.ip, endpoint.port.toInt())
-                        results += when (result) {
-                            is ConnectionState.Connected -> "$host · Connected · ${result.deviceId}"
-                            is ConnectionState.Error -> "$host · ${result.code}: ${result.message}"
-                            else -> "$host · Timed out"
+                if (endpoints.isNotEmpty()) {
+                    val directory = DependencyProvider.terminalDirectory
+                    try {
+                        for (item in endpoints) {
+                            val endpoint = item.normalized()
+                            if (directory.state.value.terminalAt(endpoint)?.state == "CONNECTED" && directory.state.value.error == null) continue
+                            _state.update { it.copy(connectingEndpoint = endpoint, endpointErrors = it.endpointErrors - endpoint) }
+                            val result = connectionManager.connectLanHost(endpoint.ip, endpoint.port.toInt())
+                            val failure = when (result) {
+                                is ConnectionState.Connected -> null
+                                is ConnectionState.Error -> "${result.code}: ${result.message}"
+                                else -> "Connection timed out"
+                            }
+                            if (failure != null) _state.update { it.copy(endpointErrors = it.endpointErrors + (endpoint to failure)) }
                         }
+                    } finally {
+                        _state.update { it.copy(connectingEndpoint = null, isTesting = false) }
+                        directory.refresh()
                     }
-                    _state.update { it.copy(isTesting = false, lanBatchStatus = results.joinToString("\n")) }
                     return@launch
                 }
                 // ── SDK modes (App-to-App, Cable, LAN) ─────────────────────────────

@@ -1,5 +1,6 @@
 package com.sunmi.tapro.taplink.demo.repository
 
+import com.sunmi.tapro.taplink.demo.model.LanEndpoint
 import com.sunmi.tapro.taplink.demo.service.DemoTerminal
 import com.sunmi.tapro.taplink.demo.service.PaymentService
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -10,8 +11,19 @@ import java.util.concurrent.atomic.AtomicInteger
 data class TerminalDirectoryState(
     val terminals: List<DemoTerminal> = emptyList(),
     val selectedSn: String? = null,
+    val endpointSerials: Map<LanEndpoint, String> = emptyMap(),
     val error: String? = null
 ) {
+    fun bound(endpoint: LanEndpoint, sn: String): TerminalDirectoryState {
+        if (sn.isBlank() || sn.equals("unknown", ignoreCase = true)) return this
+        return copy(endpointSerials = endpointSerials.filterValues { it != sn } + (endpoint.normalized() to sn))
+    }
+
+    fun terminalAt(endpoint: LanEndpoint): DemoTerminal? {
+        val sn = endpointSerials[endpoint.normalized()] ?: return null
+        return terminals.firstOrNull { it.terminalSn == sn && it.modes.any { mode -> mode.contains("LAN", ignoreCase = true) } }
+    }
+
     fun refreshed(devices: List<DemoTerminal>) = copy(
         terminals = devices,
         selectedSn = selectedSn?.takeIf { sn -> devices.any { it.terminalSn == sn } }
@@ -25,6 +37,14 @@ class TerminalDirectory(private val service: PaymentService) {
     private val generation = AtomicInteger()
     private val mutableState = MutableStateFlow(TerminalDirectoryState())
     val state = mutableState.asStateFlow()
+
+    fun bind(endpoint: LanEndpoint, sn: String) {
+        mutableState.update { it.bound(endpoint, sn) }
+    }
+
+    fun disconnectEndpoint(endpoint: LanEndpoint) {
+        state.value.terminalAt(endpoint)?.let { disconnect(it.terminalSn) }
+    }
 
     fun select(sn: String) {
         mutableState.update { old ->

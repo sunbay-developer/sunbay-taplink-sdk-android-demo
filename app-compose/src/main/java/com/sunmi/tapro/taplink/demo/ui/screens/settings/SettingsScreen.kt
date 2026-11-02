@@ -135,6 +135,7 @@ fun SettingsScreen(
                     sectionTitle = getSectionName(selectedSection),
                     sidebar = {
                         SettingsCategorySidebar(
+                            connectLabel = if (state.usesLan) "Connect all" else "Connect",
                             selectedSection = selectedSection,
                             onSectionSelect = { selectedSection = it },
                             isTesting = state.isTesting,
@@ -234,6 +235,7 @@ private fun getSectionIcon(section: SettingsSection): ImageVector = when (sectio
  */
 @Composable
 private fun SettingsCategorySidebar(
+    connectLabel: String,
     selectedSection: SettingsSection,
     onSectionSelect: (SettingsSection) -> Unit,
     isTesting: Boolean,
@@ -272,7 +274,7 @@ private fun SettingsCategorySidebar(
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                 }
-                Text("Connect")
+                Text(connectLabel)
             }
             Spacer(modifier = Modifier.height(8.dp))
             OutlinedButton(
@@ -478,7 +480,7 @@ private fun PortraitSettingsDetail(
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                 }
-                Text("Connect", style = MaterialTheme.typography.labelLarge)
+                Text(if (state.usesLan) "Connect all" else "Connect", style = MaterialTheme.typography.labelLarge)
             }
             Spacer(modifier = Modifier.height(12.dp))
         }

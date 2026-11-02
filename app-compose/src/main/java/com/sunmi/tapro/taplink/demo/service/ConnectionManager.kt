@@ -1,5 +1,6 @@
 package com.sunmi.tapro.taplink.demo.service
 
+import com.sunmi.tapro.taplink.demo.model.LanEndpoint
 import android.content.Context
 import android.os.SystemClock
 import android.util.Log
@@ -138,7 +139,7 @@ class ConnectionManager(
                 // LAN mode requires a configured IP. If it is missing (e.g. first launch
                 // before the user runs auto-discovery), stay disconnected quietly instead
                 // of surfacing a "LAN IP address not configured" error.
-                if (mode == ConnectionMode.LAN) {
+                if (lanEndpoint == null && mode == ConnectionMode.LAN) {
                     val (lanIp, _) = ConnectionPreferences.getLanConfig(context)
                     if (lanIp.isNullOrBlank()) {
                         Log.d(TAG, "LAN mode selected but no IP configured; skipping auto-connect")
@@ -149,7 +150,7 @@ class ConnectionManager(
                 }
 
                 // CROSS_DEVICE LAN strategy needs a configured host, same rationale as classic LAN.
-                if (mode == ConnectionMode.CROSS_DEVICE) {
+                if (lanEndpoint == null && mode == ConnectionMode.CROSS_DEVICE) {
                     val strategy = ConnectionPreferences.getCrossDeviceStrategy(context)
                     if (strategy == ConnectionPreferences.CrossDeviceStrategy.LAN) {
                         val (crossDeviceIp, _) = ConnectionPreferences.getCrossDeviceLanConfig(context)
@@ -163,14 +164,8 @@ class ConnectionManager(
                 }
 
                 // Create connection config based on mode
-                val config = createConnectionConfig(mode)
-                if (lanEndpoint != null) {
-                    check(mode == ConnectionMode.LAN ||
-                        (mode == ConnectionMode.CROSS_DEVICE && config.crossDeviceStrategy == CrossDeviceStrategy.LAN))
-                    config.setHost(lanEndpoint.first).setPort(lanEndpoint.second)
-                }
-                
-                // Connect using payment service
+                val config = createConnectionConfig(mode, lanEndpoint)
+
                 paymentService.connect(config, object : ConnectionListener {
                     override fun onConnected(deviceId: String, taproVersion: String) {
                         // Ignore if a newer connection has been initiated
@@ -178,7 +173,14 @@ class ConnectionManager(
                             Log.d(TAG, "Ignoring stale onConnected (gen $generation, current $connectionGeneration)")
                             return
                         }
-                        com.sunmi.tapro.taplink.demo.di.DependencyProvider.terminalDirectory.refresh()
+                        val directory = com.sunmi.tapro.taplink.demo.di.DependencyProvider.terminalDirectory
+                        val host = config.host
+                        val port = config.port
+                        if (host != null && port != null && (mode == ConnectionMode.LAN ||
+                                mode == ConnectionMode.CROSS_DEVICE && config.crossDeviceStrategy == CrossDeviceStrategy.LAN)) {
+                            directory.bind(LanEndpoint(host, port.toString()), deviceId)
+                        }
+                        directory.refresh()
                         Log.d(TAG, "Connected successfully - Device: $deviceId, Version: $taproVersion")
                         // 仅在 Settings 开启副屏时请求播放器就绪。
                         if (ConnectionPreferences.isSecondaryDisplayAdEnabled(context)) {
@@ -602,7 +604,7 @@ class ConnectionManager(
     /**
      * Create connection config based on mode
      */
-    private fun createConnectionConfig(mode: ConnectionMode): ConnectionConfig {
+    private fun createConnectionConfig(mode: ConnectionMode, lanEndpoint: Pair<String, Int>? = null): ConnectionConfig {
         return when (mode) {
             ConnectionMode.ON_DEVICE -> {
                 val appToAppMode = when (ConnectionPreferences.getAppToAppMode(context)) {
@@ -618,7 +620,7 @@ class ConnectionManager(
                     ConnectionPreferences.CrossDeviceStrategy.LAN -> CrossDeviceStrategy.LAN
                     ConnectionPreferences.CrossDeviceStrategy.CABLE -> CrossDeviceStrategy.CABLE
                 }
-                val (host, port) = ConnectionPreferences.getCrossDeviceLanConfig(context)
+                val (host, port) = lanEndpoint ?: ConnectionPreferences.getCrossDeviceLanConfig(context)
                 val cableProtocol = when (ConnectionPreferences.getCrossDeviceCableProtocol(context)) {
                     ConnectionPreferences.CableProtocol.USB_AOA ->
                         com.sunmi.tapro.taplink.sdk.enums.CableProtocol.USB_AOA
@@ -663,7 +665,7 @@ class ConnectionManager(
                 ConnectionConfig.createCableMode(sdkProtocol)
             }
             ConnectionMode.LAN -> {
-                val (ip, port) = ConnectionPreferences.getLanConfig(context)
+                val (ip, port) = lanEndpoint ?: ConnectionPreferences.getLanConfig(context)
                 if (ip.isNullOrBlank()) {
                     throw IllegalStateException("LAN IP address not configured")
                 }
