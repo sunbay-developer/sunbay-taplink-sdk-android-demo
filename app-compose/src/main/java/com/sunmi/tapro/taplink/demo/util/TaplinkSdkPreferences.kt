@@ -18,13 +18,17 @@ object TaplinkSdkPreferences {
     private const val KEY_LEGACY_REQUEST_TIMEOUT_SECONDS = "request_timeout_seconds"
     private const val KEY_CONFIG_TIMEOUT_SECONDS = "config_timeout_seconds"
     private const val KEY_LEGACY_CONFIG_TIMEOUT_MILLIS = "config_timeout_millis"
+    private const val KEY_RESULT_DISPLAY_SKIP = "result_display_skip"
 
     data class SdkConfig(
         val appId: String,
         val merchantId: String,
         val secretKey: String,
         val requestTimeoutMillis: Int? = null,
-        val configTimeoutSeconds: Int? = null
+        val configTimeoutSeconds: Int? = null,
+        // When true, TaplinkConfig.resultDisplay is set to SKIP so the Tapro host skips its
+        // transaction result page; false (default) keeps the SDK default AUTO behaviour.
+        val resultDisplaySkip: Boolean = false
     )
 
     private fun prefs(context: Context) =
@@ -54,12 +58,20 @@ object TaplinkSdkPreferences {
             else -> defaultConfig.configTimeoutSeconds
         }
 
+        val resultDisplaySkip =
+            if (p.contains(KEY_RESULT_DISPLAY_SKIP)) {
+                p.getBoolean(KEY_RESULT_DISPLAY_SKIP, false)
+            } else {
+                defaultConfig.resultDisplaySkip
+            }
+
         return SdkConfig(
             appId = appId,
             merchantId = merchantId,
             secretKey = secretKey,
             requestTimeoutMillis = requestTimeoutMillis,
-            configTimeoutSeconds = configTimeoutSeconds
+            configTimeoutSeconds = configTimeoutSeconds,
+            resultDisplaySkip = resultDisplaySkip
         )
     }
 
@@ -80,6 +92,7 @@ object TaplinkSdkPreferences {
                 remove(KEY_CONFIG_TIMEOUT_SECONDS)
             }
             remove(KEY_LEGACY_CONFIG_TIMEOUT_MILLIS)
+            putBoolean(KEY_RESULT_DISPLAY_SKIP, config.resultDisplaySkip)
         }
     }
 

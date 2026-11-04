@@ -1143,6 +1143,27 @@ private fun SdkSectionContent(
         }
     )
     Spacer(modifier = Modifier.height(8.dp))
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text("Skip Host Result Page", style = MaterialTheme.typography.bodyLarge)
+            Text(
+                "Set TaplinkConfig.resultDisplay = SKIP so the Tapro host skips its " +
+                    "transaction result page. Off = AUTO (SDK default).",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        Switch(
+            checked = state.sdkResultDisplaySkip,
+            onCheckedChange = { onIntent(SettingsIntent.UpdateSdkResultDisplaySkip(it)) }
+        )
+    }
+    Spacer(modifier = Modifier.height(8.dp))
     OutlinedTextField(
         value = state.sdkRequestTimeoutMillis,
         onValueChange = { onIntent(SettingsIntent.UpdateSdkRequestTimeoutMillis(it)) },

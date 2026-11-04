@@ -128,6 +128,7 @@ data class SettingsState(
     val sdkSecretKey: String = "",
     val sdkRequestTimeoutMillis: String = "",
     val sdkConfigTimeoutSeconds: String = "",
+    val sdkResultDisplaySkip: Boolean = false, // When on, TaplinkConfig.resultDisplay = SKIP (host skips result page)
     val sdkSecretKeyChanged: Boolean = false, // Track if user has entered a new secret key
     val hasExistingSecretKey: Boolean = false, // Track if there's a saved secret key
     val isApplyingSdkConfig: Boolean = false,

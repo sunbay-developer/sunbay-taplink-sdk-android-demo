@@ -43,6 +43,7 @@ sealed class SettingsIntent {
     data class UpdateSdkSecretKey(val secretKey: String) : SettingsIntent()
     data class UpdateSdkRequestTimeoutMillis(val timeoutMillis: String) : SettingsIntent()
     data class UpdateSdkConfigTimeoutSeconds(val timeoutSeconds: String) : SettingsIntent()
+    data class UpdateSdkResultDisplaySkip(val enabled: Boolean) : SettingsIntent()
     data class SwitchSdkEnvironment(val environment: SdkEnvironment) : SettingsIntent()
     object ApplySdkConfig : SettingsIntent()
 

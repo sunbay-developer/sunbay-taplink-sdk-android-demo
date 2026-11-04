@@ -8,6 +8,7 @@ import com.sunmi.tapro.taplink.demo.service.TaplinkPaymentService
 import com.sunmi.tapro.taplink.sdk.TaplinkSDK
 import com.sunmi.tapro.taplink.sdk.config.TaplinkConfig
 import com.sunmi.tapro.taplink.sdk.enums.LogLevel
+import com.sunmi.tapro.taplink.sdk.enums.ResultDisplay
 
 /**
  * Centralized TaplinkSDK initialization.
@@ -74,6 +75,8 @@ object TaplinkSdkInitializer {
                     }
             )
             Log.d(TAG, "Auto open USB screen player: $secondaryDisplayEnabled")
+            val resultDisplay = if (config.resultDisplaySkip) ResultDisplay.SKIP else ResultDisplay.AUTO
+            Log.d(TAG, "Result display: $resultDisplay")
 
             val taplinkConfig = (config.configTimeoutSeconds?.let { timeoutSeconds ->
                 TaplinkConfig(
@@ -89,6 +92,7 @@ object TaplinkSdkInitializer {
             ))
                 .setLogEnabled(true)
                 .setLogLevel(LogLevel.DEBUG)
+                .setResultDisplay(resultDisplay)
                 // 副屏挂在 tapro 侧设备上时，由 SDK 在 connect 内部先拉起 tapro 的副屏播放器。
 //                .setAutoOpenUsbScreenPlayer(secondaryDisplayEnabled)
 

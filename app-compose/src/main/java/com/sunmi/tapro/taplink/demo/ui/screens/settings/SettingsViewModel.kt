@@ -120,6 +120,8 @@ class SettingsViewModel(
                 updateSdkRequestTimeoutMillis(intent.timeoutMillis)
             is SettingsIntent.UpdateSdkConfigTimeoutSeconds ->
                 updateSdkConfigTimeoutSeconds(intent.timeoutSeconds)
+            is SettingsIntent.UpdateSdkResultDisplaySkip ->
+                updateSdkResultDisplaySkip(intent.enabled)
             is SettingsIntent.SwitchSdkEnvironment -> switchSdkEnvironment(intent.environment)
             is SettingsIntent.ApplySdkConfig -> applySdkConfig()
             is SettingsIntent.RefreshProfile -> refreshProfile(intent.terminalSn)
@@ -303,6 +305,7 @@ class SettingsViewModel(
                         sdkSecretKey = "", // Don't load existing secret key for security
                         sdkRequestTimeoutMillis = requestTimeoutValue,
                         sdkConfigTimeoutSeconds = sdkConfig.configTimeoutSeconds?.toString() ?: "",
+                        sdkResultDisplaySkip = sdkConfig.resultDisplaySkip,
                         sdkSecretKeyChanged = false,
                         hasExistingSecretKey = sdkConfig.secretKey.isNotBlank(), // Track if secret key exists
                         tipConfigEnabled = tipConfig.enabled,
@@ -520,6 +523,10 @@ class SettingsViewModel(
                 sdkConfigTimeoutSeconds = timeoutSeconds.filter(Char::isDigit)
             )
         }
+    }
+
+    private fun updateSdkResultDisplaySkip(enabled: Boolean) {
+        _state.update { it.copy(sdkResultDisplaySkip = enabled) }
     }
 
     private fun switchSdkEnvironment(environment: SdkEnvironment) {
@@ -991,7 +998,8 @@ class SettingsViewModel(
                     merchantId = merchantId,
                     secretKey = secretKey,
                     requestTimeoutMillis = requestTimeoutMillis,
-                    configTimeoutSeconds = configTimeoutSeconds
+                    configTimeoutSeconds = configTimeoutSeconds,
+                    resultDisplaySkip = currentState.sdkResultDisplaySkip
                 )
 
                 TaplinkSdkPreferences.saveConfig(context, config)
@@ -1016,6 +1024,7 @@ class SettingsViewModel(
                                     "${configTimeoutSeconds?.let { "${it}s" } ?: "unset (SDK default)"} " +
                                     "and per-request timeout " +
                                     "${requestTimeoutMillis?.let { "${it}ms" } ?: "unset"}; " +
+                                    "result display ${if (currentState.sdkResultDisplaySkip) "SKIP" else "AUTO"}; " +
                                     "the connection is being refreshed."
                             } else {
                                 "Failed to initialize SDK with updated parameters. Please verify values and try again."
