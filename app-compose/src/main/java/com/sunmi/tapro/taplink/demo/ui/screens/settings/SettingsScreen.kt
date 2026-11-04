@@ -14,6 +14,7 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Wifi
+import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -44,13 +45,15 @@ private enum class SettingsSection {
     PROFILE,
     TRANSACTION_AMOUNT,
     PARAMETERS,
-    DIAGNOSTICS
+    DIAGNOSTICS,
+    SAF
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(
-    onNavigateBack: () -> Unit
+    onNavigateBack: () -> Unit,
+    onNavigateToSaf: () -> Unit
 ) {
     val context = LocalContext.current
     val viewModel: SettingsViewModel = viewModel(
@@ -75,6 +78,15 @@ fun SettingsScreen(
     val isPortraitDetail = !screenConfig.isLandscape && portraitSelectedSection != null
 
     val onIntent: (SettingsIntent) -> Unit = { viewModel.handleIntent(it) }
+    // SAF has its own full-screen configuration/management surface. Selecting
+    // SAF from either settings layout opens it immediately instead of showing
+    // an extra shortcut card first.
+    val selectSection: (SettingsSection) -> Unit = { section ->
+        if (section == SettingsSection.SAF) onNavigateToSaf() else selectedSection = section
+    }
+    val selectPortraitSection: (SettingsSection) -> Unit = { section ->
+        if (section == SettingsSection.SAF) onNavigateToSaf() else portraitSelectedSection = section
+    }
     val onNavigateUp = {
         if (isPortraitDetail) {
             portraitSelectedSection = null
@@ -137,7 +149,7 @@ fun SettingsScreen(
                         SettingsCategorySidebar(
                             connectLabel = if (state.usesLan) "Connect all" else "Connect",
                             selectedSection = selectedSection,
-                            onSectionSelect = { selectedSection = it },
+                            onSectionSelect = selectSection,
                             isTesting = state.isTesting,
                             isConfigValid = state.isConfigurationValid(),
                             onConnect = { onIntent(SettingsIntent.TestConnection) },
@@ -163,6 +175,7 @@ fun SettingsScreen(
                                 onIntent = onIntent
                             )
                             SettingsSection.DIAGNOSTICS -> CheckSectionContent()
+                            SettingsSection.SAF -> SafManagementShortcut(onNavigateToSaf)
                         }
                         if (selectedSection != SettingsSection.DIAGNOSTICS && state.testResult != null) {
                             Spacer(modifier = Modifier.height(16.dp))
@@ -177,14 +190,15 @@ fun SettingsScreen(
                 val section = portraitSelectedSection
                 if (section == null) {
                     PortraitSettingsList(
-                        onSectionSelect = { portraitSelectedSection = it },
+                        onSectionSelect = selectPortraitSection,
                         onExit = { onIntent(SettingsIntent.ExitApplication) }
                     )
                 } else {
                     PortraitSettingsDetail(
                         section = section,
                         state = state,
-                        onIntent = onIntent
+                        onIntent = onIntent,
+                        onNavigateToSaf = onNavigateToSaf
                     )
                 }
             }
@@ -218,6 +232,7 @@ private fun getSectionName(section: SettingsSection): String = when (section) {
     SettingsSection.TRANSACTION_AMOUNT -> "Transaction Amount"
     SettingsSection.PARAMETERS -> "Parameter Configuration"
     SettingsSection.DIAGNOSTICS -> "Diagnostics"
+    SettingsSection.SAF -> "SAF Management"
 }
 
 private fun getSectionIcon(section: SettingsSection): ImageVector = when (section) {
@@ -226,6 +241,7 @@ private fun getSectionIcon(section: SettingsSection): ImageVector = when (sectio
     SettingsSection.TRANSACTION_AMOUNT -> Icons.Default.Add
     SettingsSection.PARAMETERS -> Icons.Default.Tune
     SettingsSection.DIAGNOSTICS -> Icons.Default.Info
+    SettingsSection.SAF -> Icons.Default.CloudUpload
 }
 
 // ─── Layout: Landscape sidebar ────────────────────────────────────────────────
@@ -352,6 +368,7 @@ private fun getSectionDescription(section: SettingsSection): String = when (sect
     SettingsSection.TRANSACTION_AMOUNT -> "Configure transaction amount and receipt options"
     SettingsSection.PARAMETERS -> "Configure SDK, tax, tip, and staff parameters"
     SettingsSection.DIAGNOSTICS -> "View component versions"
+    SettingsSection.SAF -> "Configure Store-and-Forward and manage offline transactions"
 }
 
 @Composable
@@ -439,7 +456,8 @@ private fun PortraitSettingsListItem(
 private fun PortraitSettingsDetail(
     section: SettingsSection,
     state: SettingsState,
-    onIntent: (SettingsIntent) -> Unit
+    onIntent: (SettingsIntent) -> Unit,
+    onNavigateToSaf: () -> Unit
 ) {
     Column(modifier = Modifier.fillMaxSize()) {
         Column(
@@ -454,6 +472,7 @@ private fun PortraitSettingsDetail(
                 SettingsSection.TRANSACTION_AMOUNT -> TransactionAmountSectionContent(state, onIntent)
                 SettingsSection.PARAMETERS -> ParameterConfigurationSectionContent(state, onIntent)
                 SettingsSection.DIAGNOSTICS -> CheckSectionContent()
+                SettingsSection.SAF -> SafManagementShortcut(onNavigateToSaf)
             }
 
             if (section == SettingsSection.CONNECTION && state.testResult != null) {
@@ -491,6 +510,24 @@ private fun PortraitSettingsDetail(
 @Composable
 fun SettingsScreenPreview() {
     TaplinkTheme {
-        SettingsScreen(onNavigateBack = {})
+        SettingsScreen(onNavigateBack = {}, onNavigateToSaf = {})
+    }
+}
+
+@Composable
+private fun SafManagementShortcut(onNavigateToSaf: () -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text(
+            "SAF terminal settings and upload management are available in the dedicated SAF screen.",
+            style = MaterialTheme.typography.bodyMedium
+        )
+        Button(
+            onClick = rememberDebouncedClick(onClick = onNavigateToSaf),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Icon(Icons.Default.CloudUpload, contentDescription = null)
+            Spacer(Modifier.width(8.dp))
+            Text("Open SAF Management")
+        }
     }
 }

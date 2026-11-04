@@ -79,7 +79,14 @@ class NormalSdkFlowTest {
         service.executeForcedAuth("ORDER-A", "FORCE-A", BigDecimal.TEN, "USD", "force", callback = callback)
         service.executeRefund("ORDER-A", "REFUND-A", "TX-A", "REQ-A", BigDecimal.ONE, "USD", "refund", null, callback = callback)
         service.executeRefund("ORDER-A", "REFUND-B", "", "", BigDecimal.ONE, "USD", "refund", null, callback = callback)
-        service.executeVoid("ORDER-A", "VOID-A", "TX-A", "void", null, callback)
+        service.executeVoid(
+            referenceOrderId = "ORDER-A",
+            transactionRequestId = "VOID-A",
+            originalTransactionId = "TX-A",
+            description = "void",
+            reason = null,
+            callback = callback,
+        )
         service.executePostAuth("ORDER-A", "POST-A", "TX-A", BigDecimal.TEN, "USD", "post", callback = callback)
         service.executeIncrementalAuth("ORDER-A", "INC-A", "TX-A", BigDecimal.ONE, "USD", "inc", callback = callback)
         service.executeTipAdjust("ORDER-A", "TIP-A", "TX-A", "REQ-A", BigDecimal.ONE, "tip", callback)

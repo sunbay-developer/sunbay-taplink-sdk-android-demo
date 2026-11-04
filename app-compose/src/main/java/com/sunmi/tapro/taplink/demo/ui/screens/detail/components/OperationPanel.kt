@@ -56,12 +56,18 @@ fun OperationPanel(
     onPerformOperation: (TransactionType) -> Unit,
     onQueryClick: () -> Unit,
     terminalSelector: @Composable () -> Unit,
+    showSafActions: Boolean = false,
+    isSafOperationInProgress: Boolean = false,
+    onUploadSaf: () -> Unit = {},
+    onVoidSaf: () -> Unit = {},
     @SuppressLint("ModifierParameter") modifier: Modifier = Modifier
 ) {
     var showActionsDialog by remember { mutableStateOf(false) }
 
     // Calculate total available actions
-    val totalActions = availableOperations.size + if (showQueryButton) 1 else 0
+    val totalActions = availableOperations.size +
+        (if (showQueryButton) 1 else 0) +
+        (if (showSafActions) 2 else 0)
 
     // If only one action available, show it directly
     val showDirectButton = totalActions == 1
@@ -168,6 +174,28 @@ fun OperationPanel(
                             onClick = rememberDebouncedClick {
                                 showActionsDialog = false
                                 onQueryClick()
+                            }
+                        )
+                    }
+                    if (showSafActions) {
+                        OperationActionRow(
+                            label = if (isSafOperationInProgress) {
+                                "Processing SAF transaction…"
+                            } else {
+                                "Upload SAF transaction"
+                            },
+                            enabled = isEnabled && !isSafOperationInProgress,
+                            onClick = rememberDebouncedClick {
+                                showActionsDialog = false
+                                onUploadSaf()
+                            }
+                        )
+                        OperationActionRow(
+                            label = "Void pending SAF transaction",
+                            enabled = isEnabled && !isSafOperationInProgress,
+                            onClick = rememberDebouncedClick {
+                                showActionsDialog = false
+                                onVoidSaf()
                             }
                         )
                     }
