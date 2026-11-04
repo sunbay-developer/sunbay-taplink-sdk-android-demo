@@ -130,6 +130,27 @@ fun PaymentInfoSection(
                 fontSize = 12.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
+
+            if (transaction.safStatus != null || transaction.offlineApproved || transaction.safDetail != null) {
+                Spacer(modifier = Modifier.height(10.dp))
+                HorizontalDivider(
+                    modifier = Modifier.fillMaxWidth(),
+                    thickness = 1.dp,
+                    color = MaterialTheme.colorScheme.outlineVariant
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                transaction.safStatus?.let {
+                    InfoRow(label = "SAF Status", value = it.name)
+                }
+                if (transaction.offlineApproved) {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    InfoRow(label = "Offline Approved", value = "Yes")
+                }
+                transaction.safDetail?.takeIf { it.isNotBlank() }?.let {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    InfoRow(label = "SAF Detail", value = it)
+                }
+            }
             
             Spacer(modifier = Modifier.height(12.dp))
             

@@ -484,12 +484,16 @@ class CloudPaymentService : PaymentService {
 
     override fun executeVoid(
         referenceOrderId: String, transactionRequestId: String,
-        originalTransactionId: String, description: String,
+        originalTransactionId: String, originalTransactionRequestId: String,
+        description: String,
         reason: String?, callback: PaymentCallback
     ) {
         val body = baseJson().apply {
             put("transactionRequestId", transactionRequestId)
-            put("originalTransactionId", originalTransactionId)
+            originalTransactionId.takeIf { it.isNotBlank() }
+                ?.let { put("originalTransactionId", it) }
+            originalTransactionRequestId.takeIf { it.isNotBlank() }
+                ?.let { put("originalTransactionRequestId", it) }
             put("description", description)
             put("printReceipt", printReceipt)
             applyPushToTerminal()

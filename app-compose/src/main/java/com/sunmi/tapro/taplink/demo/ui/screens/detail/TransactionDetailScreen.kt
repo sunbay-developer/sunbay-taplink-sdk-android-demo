@@ -158,6 +158,39 @@ fun TransactionDetailScreen(
             }
         )
     }
+
+    if (state.showSafVoidConfirmation) {
+        AlertDialog(
+            onDismissRequest = {
+                viewModel.handleIntent(TransactionDetailIntent.DismissSafVoidConfirmation)
+            },
+            title = { Text("Void pending SAF transaction?") },
+            text = {
+                Text(
+                    "This removes the locally pending transaction before upload.\n\n" +
+                        "Transaction request ID: ${state.transaction?.transactionRequestId.orEmpty()}"
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = rememberDebouncedClick {
+                        viewModel.handleIntent(TransactionDetailIntent.ConfirmVoidSafTransaction)
+                    }
+                ) {
+                    Text("Void transaction")
+                }
+            },
+            dismissButton = {
+                OutlinedButton(
+                    onClick = rememberDebouncedClick {
+                        viewModel.handleIntent(TransactionDetailIntent.DismissSafVoidConfirmation)
+                    }
+                ) {
+                    Text("Cancel")
+                }
+            }
+        )
+    }
 }
 
 @Composable
@@ -295,12 +328,20 @@ private fun TransactionDetailContent(
                 availableOperations = state.availableOperations,
                 isLoading = state.isLoading,
                 isQuerying = state.isQuerying,
+                canManagePendingSaf = state.canManagePendingSaf(),
+                isSafOperationInProgress = state.isSafOperationInProgress,
                 labelOverrides = buildTipLabelOverride(transaction),
                 onToggleCardInfo = {
                     viewModel.handleIntent(TransactionDetailIntent.ToggleCardInfoExpanded)
                 },
                 onPerformOperation = onPerformOperation,
-                onQueryTransaction = onQueryTransaction
+                onQueryTransaction = onQueryTransaction,
+                onUploadSaf = {
+                    viewModel.handleIntent(TransactionDetailIntent.UploadSafTransaction)
+                },
+                onVoidSaf = {
+                    viewModel.handleIntent(TransactionDetailIntent.RequestVoidSafTransaction)
+                }
             )
         } else {
             Column(
@@ -338,7 +379,8 @@ private fun TransactionDetailContent(
                 }
                 Spacer(modifier = Modifier.height(8.dp))
                 // Only show OperationPanel if there are operations or query button
-                val shouldShowOperations = state.availableOperations.isNotEmpty() || 
+                val shouldShowOperations = state.availableOperations.isNotEmpty() ||
+                                          state.canManagePendingSaf() ||
                                           transaction.type != TransactionType.BATCH_CLOSE
                 if (shouldShowOperations) {
                     OperationPanel(
@@ -350,6 +392,14 @@ private fun TransactionDetailContent(
                         labelOverrides = buildTipLabelOverride(transaction),
                         onPerformOperation = onPerformOperation,
                         onQueryClick = onQueryTransaction,
+                        showSafActions = state.canManagePendingSaf(),
+                        isSafOperationInProgress = state.isSafOperationInProgress,
+                        onUploadSaf = {
+                            viewModel.handleIntent(TransactionDetailIntent.UploadSafTransaction)
+                        },
+                        onVoidSaf = {
+                            viewModel.handleIntent(TransactionDetailIntent.RequestVoidSafTransaction)
+                        },
                         modifier = Modifier.padding(horizontal = 16.dp)
                     )
                 }

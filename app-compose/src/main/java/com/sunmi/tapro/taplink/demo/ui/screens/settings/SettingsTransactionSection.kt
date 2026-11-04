@@ -794,7 +794,9 @@ fun SdkParamsConfigDialog(
     onMerchantIdChange: (String) -> Unit,
     onSecretKeyChange: (String) -> Unit,
     onApply: () -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    timeout: String = "",
+    onTimeoutChange: (String) -> Unit = {}
 ) {
     PosDialog(
         onDismissRequest = onDismiss,
@@ -849,6 +851,17 @@ fun SdkParamsConfigDialog(
                     }
                 )
             },
+            shape = MaterialTheme.shapes.medium
+        )
+        Spacer(modifier = Modifier.height(8.dp))
+        OutlinedTextField(
+            value = timeout,
+            onValueChange = onTimeoutChange,
+            label = { Text("Timeout (seconds)") },
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+            supportingText = { Text("Per-request timeout in milliseconds; default is 180000ms") },
             shape = MaterialTheme.shapes.medium
         )
     }

@@ -109,7 +109,16 @@ fun OrderCard(
                         }
                         Spacer(modifier = Modifier.width(10.dp))
                         Text(
-                            text = "${orderGroup.primaryTransaction.getDisplayName()} • ${formatTime(orderGroup.latestTimestamp)}",
+                            text = buildString {
+                                append(orderGroup.primaryTransaction.getDisplayName())
+                                orderGroup.primaryTransaction.safStatus?.let {
+                                    append(" · SAF ${it.name}")
+                                }
+                                if (orderGroup.primaryTransaction.offlineApproved) {
+                                    append(" · Offline")
+                                }
+                                append(" • ${formatTime(orderGroup.latestTimestamp)}")
+                            },
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Normal,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -203,7 +212,11 @@ private fun TransactionRow(
         // Transaction type and time
         Column(modifier = Modifier.weight(1f)) {
             Text(
-                text = transaction.getDisplayName(),
+                text = buildString {
+                    append(transaction.getDisplayName())
+                    transaction.safStatus?.let { append(" · SAF ${it.name}") }
+                    if (transaction.offlineApproved) append(" · Offline approved")
+                },
                 fontSize = 14.sp,
                 fontWeight = FontWeight.Medium,
                 color = MaterialTheme.colorScheme.onSurface

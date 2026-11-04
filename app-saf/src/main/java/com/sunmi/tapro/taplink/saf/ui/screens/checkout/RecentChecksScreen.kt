@@ -1,0 +1,616 @@
+package com.sunmi.tapro.taplink.saf.ui.screens.checkout
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.DeleteSweep
+import androidx.compose.material.icons.filled.DoneAll
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.sunmi.tapro.taplink.demo.service.BatchCloseInfo
+import com.sunmi.tapro.taplink.demo.service.ConnectionState
+import com.sunmi.tapro.taplink.saf.model.MessageAction
+import com.sunmi.tapro.taplink.saf.model.RestaurantOrderRecord
+import com.sunmi.tapro.taplink.saf.model.RestaurantPaymentStatus
+import com.sunmi.tapro.taplink.saf.model.RestaurantRelatedTransactionType
+import com.sunmi.tapro.taplink.saf.model.displayText
+import com.sunmi.tapro.taplink.saf.ui.components.MessageCard
+import com.sunmi.tapro.taplink.saf.ui.utils.rememberScreenConfig
+import com.sunmi.tapro.taplink.saf.util.AmountFormatter
+import com.sunmi.tapro.taplink.saf.util.RestaurantAmount
+import com.sunmi.tapro.taplink.sdk.enums.PrintReceipt
+import java.text.DateFormat
+import java.util.Date
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun RecentChecksScreen(
+    viewModel: RestaurantCheckoutViewModel,
+    onBack: () -> Unit,
+    onOpenResult: (String) -> Unit,
+) {
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    val screenConfig = rememberScreenConfig()
+    var menuExpanded by remember { mutableStateOf(false) }
+    var showBatchCloseConfirmation by remember { mutableStateOf(false) }
+    var showClearConfirmation by remember { mutableStateOf(false) }
+    var selectedReceipt by remember { mutableStateOf(PrintReceipt.AUTO) }
+    val canRunOperation = state.connectionState is ConnectionState.Connected &&
+        !state.isPaying && !state.isBatchClosing && !state.isLoadingSafPending &&
+        !state.showBatchCloseResultDialog
+
+    BackHandler(onBack = onBack)
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = {
+                    Column {
+                        Text("Recent Checks")
+                        Text(
+                            "${state.recentOrders.size} local transaction(s)",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                    }
+                },
+                actions = {
+                    if (screenConfig.isLandscape) {
+                        TextButton(
+                            enabled = canRunOperation,
+                            onClick = { showBatchCloseConfirmation = true },
+                        ) {
+                            Icon(Icons.Default.DoneAll, contentDescription = null, Modifier.size(18.dp))
+                            Spacer(Modifier.size(4.dp))
+                            Text("Batch")
+                        }
+                        TextButton(
+                            enabled = canRunOperation,
+                            onClick = {
+                                viewModel.handleIntent(
+                                    RestaurantCheckoutIntent.LoadSafPendingTransactions
+                                )
+                            },
+                        ) {
+                            if (state.isLoadingSafPending) {
+                                CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                            } else {
+                                Icon(Icons.Default.Refresh, contentDescription = null, Modifier.size(18.dp))
+                            }
+                            Spacer(Modifier.size(4.dp))
+                            Text("Load SAF")
+                        }
+                        TextButton(
+                            enabled = state.recentOrders.isNotEmpty() && canRunOperation,
+                            onClick = { showClearConfirmation = true },
+                        ) {
+                            Icon(Icons.Default.DeleteSweep, contentDescription = null, Modifier.size(18.dp))
+                            Spacer(Modifier.size(4.dp))
+                            Text("Clear")
+                        }
+                    } else {
+                        Box {
+                            IconButton(onClick = { menuExpanded = true }) {
+                                Icon(Icons.Default.MoreVert, contentDescription = "More actions")
+                            }
+                            DropdownMenu(
+                                expanded = menuExpanded,
+                                onDismissRequest = { menuExpanded = false },
+                            ) {
+                                DropdownMenuItem(
+                                    text = { Text("Batch close") },
+                                    leadingIcon = {
+                                        Icon(Icons.Default.DoneAll, contentDescription = null)
+                                    },
+                                    enabled = canRunOperation,
+                                    onClick = {
+                                        menuExpanded = false
+                                        showBatchCloseConfirmation = true
+                                    },
+                                )
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            if (state.isLoadingSafPending) {
+                                                "Loading SAF..."
+                                            } else {
+                                                "Load SAF pending"
+                                            }
+                                        )
+                                    },
+                                    leadingIcon = {
+                                        if (state.isLoadingSafPending) {
+                                            CircularProgressIndicator(
+                                                Modifier.size(18.dp),
+                                                strokeWidth = 2.dp,
+                                            )
+                                        } else {
+                                            Icon(Icons.Default.Refresh, contentDescription = null)
+                                        }
+                                    },
+                                    enabled = canRunOperation,
+                                    onClick = {
+                                        menuExpanded = false
+                                        viewModel.handleIntent(
+                                            RestaurantCheckoutIntent.LoadSafPendingTransactions
+                                        )
+                                    },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("Clear local transactions") },
+                                    leadingIcon = {
+                                        Icon(Icons.Default.DeleteSweep, contentDescription = null)
+                                    },
+                                    enabled = state.recentOrders.isNotEmpty() && canRunOperation,
+                                    onClick = {
+                                        menuExpanded = false
+                                        showClearConfirmation = true
+                                    },
+                                )
+                            }
+                        }
+                    }
+                },
+            )
+        },
+    ) { padding ->
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding),
+        ) {
+            if (state.recentOrders.isEmpty()) {
+                EmptyRecentChecks(
+                    isLoading = state.isLoadingSafPending,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            } else {
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    items(state.recentOrders, key = { it.transactionRequestId }) { order ->
+                        RecentCheckCard(order) {
+                            onOpenResult(order.transactionRequestId)
+                        }
+                    }
+                }
+            }
+
+            state.message?.let { message ->
+                MessageCard(
+                    message = message,
+                    onDismiss = {
+                        viewModel.handleIntent(RestaurantCheckoutIntent.DismissMessage)
+                    },
+                    onAction = { action ->
+                        if (action == MessageAction.DISMISS) {
+                            viewModel.handleIntent(RestaurantCheckoutIntent.DismissMessage)
+                        }
+                    },
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .padding(16.dp),
+                )
+            }
+        }
+    }
+
+    if (showBatchCloseConfirmation) {
+        BatchCloseConfirmationDialog(
+            selectedReceipt = selectedReceipt,
+            onReceiptSelected = { selectedReceipt = it },
+            onDismiss = { showBatchCloseConfirmation = false },
+            onConfirm = {
+                showBatchCloseConfirmation = false
+                viewModel.handleIntent(RestaurantCheckoutIntent.BatchClose(selectedReceipt))
+            },
+        )
+    }
+
+    if (state.showBatchCloseSafPendingDialog) {
+        AlertDialog(
+            onDismissRequest = {
+                viewModel.handleIntent(RestaurantCheckoutIntent.CancelBatchCloseSafUpload)
+            },
+            title = { Text("Upload SAF pending transactions?") },
+            text = { Text(state.batchCloseSafPendingMessage.orEmpty()) },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        viewModel.handleIntent(
+                            RestaurantCheckoutIntent.ConfirmBatchCloseSafUpload
+                        )
+                    },
+                ) {
+                    Text("Upload & Continue")
+                }
+            },
+            dismissButton = {
+                OutlinedButton(
+                    onClick = {
+                        viewModel.handleIntent(
+                            RestaurantCheckoutIntent.CancelBatchCloseSafUpload
+                        )
+                    },
+                ) {
+                    Text("Cancel")
+                }
+            },
+        )
+    }
+
+    if (state.showBatchCloseResultDialog) {
+        BatchCloseResultDialog(
+            inProgress = state.isBatchClosing,
+            batchNo = state.batchCloseBatchNo,
+            result = state.batchCloseResult,
+            error = state.batchCloseError,
+            progressMessage = state.batchCloseProgressMessage,
+            onDismiss = {
+                viewModel.handleIntent(RestaurantCheckoutIntent.DismissBatchCloseResult)
+            },
+        )
+    }
+
+    if (showClearConfirmation) {
+        AlertDialog(
+            onDismissRequest = { showClearConfirmation = false },
+            title = { Text("Clear local transactions?") },
+            text = {
+                Text(
+                    "This removes locally stored transaction and SAF cache data. " +
+                        "Terminal and cloud records are not affected."
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showClearConfirmation = false
+                        viewModel.handleIntent(
+                            RestaurantCheckoutIntent.ClearRecentTransactions
+                        )
+                    },
+                ) {
+                    Text("Clear local data")
+                }
+            },
+            dismissButton = {
+                OutlinedButton(onClick = { showClearConfirmation = false }) {
+                    Text("Cancel")
+                }
+            },
+        )
+    }
+}
+
+@Composable
+private fun EmptyRecentChecks(
+    isLoading: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier.padding(24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Text("No recent checks", style = MaterialTheme.typography.headlineSmall)
+        Spacer(Modifier.height(6.dp))
+        Text(
+            "Load SAF pending transactions to reconcile terminal records with this device.",
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        if (isLoading) {
+            Spacer(Modifier.height(16.dp))
+            CircularProgressIndicator()
+        }
+    }
+}
+
+@Composable
+private fun RecentCheckCard(
+    order: RestaurantOrderRecord,
+    onClick: () -> Unit,
+) {
+    val relatedTransactions = order.relatedTransactions.orEmpty()
+    val statusColor = when (order.status) {
+        RestaurantPaymentStatus.APPROVED -> MaterialTheme.colorScheme.primary
+        RestaurantPaymentStatus.DECLINED,
+        RestaurantPaymentStatus.CANCELLED,
+        RestaurantPaymentStatus.VOIDED -> MaterialTheme.colorScheme.error
+        RestaurantPaymentStatus.LOCALLY_ACCEPTED,
+        RestaurantPaymentStatus.PROCESSING,
+        RestaurantPaymentStatus.NEEDS_REVIEW -> MaterialTheme.colorScheme.tertiary
+        RestaurantPaymentStatus.READY -> MaterialTheme.colorScheme.onSurfaceVariant
+    }
+    Card(
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surface,
+        ),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        order.tableName,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        order.referenceOrderId,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Text(
+                    RestaurantAmount.formatCents(
+                        order.finalTotalCents ?: order.estimatedTotalCents
+                    ),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Surface(
+                    color = statusColor.copy(alpha = 0.12f),
+                    contentColor = statusColor,
+                    shape = RoundedCornerShape(50),
+                ) {
+                    Text(
+                        order.status.displayText(),
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
+                Text(
+                    DateFormat.getDateTimeInstance(
+                        DateFormat.MEDIUM,
+                        DateFormat.SHORT,
+                    ).format(Date(order.updatedAt)),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+
+            if (order.lineSummary.isNotBlank()) {
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                Text(
+                    order.lineSummary,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            order.safStatus?.let {
+                Text(
+                    "SAF ${it.name} · ${if (order.offlineApproved) "offline accepted" else "online"}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.tertiary,
+                )
+            }
+            if (relatedTransactions.isNotEmpty()) {
+                val refundCount = relatedTransactions.count {
+                    it.type == RestaurantRelatedTransactionType.REFUND
+                }
+                val voidCount = relatedTransactions.count {
+                    it.type == RestaurantRelatedTransactionType.VOID
+                }
+                Text(
+                    buildList {
+                        if (refundCount > 0) add("$refundCount refund")
+                        if (voidCount > 0) add("$voidCount void")
+                    }.joinToString(" · ") + " linked to this order",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.secondary,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun BatchCloseConfirmationDialog(
+    selectedReceipt: PrintReceipt,
+    onReceiptSelected: (PrintReceipt) -> Unit,
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit,
+) {
+    val receiptOptions = listOf(
+        PrintReceipt.AUTO to "Use terminal batch report setting",
+        PrintReceipt.BOTH to "Print total and detail",
+        PrintReceipt.TOTAL to "Print total only",
+        PrintReceipt.DETAIL to "Print detail only",
+        PrintReceipt.NONE to "Do not print",
+    )
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Batch Close") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(
+                    "Close the current batch? Pending SAF transactions may need to upload first.",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                Spacer(Modifier.height(6.dp))
+                receiptOptions.forEach { (receipt, label) ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        RadioButton(
+                            selected = selectedReceipt == receipt,
+                            onClick = { onReceiptSelected(receipt) },
+                        )
+                        Text(
+                            "${receipt.name} · $label",
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(onClick = onConfirm) { Text("Close Batch") }
+        },
+        dismissButton = {
+            OutlinedButton(onClick = onDismiss) { Text("Cancel") }
+        },
+    )
+}
+
+@Composable
+private fun BatchCloseResultDialog(
+    inProgress: Boolean,
+    batchNo: String?,
+    result: BatchCloseInfo?,
+    error: String?,
+    progressMessage: String?,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = { if (!inProgress) onDismiss() },
+        title = {
+            Text(
+                when {
+                    inProgress -> "Closing Batch..."
+                    error != null -> "Batch Close Failed"
+                    progressMessage != null -> "Batch Close Processing"
+                    else -> "Batch Closed"
+                }
+            )
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                when {
+                    inProgress -> {
+                        CircularProgressIndicator(
+                            modifier = Modifier.align(Alignment.CenterHorizontally),
+                        )
+                        Text(
+                            progressMessage ?: "Settling transactions. Please wait.",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    error != null -> Text(error)
+                    progressMessage != null -> Text(
+                        progressMessage ?: "The batch close is still processing."
+                    )
+                    result == null -> Text(
+                        "Settlement completed. The terminal did not return a batch summary."
+                    )
+                    result.totalCount == 0 -> Text(
+                        "Settlement completed. No transactions were settled in this batch."
+                    )
+                    else -> {
+                        Text("Settlement completed successfully.")
+                        batchNo?.takeIf(String::isNotBlank)?.let {
+                            BatchCloseSummaryRow("Batch No.", it)
+                        }
+                        BatchCloseSummaryRow("Transactions", result.totalCount.toString())
+                        BatchCloseSummaryRow("Total Amount", AmountFormatter.format(result.totalAmount))
+                        BatchCloseSummaryRow("Total Tip", AmountFormatter.format(result.totalTip))
+                        BatchCloseSummaryRow("Total Tax", AmountFormatter.format(result.totalTax))
+                        BatchCloseSummaryRow(
+                            "Total Surcharge",
+                            AmountFormatter.format(result.totalSurchargeAmount),
+                        )
+                        BatchCloseSummaryRow(
+                            "Total Service Fee",
+                            AmountFormatter.format(result.totalServiceFee),
+                        )
+                        BatchCloseSummaryRow(
+                            "Cash Discount",
+                            AmountFormatter.format(result.cashDiscount),
+                        )
+                        result.closeTime.takeIf(String::isNotBlank)?.let {
+                            BatchCloseSummaryRow("Close Time", it)
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss, enabled = !inProgress) {
+                Text("Done")
+            }
+        },
+    )
+}
+
+@Composable
+private fun BatchCloseSummaryRow(label: String, value: String) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Text(label, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(value, fontWeight = FontWeight.SemiBold)
+    }
+}

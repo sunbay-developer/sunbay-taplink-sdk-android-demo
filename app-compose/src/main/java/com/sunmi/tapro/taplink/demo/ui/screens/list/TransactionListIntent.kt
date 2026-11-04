@@ -71,6 +71,16 @@ sealed class TransactionListIntent {
      * Dismiss the batch close result dialog (shown after settlement finishes)
      */
     object DismissBatchCloseResult : TransactionListIntent()
+
+    /**
+     * Confirm uploading SAF Pending transactions before retrying batch close.
+     */
+    object ConfirmBatchCloseSafUpload : TransactionListIntent()
+
+    /**
+     * Cancel the SAF Pending upload and stop the current batch close.
+     */
+    object CancelBatchCloseSafUpload : TransactionListIntent()
     
     /**
      * Perform standalone refund operation

@@ -17,6 +17,7 @@ import com.sunmi.tapro.taplink.demo.ui.screens.progress.TransactionProgressScree
 import com.sunmi.tapro.taplink.demo.ui.screens.list.TransactionListScreen
 import com.sunmi.tapro.taplink.demo.ui.screens.detail.TransactionDetailScreen
 import com.sunmi.tapro.taplink.demo.ui.screens.settings.SettingsScreen
+import com.sunmi.tapro.taplink.demo.ui.screens.saf.SafScreen
 
 private const val NAVIGATION_LOCK_DURATION_MS = 700L
 
@@ -70,6 +71,9 @@ fun NavGraph(
                 },
                 onNavigateToSettings = {
                     navigateOnce(Screen.Settings.route)
+                },
+                onNavigateToSaf = {
+                    navigateOnce(Screen.Saf.route)
                 },
                 onNavigateToProgress = { transactionId ->
                     navigateOnce(Screen.TransactionProgress.createRoute(transactionId))
@@ -144,6 +148,17 @@ fun NavGraph(
         composable(Screen.Settings.route) {
             SettingsScreen(
                 onNavigateBack = { 
+                    popBackStackOnce()
+                },
+                onNavigateToSaf = {
+                    navigateOnce(Screen.Saf.route)
+                }
+            )
+        }
+
+        composable(Screen.Saf.route) {
+            SafScreen(
+                onNavigateBack = {
                     popBackStackOnce()
                 }
             )

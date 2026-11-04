@@ -12,15 +12,26 @@ import com.sunmi.tapro.taplink.demo.model.Transaction
 import com.sunmi.tapro.taplink.demo.model.TransactionStatus
 import com.sunmi.tapro.taplink.demo.model.TransactionType
 import com.sunmi.tapro.taplink.demo.model.groupTransactionsByOrder
+import com.sunmi.tapro.taplink.demo.model.resolveSafTransactionStatus
 import com.sunmi.tapro.taplink.demo.repository.TransactionRepository
 import com.sunmi.tapro.taplink.demo.service.HeadlessProgressEvent
 import com.sunmi.tapro.taplink.demo.service.PaymentCallback
 import com.sunmi.tapro.taplink.demo.service.PaymentResult
 import com.sunmi.tapro.taplink.demo.service.PaymentService
+import com.sunmi.tapro.taplink.demo.service.SafCallback
+import com.sunmi.tapro.taplink.demo.service.SafOperationError
+import com.sunmi.tapro.taplink.demo.service.SafPendingSummary
+import com.sunmi.tapro.taplink.demo.service.SafPendingPage
+import com.sunmi.tapro.taplink.demo.service.SafUploadSummary
+import com.sunmi.tapro.taplink.demo.service.SafUploadTask
+import com.sunmi.tapro.taplink.demo.service.SafUploadTaskStatusOption
+import com.sunmi.tapro.taplink.demo.service.ConnectionState
 import com.sunmi.tapro.taplink.sdk.model.common.PaymentCategory
 import com.sunmi.tapro.taplink.demo.ui.screens.list.components.FilterType
 import com.sunmi.tapro.taplink.demo.util.Constants
+import com.sunmi.tapro.taplink.demo.util.SafAmountFormatter
 import com.sunmi.tapro.taplink.demo.util.StaffInfoPreferences
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -28,6 +39,8 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.math.BigDecimal
 import java.util.Calendar
+import java.util.UUID
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Transaction List Screen ViewModel
@@ -59,15 +72,25 @@ class TransactionListViewModel(
     private val paymentService: PaymentService = DependencyProvider.paymentService,
     private val transactionRepository: TransactionRepository = DependencyProvider.transactionRepository
 ) : AndroidViewModel(application) {
+
+    private data class PendingBatchCloseRecovery(
+        val transactionRequestId: String,
+        val printReceipt: PrintReceipt
+    )
     
     companion object {
         private const val TAG = "TransactionListViewModel"
         private const val CURRENCY = "USD"
+        private const val SAF_UPLOAD_POLL_INTERVAL_MS = 1_000L
+        private const val SAF_UPLOAD_MAX_POLL_ATTEMPTS = 120
+        private const val SAF_PENDING_PAGE_SIZE = 100
     }
     
     // MVI State
     private val _state = MutableStateFlow(TransactionListState())
     val state: StateFlow<TransactionListState> = _state.asStateFlow()
+    private var pendingBatchCloseRecovery: PendingBatchCloseRecovery? = null
+    private val safReconcileGeneration = AtomicInteger(0)
     
     init {
         loadTransactions()
@@ -99,6 +122,8 @@ class TransactionListViewModel(
             is TransactionListIntent.ShowBatchCloseDialog -> showBatchCloseDialog()
             is TransactionListIntent.HideBatchCloseDialog -> hideBatchCloseDialog()
             is TransactionListIntent.DismissBatchCloseResult -> dismissBatchCloseResult()
+            is TransactionListIntent.ConfirmBatchCloseSafUpload -> confirmBatchCloseSafUpload()
+            is TransactionListIntent.CancelBatchCloseSafUpload -> cancelBatchCloseSafUpload()
             is TransactionListIntent.StandaloneRefund -> standaloneRefund(
                 amount = intent.amount,
                 paymentCategory = intent.paymentCategory,
@@ -143,6 +168,7 @@ class TransactionListViewModel(
                         isLoading = false
                     )
                 }
+                reconcileSafPending()
             } catch (e: Exception) {
                 android.util.Log.e(TAG, "Failed to load transactions", e)
                 _state.update {
@@ -184,8 +210,11 @@ class TransactionListViewModel(
                         filteredTransactions = filtered,
                         orderGroups = orderGroups,
                         filteredOrderGroups = filteredOrderGroups,
-                        isRefreshing = false
+                        isRefreshing = true
                     )
+                }
+                reconcileSafPending {
+                    _state.update { it.copy(isRefreshing = false) }
                 }
             } catch (e: Exception) {
                 android.util.Log.e(TAG, "Failed to refresh transactions", e)
@@ -202,6 +231,111 @@ class TransactionListViewModel(
                 }
             }
         }
+    }
+
+    private fun reconcileSafPending(onComplete: () -> Unit = {}) {
+        val generation = safReconcileGeneration.incrementAndGet()
+        if (DependencyProvider.connectionManager.connectionState.value !is ConnectionState.Connected) {
+            onComplete()
+            return
+        }
+        paymentService.getTerminalOnlineStatus(
+            object : SafCallback<com.sunmi.tapro.taplink.demo.service.TerminalOnlineStatusInfo> {
+                override fun onSuccess(
+                    result: com.sunmi.tapro.taplink.demo.service.TerminalOnlineStatusInfo
+                ) {
+                    if (safReconcileGeneration.get() != generation) return
+                    if (!result.canProcessOnline) {
+                        onComplete()
+                        return
+                    }
+                    loadSafPendingPage(generation, pageNo = 1, onComplete = onComplete)
+                }
+
+                override fun onFailure(error: SafOperationError) {
+                    if (safReconcileGeneration.get() == generation) {
+                        android.util.Log.w(
+                            TAG,
+                            "SAF online status unavailable; keeping local order list: " +
+                                "${error.code} ${error.message}"
+                        )
+                        onComplete()
+                    }
+                }
+            }
+        )
+    }
+
+    private fun loadSafPendingPage(
+        generation: Int,
+        pageNo: Int,
+        onComplete: () -> Unit,
+    ) {
+        paymentService.listSafPending(
+            pageNo = pageNo,
+            pageSize = SAF_PENDING_PAGE_SIZE,
+            callback = object : SafCallback<SafPendingPage> {
+                override fun onSuccess(result: SafPendingPage) {
+                    if (safReconcileGeneration.get() != generation) return
+                    result.items.forEach(::reconcileSafTransaction)
+                    val hasNextPage = result.pageNo * result.pageSize < result.totalCount
+                    if (hasNextPage) {
+                        loadSafPendingPage(generation, result.pageNo + 1, onComplete)
+                    } else {
+                        onComplete()
+                    }
+                }
+
+                override fun onFailure(error: SafOperationError) {
+                    if (safReconcileGeneration.get() == generation) {
+                        android.util.Log.w(
+                            TAG,
+                            "SAF pending reconciliation failed; keeping local order list: " +
+                                "${error.code} ${error.message}"
+                        )
+                        onComplete()
+                    }
+                }
+            },
+        )
+    }
+
+    private fun reconcileSafTransaction(summary: SafUploadSummary) {
+        val local = transactionRepository.getTransactionByRequestId(
+            summary.transactionRequestId
+        ) ?: return
+        val resolvedStatus = resolveSafTransactionStatus(
+            offlineApproved = summary.offlineApproved,
+            safStatus = summary.safStatus,
+        ) ?: return
+        val totalAmount = summary.totalAmount?.movePointLeft(2)
+        val orderAmount = (summary.baseAmount ?: summary.amount)?.movePointLeft(2)
+        val tipAmount = summary.tipAmount?.movePointLeft(2)
+        val unchanged = local.status == resolvedStatus &&
+            local.transactionId == summary.transactionId &&
+            local.authCode == summary.authCode &&
+            local.safStatus == summary.safStatus &&
+            local.safDetail == summary.statusDescription &&
+            (totalAmount == null || local.totalAmount == totalAmount) &&
+            (orderAmount == null || local.amount == orderAmount) &&
+            (tipAmount == null || local.tipAmount == tipAmount)
+        if (unchanged) return
+
+        transactionRepository.updateTransactionWithAmounts(
+            transactionRequestId = summary.transactionRequestId,
+            status = resolvedStatus,
+            transactionId = summary.transactionId,
+            authCode = summary.authCode,
+            errorCode = summary.transactionResultCode,
+            errorMessage = summary.transactionResultMsg ?: summary.lastError,
+            orderAmount = orderAmount,
+            totalAmount = totalAmount,
+            tipAmount = tipAmount,
+            batchNo = summary.batchNo,
+            offlineApproved = summary.offlineApproved,
+            safStatus = summary.safStatus,
+            safDetail = summary.statusDescription,
+        )
     }
     
     /**
@@ -396,7 +530,10 @@ class TransactionListViewModel(
                 showBatchCloseResultDialog = true,
                 batchCloseResult = null,
                 batchCloseResultBatchNo = null,
-                batchCloseError = null
+                batchCloseError = null,
+                batchCloseProgressMessage = null,
+                showBatchCloseSafPendingDialog = false,
+                batchCloseSafPendingMessage = null
             )
         }
         viewModelScope.launch {
@@ -426,7 +563,11 @@ class TransactionListViewModel(
                     transactionRequestId = transactionRequestId,
                     description = "Batch Close",
                     printReceipt = printReceipt,
-                    callback = createBatchCloseCallback(transactionRequestId)
+                    callback = createBatchCloseCallback(
+                        transactionRequestId = transactionRequestId,
+                        printReceipt = printReceipt,
+                        automaticRecoveryAttempted = false
+                    )
                 )
                 
             } catch (e: Exception) {
@@ -620,7 +761,8 @@ class TransactionListViewModel(
                 showBatchCloseResultDialog = false,
                 batchCloseResult = null,
                 batchCloseResultBatchNo = null,
-                batchCloseError = null
+                batchCloseError = null,
+                batchCloseProgressMessage = null
             )
         }
     }
@@ -710,6 +852,22 @@ class TransactionListViewModel(
                 when {
                     result.isFailed() -> {
                         android.util.Log.e(TAG, "Query failed: $queryId - ${result.code}: ${result.message}")
+                        val requestId = result.transactionRequestId ?: queryId
+                        resolveSafTransactionStatus(
+                            offlineApproved = result.offlineApproved,
+                            safStatus = result.safStatus,
+                        )?.let { safTransactionStatus ->
+                            transactionRepository.updateTransactionWithAmounts(
+                                transactionRequestId = requestId,
+                                status = safTransactionStatus,
+                                transactionId = result.transactionId,
+                                errorCode = result.transactionResultCode,
+                                errorMessage = result.transactionResultMsg,
+                                offlineApproved = true,
+                                safStatus = result.safStatus,
+                                safDetail = result.safDetail,
+                            )
+                        }
                         _state.update {
                             it.copy(
                                 queryInProgress = false,
@@ -737,10 +895,18 @@ class TransactionListViewModel(
                         }
                         // Update existing transaction status if found
                         val requestId = result.transactionRequestId ?: queryId
-                        transactionRepository.updateTransactionStatus(
+                        transactionRepository.updateTransactionWithAmounts(
                             transactionRequestId = requestId,
                             status = TransactionStatus.PROCESSING,
-                            transactionId = result.transactionId
+                            transactionId = result.transactionId,
+                            errorCode = result.transactionResultCode,
+                            errorMessage = result.transactionResultMsg,
+                            orderAmount = result.amount?.orderAmount,
+                            totalAmount = result.amount?.transAmount,
+                            tipAmount = result.amount?.tipAmount,
+                            offlineApproved = result.offlineApproved,
+                            safStatus = result.safStatus,
+                            safDetail = result.safDetail,
                         )
                     }
                     result.isSuccess() -> {
@@ -788,7 +954,13 @@ class TransactionListViewModel(
                                 cashbackAmount = result.amount?.cashbackAmount,
                                 serviceFee = result.amount?.serviceFee,
                                 completeTime = result.completeTime,
-                                cardInfo = cardInfo
+                                cardInfo = cardInfo,
+                                errorCode = result.transactionResultCode,
+                                errorMessage = result.transactionResultMsg,
+                                batchNo = result.batchNo,
+                                offlineApproved = result.offlineApproved,
+                                safStatus = result.safStatus,
+                                safDetail = result.safDetail,
                             )
                         } else {
                             val newTransaction = Transaction(
@@ -818,6 +990,9 @@ class TransactionListViewModel(
                                 batchNo = result.batchNo,
                                 completeTime = result.completeTime,
                                 cardInfo = cardInfo,
+                                offlineApproved = result.offlineApproved,
+                                safStatus = result.safStatus,
+                                safDetail = result.safDetail,
                                 timestamp = System.currentTimeMillis()
                             )
                             transactionRepository.addTransaction(newTransaction)
@@ -869,7 +1044,11 @@ class TransactionListViewModel(
      * @param transactionRequestId Transaction request ID
      * @return PaymentCallback instance
      */
-    private fun createBatchCloseCallback(transactionRequestId: String): PaymentCallback {
+    private fun createBatchCloseCallback(
+        transactionRequestId: String,
+        printReceipt: PrintReceipt,
+        automaticRecoveryAttempted: Boolean
+    ): PaymentCallback {
         return object : PaymentCallback {
             override fun onSuccess(result: PaymentResult) {
                 when {
@@ -885,7 +1064,8 @@ class TransactionListViewModel(
                             it.copy(
                                 showBatchCloseResultDialog = true,
                                 batchCloseResult = null,
-                                batchCloseError = result.message ?: "Batch close failed"
+                                batchCloseError = result.message ?: "Batch close failed",
+                                batchCloseProgressMessage = null
                             )
                         }
                     }
@@ -942,7 +1122,8 @@ class TransactionListViewModel(
                                 showBatchCloseResultDialog = true,
                                 batchCloseResult = batchCloseInfo,
                                 batchCloseResultBatchNo = result.batchNo?.toString(),
-                                batchCloseError = null
+                                batchCloseError = null,
+                                batchCloseProgressMessage = null
                             )
                         }
                     }
@@ -958,7 +1139,8 @@ class TransactionListViewModel(
                             it.copy(
                                 showBatchCloseResultDialog = true,
                                 batchCloseResult = null,
-                                batchCloseError = result.message ?: "Unknown transaction status"
+                                batchCloseError = result.message ?: "Unknown transaction status",
+                                batchCloseProgressMessage = null
                             )
                         }
                     }
@@ -982,11 +1164,52 @@ class TransactionListViewModel(
                         batchCloseInProgress = false,
                         showBatchCloseResultDialog = true,
                         batchCloseResult = null,
-                        batchCloseError = message
+                        batchCloseError = message,
+                        batchCloseProgressMessage = null
                     )
                 }
             }
-            
+
+            override fun onSafPendingBlocked(
+                code: String,
+                message: String,
+                summary: SafPendingSummary?,
+                canRetryWithSameId: Boolean
+            ) {
+                if (code != "317" || !canRetryWithSameId || automaticRecoveryAttempted) {
+                    val reason = when {
+                        code != "317" -> "$code - $message"
+                        !canRetryWithSameId -> "SAF Pending blocks batch close, but the terminal did not allow retry with the same request ID."
+                        else -> "SAF Pending still blocks batch close after the automatic upload attempt."
+                    }
+                    finishBatchCloseRecoveryFailure(transactionRequestId, code, reason)
+                    return
+                }
+
+                val pendingDetails = summary?.let {
+                    "${it.pendingCount} pending transaction(s) totaling " +
+                        "${SafAmountFormatter.centsToUsdCurrency(it.totalAmount)}" +
+                        " must be uploaded before batch close can continue. " +
+                        "${it.receiveUnknownCount} transaction(s) have unknown reception status. " +
+                        "Upload now and retry this batch close with the same request ID?"
+                } ?: "Pending SAF transactions must be uploaded before batch close can continue. " +
+                    "Upload now and retry this batch close with the same request ID?"
+                pendingBatchCloseRecovery = PendingBatchCloseRecovery(
+                    transactionRequestId = transactionRequestId,
+                    printReceipt = printReceipt
+                )
+                _state.update {
+                    it.copy(
+                        batchCloseInProgress = true,
+                        showBatchCloseResultDialog = false,
+                        showBatchCloseSafPendingDialog = true,
+                        batchCloseSafPendingMessage = pendingDetails,
+                        batchCloseError = null,
+                        batchCloseProgressMessage = null
+                    )
+                }
+            }
+
             override fun onProgress(status: String, message: String) {
                 android.util.Log.d(TAG, "Batch close progress: $transactionRequestId - $status: $message")
                 
@@ -997,6 +1220,169 @@ class TransactionListViewModel(
                     progressMessage = message
                 )
             }
+        }
+    }
+
+    private fun confirmBatchCloseSafUpload() {
+        val recovery = pendingBatchCloseRecovery ?: return
+        pendingBatchCloseRecovery = null
+        _state.update {
+            it.copy(
+                showBatchCloseSafPendingDialog = false,
+                batchCloseSafPendingMessage = null,
+                showBatchCloseResultDialog = true,
+                batchCloseProgressMessage = "Uploading pending SAF transactions before retrying batch close."
+            )
+        }
+        transactionRepository.updateTransactionStatus(
+            transactionRequestId = recovery.transactionRequestId,
+            status = TransactionStatus.PROCESSING
+        )
+        startSafUploadForBatchClose(recovery.transactionRequestId, recovery.printReceipt)
+    }
+
+    private fun cancelBatchCloseSafUpload() {
+        val recovery = pendingBatchCloseRecovery ?: return
+        pendingBatchCloseRecovery = null
+        finishBatchCloseRecoveryFailure(
+            transactionRequestId = recovery.transactionRequestId,
+            code = "317",
+            message = "Batch close canceled because SAF Pending transactions were not uploaded."
+        )
+    }
+
+    private fun startSafUploadForBatchClose(
+        transactionRequestId: String,
+        printReceipt: PrintReceipt
+    ) {
+            val operationId = UUID.randomUUID().toString()
+            paymentService.startSafUploadAll(
+                operationId,
+                object : SafCallback<SafUploadTask> {
+                    override fun onSuccess(result: SafUploadTask) {
+                        handleBatchCloseUploadTask(
+                            transactionRequestId = transactionRequestId,
+                            printReceipt = printReceipt,
+                            task = result,
+                            pollAttempt = 0
+                        )
+                    }
+
+                    override fun onFailure(error: SafOperationError) {
+                        finishBatchCloseRecoveryFailure(
+                            transactionRequestId,
+                            error.code,
+                            "Unable to upload SAF Pending transactions: ${error.message}"
+                        )
+                    }
+                }
+            )
+    }
+
+    private fun handleBatchCloseUploadTask(
+        transactionRequestId: String,
+        printReceipt: PrintReceipt,
+        task: SafUploadTask,
+        pollAttempt: Int
+    ) {
+            when (task.status) {
+                SafUploadTaskStatusOption.RUNNING -> {
+                    if (pollAttempt >= SAF_UPLOAD_MAX_POLL_ATTEMPTS) {
+                        finishBatchCloseRecoveryFailure(
+                            transactionRequestId,
+                            "SAF_UPLOAD_TIMEOUT",
+                            "Timed out waiting for SAF Pending transactions to upload."
+                        )
+                        return
+                    }
+                    _state.update {
+                        it.copy(
+                            batchCloseProgressMessage =
+                                "Uploading SAF Pending transactions: ${task.processedCount}/${task.totalCount} processed."
+                        )
+                    }
+                    viewModelScope.launch {
+                        delay(SAF_UPLOAD_POLL_INTERVAL_MS)
+                        val uploadTaskId = task.uploadTaskId.takeIf(String::isNotBlank)
+                        paymentService.getSafUploadTask(
+                            uploadTaskId = uploadTaskId,
+                            operationId = task.operationId.takeIf { uploadTaskId == null },
+                            callback = object : SafCallback<SafUploadTask> {
+                                override fun onSuccess(result: SafUploadTask) {
+                                    handleBatchCloseUploadTask(
+                                        transactionRequestId,
+                                        printReceipt,
+                                        result,
+                                        pollAttempt + 1
+                                    )
+                                }
+
+                                override fun onFailure(error: SafOperationError) {
+                                    finishBatchCloseRecoveryFailure(
+                                        transactionRequestId,
+                                        error.code,
+                                        "Unable to query the SAF upload task: ${error.message}"
+                                    )
+                                }
+                            }
+                        )
+                    }
+                }
+                SafUploadTaskStatusOption.COMPLETED -> {
+                    if (task.pendingCount != 0 || task.failedCount != 0) {
+                        finishBatchCloseRecoveryFailure(
+                            transactionRequestId,
+                            "317",
+                            "SAF upload completed with ${task.pendingCount} pending and ${task.failedCount} failed transaction(s)."
+                        )
+                        return
+                    }
+                    _state.update {
+                        it.copy(batchCloseProgressMessage = "SAF upload completed. Retrying batch close with the original request ID.")
+                    }
+                    paymentService.executeBatchClose(
+                        transactionRequestId = transactionRequestId,
+                        description = "Batch Close",
+                        printReceipt = printReceipt,
+                        callback = createBatchCloseCallback(
+                            transactionRequestId = transactionRequestId,
+                            printReceipt = printReceipt,
+                            automaticRecoveryAttempted = true
+                        )
+                    )
+                }
+                SafUploadTaskStatusOption.COMPLETED_WITH_PENDING -> {
+                    finishBatchCloseRecoveryFailure(
+                        transactionRequestId,
+                        "317",
+                        "SAF upload finished with ${task.pendingCount} pending and ${task.failedCount} failed transaction(s). Batch close was not retried."
+                    )
+                }
+            }
+    }
+
+    private fun finishBatchCloseRecoveryFailure(
+        transactionRequestId: String,
+        code: String,
+        message: String
+    ) {
+            android.util.Log.e(TAG, "Batch close SAF recovery failed: $transactionRequestId - $code: $message")
+            transactionRepository.updateTransactionStatus(
+                transactionRequestId = transactionRequestId,
+                status = TransactionStatus.FAILED,
+                errorCode = code,
+                errorMessage = message
+            )
+            _state.update {
+                it.copy(
+                    batchCloseInProgress = false,
+                    showBatchCloseResultDialog = true,
+                    showBatchCloseSafPendingDialog = false,
+                    batchCloseSafPendingMessage = null,
+                    batchCloseResult = null,
+                    batchCloseError = message,
+                    batchCloseProgressMessage = null
+                )
         }
     }
     

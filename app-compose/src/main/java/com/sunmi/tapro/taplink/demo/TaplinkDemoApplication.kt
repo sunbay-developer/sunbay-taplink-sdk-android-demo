@@ -43,18 +43,22 @@ class TaplinkDemoApplication : Application() {
 
         // Initialize SDK once at application level to ensure consistent configuration
         initializeTaplinkSDK()
-        
+
+        // Observe connection state before connecting so a fast connection cannot be missed.
+        setupGlobalConnectionObserver()
+
         // Initialize connection manager and establish connection
         initializeConnectionManager()
 
         // 仅在 Settings 开启副屏时请求播放器拉起。
         warmUpUsbScreenPlayerOnAppStart()
         
-        // Setup global connection state observer
-        setupGlobalConnectionObserver()
     }
     
     override fun onTerminate() {
+        if (DependencyProvider.isInitialized()) {
+            DependencyProvider.safResultCoordinator.close()
+        }
         super.onTerminate()
         // Cancel all coroutines when application terminates
         applicationScope.cancel()
@@ -156,6 +160,10 @@ class TaplinkDemoApplication : Application() {
             // Initiate connection to payment terminal
             // This will use saved preferences to determine connection mode and parameters
             connectionManager.connect()
+
+            // Register immediately after connect() has initialized the SDK. Waiting for the
+            // Connected state leaves a race where Tapro can auto-upload SAF records first.
+            initializeSafResultSync()
             
             Log.d(TAG, "Connection initiated - state will be updated via StateFlow")
             
@@ -164,6 +172,15 @@ class TaplinkDemoApplication : Application() {
             // Don't throw - connection errors should be handled gracefully
             // The ConnectionManager will update its state to Error, which will be
             // observed by UI components
+        }
+    }
+
+    private fun initializeSafResultSync() {
+        try {
+            DependencyProvider.safResultCoordinator.start()
+            Log.d(TAG, "SAF result synchronization initialized")
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to initialize SAF result synchronization", e)
         }
     }
     
@@ -198,6 +215,7 @@ class TaplinkDemoApplication : Application() {
                             Log.d(TAG, "Mode: ${state.mode}")
                             Log.d(TAG, "Device ID: ${state.deviceId}")
                             Log.d(TAG, "Version: ${state.version}")
+                            initializeSafResultSync()
                         }
                         is ConnectionState.Error -> {
                             Log.e(TAG, "=== Global Connection State: ERROR ===")

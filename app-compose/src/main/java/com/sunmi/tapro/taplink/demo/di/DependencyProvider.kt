@@ -13,6 +13,7 @@ import com.sunmi.tapro.taplink.demo.repository.TransactionRepository
 import com.sunmi.tapro.taplink.demo.service.cloud.CloudPaymentService
 import com.sunmi.tapro.taplink.demo.service.ConnectionManager
 import com.sunmi.tapro.taplink.demo.service.PaymentService
+import com.sunmi.tapro.taplink.demo.service.SafResultCoordinator
 import com.sunmi.tapro.taplink.demo.service.TaplinkPaymentService
 import com.sunmi.tapro.taplink.demo.service.SecondaryDisplayManager
 import com.sunmi.tapro.taplink.demo.ui.secondary.SecondaryTipSelectionController
@@ -134,6 +135,13 @@ object DependencyProvider {
      */
     val transactionRepository: TransactionRepository by lazy {
         TransactionRepository.getInstance(requireApplication())
+    }
+
+    val safResultCoordinator: SafResultCoordinator by lazy {
+        SafResultCoordinator(
+            paymentService = taplinkPaymentService,
+            transactionRepository = transactionRepository,
+        )
     }
     
     // ========== Service Dependencies ==========

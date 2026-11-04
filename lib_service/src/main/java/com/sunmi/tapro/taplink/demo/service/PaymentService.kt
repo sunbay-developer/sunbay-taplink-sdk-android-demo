@@ -205,6 +205,65 @@ interface PaymentService {
         signatureConfig: SignatureConfig?
     )
 
+    /**
+     * Execute SALE with an optional Store-and-Forward routing policy.
+     *
+     * Implementations that do not support local SAF should report UNSUPPORTED instead
+     * of silently ignoring the requested mode.
+     */
+    fun executeSaleWithSaf(
+        referenceOrderId: String,
+        transactionRequestId: String,
+        amount: BigDecimal,
+        currency: String,
+        description: String,
+        paymentCategory: PaymentCategory = PaymentCategory.CARD,
+        paymentMethodId: String? = null,
+        subPaymentMethodId: String? = null,
+        cardNetworkType: String? = null,
+        tipAmount: BigDecimal? = null,
+        taxAmount: BigDecimal? = null,
+        cashbackAmount: BigDecimal? = null,
+        serviceFee: BigDecimal? = null,
+        surchargeAmount: BigDecimal? = null,
+        staffInfo: StaffInfo? = null,
+        tipConfig: TipConfig? = null,
+        attach: String? = null,
+        signatureConfig: SignatureConfig? = null,
+        safMode: SafModeOption? = null,
+        onOfflineAcceptanceRequired: ((OfflineAcceptanceInfo, OfflineAcceptanceDecision) -> Unit)? = null,
+        callback: PaymentCallback
+    ) {
+        // ONLINE_ONLY is equivalent to an ordinary SALE for implementations that do
+        // not expose terminal SAF controls (for example the cloud service). Never
+        // silently downgrade an explicit OFFLINE_ONLY request.
+        if (safMode == SafModeOption.OFFLINE_ONLY) {
+            callback.onFailure("UNSUPPORTED", "Offline SAF is not supported in this payment mode")
+            return
+        }
+        executeSale(
+            referenceOrderId = referenceOrderId,
+            transactionRequestId = transactionRequestId,
+            amount = amount,
+            currency = currency,
+            description = description,
+            paymentCategory = paymentCategory,
+            paymentMethodId = paymentMethodId,
+            subPaymentMethodId = subPaymentMethodId,
+            cardNetworkType = cardNetworkType,
+            tipAmount = tipAmount,
+            taxAmount = taxAmount,
+            cashbackAmount = cashbackAmount,
+            serviceFee = serviceFee,
+            surchargeAmount = surchargeAmount,
+            staffInfo = staffInfo,
+            tipConfig = tipConfig,
+            attach = attach,
+            callback = callback,
+            signatureConfig = signatureConfig
+        )
+    }
+
     fun executeAuth(
         referenceOrderId: String,
         transactionRequestId: String,
@@ -297,6 +356,7 @@ interface PaymentService {
         referenceOrderId: String,
         transactionRequestId: String,
         originalTransactionId: String,
+        originalTransactionRequestId: String = "",
         description: String,
         reason: String?,
         callback: PaymentCallback
@@ -382,6 +442,78 @@ interface PaymentService {
         originalTransactionRequestId: String?,
         callback: PaymentCallback
     )
+
+    fun getOfflineMode(callback: SafCallback<Boolean>) {
+        callback.onFailure(SafOperationError("UNSUPPORTED", "SAF is not supported in this payment mode"))
+    }
+
+    fun setOfflineMode(enabled: Boolean, callback: SafCallback<Boolean>) {
+        callback.onFailure(SafOperationError("UNSUPPORTED", "SAF is not supported in this payment mode"))
+    }
+
+    fun getTerminalOnlineStatus(callback: SafCallback<TerminalOnlineStatusInfo>) {
+        callback.onFailure(SafOperationError("UNSUPPORTED", "SAF is not supported in this payment mode"))
+    }
+
+    fun getSafConfig(callback: SafCallback<SafConfig>) {
+        callback.onFailure(SafOperationError("UNSUPPORTED", "SAF is not supported in this payment mode"))
+    }
+
+    fun saveSafConfig(config: SafConfig, callback: SafCallback<SafConfig>) {
+        callback.onFailure(SafOperationError("UNSUPPORTED", "SAF is not supported in this payment mode"))
+    }
+
+    fun getSafUploadMode(callback: SafCallback<SafUploadModeOption>) {
+        callback.onFailure(SafOperationError("UNSUPPORTED", "SAF is not supported in this payment mode"))
+    }
+
+    fun setSafUploadMode(mode: SafUploadModeOption, callback: SafCallback<SafUploadModeOption>) {
+        callback.onFailure(SafOperationError("UNSUPPORTED", "SAF is not supported in this payment mode"))
+    }
+
+    fun listSafPending(pageNo: Int, pageSize: Int, callback: SafCallback<SafPendingPage>) {
+        callback.onFailure(SafOperationError("UNSUPPORTED", "SAF is not supported in this payment mode"))
+    }
+
+    fun listSafTransactions(
+        pageNo: Int,
+        pageSize: Int,
+        fromTime: Long?,
+        toTime: Long?,
+        statuses: List<SafStatusOption>?,
+        callback: SafCallback<SafTransactionsPage>
+    ) {
+        callback.onFailure(SafOperationError("UNSUPPORTED", "SAF is not supported in this payment mode"))
+    }
+
+    fun uploadSafTransaction(transactionRequestId: String, callback: SafCallback<SafUploadSummary>) {
+        callback.onFailure(SafOperationError("UNSUPPORTED", "SAF is not supported in this payment mode"))
+    }
+
+    fun voidPendingSafTransaction(
+        originalTransactionRequestId: String,
+        callback: PaymentCallback,
+    ) {
+        callback.onFailure("UNSUPPORTED", "SAF is not supported in this payment mode")
+    }
+
+    fun startSafUploadAll(operationId: String, callback: SafCallback<SafUploadTask>) {
+        callback.onFailure(SafOperationError("UNSUPPORTED", "SAF is not supported in this payment mode"))
+    }
+
+    fun getSafUploadTask(
+        uploadTaskId: String?,
+        operationId: String?,
+        callback: SafCallback<SafUploadTask>
+    ) {
+        callback.onFailure(SafOperationError("UNSUPPORTED", "SAF is not supported in this payment mode"))
+    }
+
+    fun registerSafResultListener(listener: SafResultListener) {
+        // SAF notifications are not available in this payment mode.
+    }
+
+    fun removeSafResultListener() {}
 }
 
 /**
@@ -397,6 +529,12 @@ interface TerminalInfoCallback {
     fun onSuccess(info: TerminalInfo)
     fun onFailure(code: String, message: String)
 }
+
+data class TerminalOnlineStatusInfo(
+    val canProcessOnline: Boolean,
+    val offlineModeEnabled: Boolean,
+    val reason: String?
+)
 
 data class TerminalInfo(
     val merchantId: String?,
@@ -438,6 +576,26 @@ interface PaymentCallback {
     fun onSuccess(result: PaymentResult)
     fun onFailure(code: String, message: String)
     fun onProgress(status: String, message: String) {}
+
+    /**
+     * Batch close was blocked by local SAF Pending items (error code 317).
+     *
+     * The terminal did not start the batch close and returned a retryable 317 with a
+     * [SafPendingSummary]. Integrators should clear Pending by uploading first, then retry batch
+     * close with the same request ID (`canRetryWithSameId == true`). The default implementation
+     * falls back to [onFailure] so existing callbacks keep working.
+     *
+     * @param summary Pending count / amount / receive-unknown count; null when not provided.
+     * @param canRetryWithSameId Whether the original batch-close request ID can be reused.
+     */
+    fun onSafPendingBlocked(
+        code: String,
+        message: String,
+        summary: SafPendingSummary?,
+        canRetryWithSameId: Boolean
+    ) {
+        onFailure(code, message)
+    }
 
     /**
      * Headless mode structured progress event.
@@ -553,7 +711,10 @@ data class PaymentResult(
     val totalAuthorizedAmount: BigDecimal?,
     val merchantRefundNo: String?,
     val originalTransactionId: String?,
-    val originalTransactionRequestId: String?
+    val originalTransactionRequestId: String?,
+    val offlineApproved: Boolean = false,
+    val safStatus: SafStatusOption? = null,
+    val safDetail: String? = null
 ) {
     /**
      * Check whether request-level result code indicates transport/gateway success.

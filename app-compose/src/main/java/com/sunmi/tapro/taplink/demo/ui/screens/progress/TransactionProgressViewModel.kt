@@ -10,6 +10,8 @@ import com.sunmi.tapro.taplink.demo.model.MessageType
 import com.sunmi.tapro.taplink.demo.model.Transaction
 import com.sunmi.tapro.taplink.demo.model.TransactionStatus
 import com.sunmi.tapro.taplink.demo.model.TransactionType
+import com.sunmi.tapro.taplink.demo.model.isSafOfflineAcceptanceComplete
+import com.sunmi.tapro.taplink.demo.model.resolveSafTransactionStatus
 import com.sunmi.tapro.taplink.demo.repository.TransactionRepository
 import com.sunmi.tapro.taplink.demo.service.HeadlessProgressEvent
 import com.sunmi.tapro.taplink.demo.service.PaymentCallback
@@ -313,8 +315,17 @@ class TransactionProgressViewModel(
      * @param transaction Transaction to update state from
      */
     private fun updateStateFromTransaction(transaction: Transaction) {
-        val isComplete = transaction.status == TransactionStatus.SUCCESS ||
-                        transaction.status == TransactionStatus.FAILED
+        val isOfflineAcceptanceComplete = isSafOfflineAcceptanceComplete(
+            offlineApproved = transaction.offlineApproved,
+            safStatus = transaction.safStatus,
+        )
+        val presentationStatus = if (isOfflineAcceptanceComplete) {
+            TransactionStatus.SUCCESS
+        } else {
+            transaction.status
+        }
+        val isComplete = presentationStatus == TransactionStatus.SUCCESS ||
+                        presentationStatus == TransactionStatus.FAILED
         val orderItems = transaction.referenceOrderId
             ?.let { transactionRepository.getOrderItems(it) }
             .orEmpty()
@@ -347,7 +358,7 @@ class TransactionProgressViewModel(
         val canRetry = when (transaction.type) {
             TransactionType.QUERY,
             TransactionType.BATCH_CLOSE -> false
-            else -> isComplete && transaction.status != TransactionStatus.SUCCESS
+            else -> isComplete && presentationStatus != TransactionStatus.SUCCESS
         }
         
         val displayAmount = transaction.getDisplayAmount()
@@ -364,7 +375,7 @@ class TransactionProgressViewModel(
                 orderItems = orderItems,
                 transactionType = transaction.getDisplayName(),
                 amount = displayAmount,
-                status = transaction.status,
+                status = presentationStatus,
                 isAborting = if (isComplete) false else current.isAborting,
                 progressStatus = transaction.progressStatus,
                 progressMessage = transaction.progressMessage,
@@ -374,7 +385,7 @@ class TransactionProgressViewModel(
                 selectedPaymentOption = selectedOption,
                 canNavigateBack = isComplete || isReadyToPay,
                 canRetry = canRetry,
-                showViewDetailsButton = transaction.status == TransactionStatus.SUCCESS,
+                showViewDetailsButton = presentationStatus == TransactionStatus.SUCCESS,
                 errorMessage = transaction.errorMessage ?: "",
                 message = createMessageFromTransaction(transaction, canRetry)
             )
@@ -382,7 +393,11 @@ class TransactionProgressViewModel(
 
         // In split mode, after a successful payment, auto-return to READY_TO_PAY
         // so the user can continue paying the remaining split lines.
-        if (transaction.status == TransactionStatus.SUCCESS && _state.value.isSplitMode) {
+        if (
+            presentationStatus == TransactionStatus.SUCCESS &&
+            _state.value.isSplitMode &&
+            _state.value.activeSplitLineIndex != null
+        ) {
             viewModelScope.launch {
                 delay(1500L) // Brief delay to show success feedback
                 resetToReadyForNextSplit(transaction)
@@ -649,7 +664,7 @@ class TransactionProgressViewModel(
                     val tipConfig = com.sunmi.tapro.taplink.demo.util.TipConfigBuilder.buildFromPreferences(
                         DependencyProvider.requireContext()
                     )
-                    paymentService.executeSale(
+                    paymentService.executeSaleWithSaf(
                         referenceOrderId = transactionForRequest.referenceOrderId ?: "",
                         transactionRequestId = transactionForRequest.transactionRequestId,
                         amount = requestedAmount,
@@ -668,7 +683,8 @@ class TransactionProgressViewModel(
                         staffInfo = StaffInfoPreferences.buildSdkStaffInfo(DependencyProvider.requireContext()),
                         tipConfig = tipConfig,
                         callback = callback,
-                        signatureConfig = resolveSignatureForSaleOrAuth()
+                        signatureConfig = resolveSignatureForSaleOrAuth(),
+                        safMode = transactionForRequest.safMode,
                     )
                 }
 
@@ -884,7 +900,7 @@ class TransactionProgressViewModel(
                 val tipConfig = com.sunmi.tapro.taplink.demo.util.TipConfigBuilder.buildFromPreferences(
                     com.sunmi.tapro.taplink.demo.di.DependencyProvider.requireContext()
                 )
-                paymentService.executeSale(
+                paymentService.executeSaleWithSaf(
                     referenceOrderId = transaction.referenceOrderId ?: "",
                     transactionRequestId = transaction.transactionRequestId,
                     amount = transaction.amount,
@@ -903,7 +919,8 @@ class TransactionProgressViewModel(
                     staffInfo = StaffInfoPreferences.buildSdkStaffInfo(DependencyProvider.requireContext()),
                     tipConfig = tipConfig,
                     callback = callback,
-                    signatureConfig = resolveSignatureForSaleOrAuth()
+                    signatureConfig = resolveSignatureForSaleOrAuth(),
+                    safMode = transaction.safMode,
                 )
             }
             TransactionType.AUTH -> {
@@ -1027,29 +1044,6 @@ class TransactionProgressViewModel(
                     }
                 }
 
-                if (result.isFailed() || result.isCancelled()) {
-                    transactionRepository.updateTransactionStatus(
-                        transactionRequestId = transactionRequestId,
-                        status = TransactionStatus.FAILED,
-                        transactionId = result.transactionId ?: result.originalTransactionId,
-                        errorCode = result.transactionResultCode ?: result.code,
-                        errorMessage = if (result.isCancelled()) "Transaction cancelled" else (result.message ?: "Transaction failed")
-                    )
-                    return
-                }
-
-                if (result.isProcessing()) {
-                    Log.d(TAG, "Transaction is processing: $transactionRequestId")
-
-                    transactionRepository.updateTransactionStatus(
-                        transactionRequestId = transactionRequestId,
-                        status = TransactionStatus.PROCESSING,
-                        transactionId = result.transactionId ?: result.originalTransactionId
-                    )
-                    return
-                }
-                
-                // Convert SDK CardInfo to model CardInfo
                 val cardInfo = result.cardInfo?.let { sdkCard ->
                     CardInfo(
                         maskedPan = sdkCard.maskedPan,
@@ -1064,6 +1058,68 @@ class TransactionProgressViewModel(
                         cardBrand = sdkCard.cardBrand
                     )
                 }
+
+                val safTransactionStatus = resolveSafTransactionStatus(
+                    offlineApproved = result.offlineApproved,
+                    safStatus = result.safStatus,
+                )
+                if (safTransactionStatus != null) {
+                    transactionRepository.updateTransactionWithAmounts(
+                        transactionRequestId = transactionRequestId,
+                        status = safTransactionStatus,
+                        transactionId = result.transactionId ?: result.originalTransactionId,
+                        authCode = result.authCode,
+                        errorCode = result.transactionResultCode,
+                        errorMessage = result.transactionResultMsg,
+                        orderAmount = result.amount?.orderAmount,
+                        totalAmount = result.amount?.transAmount?.takeIf { it.signum() > 0 },
+                        tipAmount = result.amount?.tipAmount ?: result.tipAmount,
+                        taxAmount = result.amount?.taxAmount,
+                        cashbackAmount = result.amount?.cashbackAmount,
+                        serviceFee = result.amount?.serviceFee,
+                        completeTime = result.completeTime,
+                        cardInfo = cardInfo,
+                        receiptJson = result.receiptJson,
+                        offlineApproved = true,
+                        safStatus = result.safStatus,
+                        safDetail = result.safDetail
+                    )
+                    return
+                }
+
+                if (result.isFailed() || result.isCancelled()) {
+                    transactionRepository.updateTransactionStatus(
+                        transactionRequestId = transactionRequestId,
+                        status = TransactionStatus.FAILED,
+                        transactionId = result.transactionId ?: result.originalTransactionId,
+                        errorCode = result.transactionResultCode ?: result.code,
+                        errorMessage = if (result.isCancelled()) "Transaction cancelled" else (result.message ?: "Transaction failed")
+                    )
+                    return
+                }
+
+                if (result.isProcessing()) {
+                    Log.d(TAG, "Transaction is processing: $transactionRequestId")
+
+                    transactionRepository.updateTransactionWithAmounts(
+                        transactionRequestId = transactionRequestId,
+                        status = TransactionStatus.PROCESSING,
+                        transactionId = result.transactionId ?: result.originalTransactionId,
+                        orderAmount = result.amount?.orderAmount,
+                        totalAmount = result.amount?.transAmount?.takeIf { it.signum() > 0 },
+                        tipAmount = result.amount?.tipAmount ?: result.tipAmount,
+                        taxAmount = result.amount?.taxAmount,
+                        cashbackAmount = result.amount?.cashbackAmount,
+                        serviceFee = result.amount?.serviceFee,
+                        completeTime = result.completeTime,
+                        cardInfo = cardInfo,
+                        receiptJson = result.receiptJson,
+                        offlineApproved = result.offlineApproved,
+                        safStatus = result.safStatus,
+                        safDetail = result.safDetail
+                    )
+                    return
+                }
                 
                 // Update transaction with success result
                 // TIP_ADJUST response has tipAmount at top level (not nested in amount object),
@@ -1074,14 +1130,17 @@ class TransactionProgressViewModel(
                     transactionId = result.transactionId ?: result.originalTransactionId,
                     authCode = result.authCode,
                     orderAmount = result.amount?.orderAmount,
-                    totalAmount = result.amount?.transAmount,
+                    totalAmount = result.amount?.transAmount?.takeIf { it.signum() > 0 },
                     tipAmount = result.amount?.tipAmount ?: result.tipAmount,
                     taxAmount = result.amount?.taxAmount,
                     cashbackAmount = result.amount?.cashbackAmount,
                     serviceFee = result.amount?.serviceFee,
                     completeTime = result.completeTime,
                     cardInfo = cardInfo,
-                    receiptJson = result.receiptJson
+                    receiptJson = result.receiptJson,
+                    offlineApproved = result.offlineApproved,
+                    safStatus = result.safStatus,
+                    safDetail = result.safDetail
                 )
             }
             
@@ -1228,7 +1287,13 @@ class TransactionProgressViewModel(
                                 cashbackAmount = pollResult.result.amount?.cashbackAmount,
                                 serviceFee = pollResult.result.amount?.serviceFee,
                                 completeTime = pollResult.result.completeTime,
-                                cardInfo = cardInfo
+                                cardInfo = cardInfo,
+                                errorCode = pollResult.result.transactionResultCode,
+                                errorMessage = pollResult.result.transactionResultMsg,
+                                batchNo = pollResult.result.batchNo,
+                                offlineApproved = pollResult.result.offlineApproved,
+                                safStatus = pollResult.result.safStatus,
+                                safDetail = pollResult.result.safDetail,
                             )
                             
                             Log.d(TAG, "Cloud polling completed with status: $status")
@@ -1546,6 +1611,24 @@ class TransactionProgressViewModel(
                                     status == TransactionStatus.PENDING
 
                             if (isInProgress) {
+                                if (result.offlineApproved && result.safStatus != null) {
+                                    transactionRepository.updateTransactionWithAmounts(
+                                        transactionRequestId = transaction.transactionRequestId,
+                                        status = resolveSafTransactionStatus(
+                                            result.offlineApproved,
+                                            result.safStatus,
+                                        ) ?: status,
+                                        transactionId = result.transactionId,
+                                        errorCode = result.transactionResultCode,
+                                        errorMessage = result.transactionResultMsg,
+                                        orderAmount = result.amount?.orderAmount,
+                                        totalAmount = result.amount?.transAmount,
+                                        tipAmount = result.amount?.tipAmount,
+                                        offlineApproved = true,
+                                        safStatus = result.safStatus,
+                                        safDetail = result.safDetail,
+                                    )
+                                }
                                 // Transaction is still in progress — only show result, do not update state
                                 _state.update {
                                     it.copy(
@@ -1589,7 +1672,13 @@ class TransactionProgressViewModel(
                                 cashbackAmount = result.amount?.cashbackAmount,
                                 serviceFee = result.amount?.serviceFee,
                                 completeTime = result.completeTime,
-                                cardInfo = cardInfo
+                                cardInfo = cardInfo,
+                                errorCode = result.transactionResultCode,
+                                errorMessage = result.transactionResultMsg,
+                                batchNo = result.batchNo,
+                                offlineApproved = result.offlineApproved,
+                                safStatus = result.safStatus,
+                                safDetail = result.safDetail,
                             )
                             
                             _state.update {

@@ -4,6 +4,9 @@ import com.sunmi.tapro.taplink.demo.model.Message
 import com.sunmi.tapro.taplink.demo.model.OrderItem
 import com.sunmi.tapro.taplink.demo.model.Product
 import com.sunmi.tapro.taplink.demo.service.ConnectionState
+import com.sunmi.tapro.taplink.demo.service.OfflineAcceptanceDecision
+import com.sunmi.tapro.taplink.demo.service.OfflineAcceptanceInfo
+import com.sunmi.tapro.taplink.demo.service.SafModeOption
 import java.math.BigDecimal
 
 /**
@@ -33,6 +36,8 @@ data class MainState(
     
     // Payment option selection (Card-Sale, Card-Auth, EBT-SNAP, etc.)
     val selectedPaymentOption: PaymentOption = PaymentOption.CARD_SALE,
+    val selectedSafMode: SafModeOption = SafModeOption.DEFAULT,
+    val safOfflineModeEnabled: Boolean? = null,
     
     // UI control flags
     val canProcessPayment: Boolean = true,
@@ -48,6 +53,7 @@ data class MainState(
     
     // Message display (errors, warnings, info, success)
     val message: Message? = null,
+    val offlineAcceptancePrompt: OfflineAcceptancePrompt? = null,
     
     // Navigation events (one-time events)
     val navigationEvent: NavigationEvent? = null
@@ -78,4 +84,9 @@ data class MainState(
     fun getItemsSubtotal(): BigDecimal {
         return orderItems.fold(BigDecimal.ZERO) { acc, item -> acc.add(item.calculateSubtotal()) }
     }
+
+    data class OfflineAcceptancePrompt(
+        val info: OfflineAcceptanceInfo,
+        val decision: OfflineAcceptanceDecision
+    )
 }

@@ -9,6 +9,8 @@ import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.CloudUpload
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -73,6 +75,7 @@ fun MainScreen(
     ),
     onNavigateToTransactionList: () -> Unit,
     onNavigateToSettings: () -> Unit,
+    onNavigateToSaf: () -> Unit,
     onNavigateToProgress: (String) -> Unit
 ) {
     val state by viewModel.state.collectAsState()
@@ -178,8 +181,10 @@ fun MainScreen(
         topBar = {
             ModernTopBar(
                 connectionState = state.connectionStatus,
+                safOfflineModeEnabled = state.safOfflineModeEnabled,
                 onSettingsClick = { viewModel.handleIntent(MainIntent.NavigateToSettings) },
-                onHistoryClick = { viewModel.handleIntent(MainIntent.NavigateToTransactionList) }
+                onHistoryClick = { viewModel.handleIntent(MainIntent.NavigateToTransactionList) },
+                onSafClick = onNavigateToSaf
             )
         },
         containerColor = MaterialTheme.colorScheme.surfaceVariant
@@ -349,6 +354,109 @@ fun MainScreen(
                         .padding(16.dp)
                 )
             }
+
+            state.offlineAcceptancePrompt?.let { prompt ->
+                AlertDialog(
+                    onDismissRequest = { viewModel.handleIntent(MainIntent.RejectOfflineAcceptance) },
+                    title = {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Warning,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.error,
+                            )
+                            Column {
+                                Text(
+                                    text = "Offline Transaction Acceptance",
+                                    style = MaterialTheme.typography.headlineSmall,
+                                )
+                                Text(
+                                    text = "Merchant decision required",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    },
+                    text = {
+                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Text(
+                                "Store-and-Forward (SAF) allows the terminal to store this eligible " +
+                                    "payment for later submission when online authorization is unavailable."
+                            )
+                            Text("Reference: ${prompt.info.referenceOrderId}")
+                            Text("Transaction request ID: ${prompt.info.transactionRequestId}")
+                            Text(
+                                "Amount: ${AmountFormatter.format(prompt.info.amount)}",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                            )
+                            Text("Decision time: ${prompt.info.timeoutSeconds} seconds remaining")
+                            Card(
+                                colors = CardDefaults.cardColors(
+                                    containerColor = MaterialTheme.colorScheme.errorContainer,
+                                ),
+                            ) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(12.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    Text(
+                                        text = "Important risk notice",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onErrorContainer,
+                                    )
+                                    Text(
+                                        text = "Accepting stores the transaction as pending; it is not " +
+                                            "issuer authorization or a guarantee of payment. The issuer " +
+                                            "may decline it after upload, and the merchant bears the " +
+                                            "associated risk.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onErrorContainer,
+                                    )
+                                }
+                            }
+                        }
+                    },
+                    confirmButton = {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            OutlinedButton(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(48.dp),
+                                onClick = rememberDebouncedClick {
+                                    viewModel.handleIntent(MainIntent.RejectOfflineAcceptance)
+                                },
+                            ) {
+                                Text("Decline")
+                            }
+                            Button(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(48.dp),
+                                onClick = rememberDebouncedClick {
+                                    viewModel.handleIntent(MainIntent.AcceptOfflineAcceptance)
+                                },
+                            ) {
+                                Text(
+                                    text = "Accept Offline",
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                )
+                            }
+                        }
+                    },
+                )
+            }
         }
 
     }
@@ -424,8 +532,10 @@ private fun buildSecondaryOrderState(state: MainState): SecondaryOrderState? {
 @Composable
 private fun ModernTopBar(
     connectionState: ConnectionState,
+    safOfflineModeEnabled: Boolean?,
     onSettingsClick: () -> Unit,
-    onHistoryClick: () -> Unit
+    onHistoryClick: () -> Unit,
+    onSafClick: () -> Unit
 ) {
     Surface(
         modifier = Modifier
@@ -460,7 +570,30 @@ private fun ModernTopBar(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                
+                IconButton(
+                    onClick = rememberDebouncedClick(onClick = onSafClick),
+                    colors = IconButtonDefaults.iconButtonColors(
+                        // Keep the button surface unchanged; the SAF state is
+                        // communicated by the icon tint itself.
+                        containerColor = Color.Transparent,
+                        contentColor = MaterialTheme.colorScheme.onPrimary
+                    )
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.CloudUpload,
+                        tint = if (safOfflineModeEnabled == true) {
+                            Color(0xFF4CAF50)
+                        } else {
+                            MaterialTheme.colorScheme.onPrimary
+                        },
+                        contentDescription = if (safOfflineModeEnabled == true) {
+                            "SAF management enabled"
+                        } else {
+                            "SAF management"
+                        }
+                    )
+                }
+
                 // Settings button
                 IconButton(
                     onClick = rememberDebouncedClick(onClick = onSettingsClick),
@@ -593,6 +726,7 @@ private fun ModernPaymentButton(
                             fontWeight = FontWeight.Bold
                         )
                     }
+
                 }
 
                 // Dropdown toggle
@@ -674,6 +808,7 @@ fun MainScreenPreview() {
         MainScreen(
             onNavigateToTransactionList = {},
             onNavigateToSettings = {},
+            onNavigateToSaf = {},
             onNavigateToProgress = {}
         )
     }

@@ -426,7 +426,10 @@ class TransactionRepository private constructor(context: Context) {
         cardInfo: com.sunmi.tapro.taplink.demo.model.CardInfo? = null,
         transactionBatchStatus: String? = null,
         relatedTransactionStatus: String? = null,
-        receiptJson: String? = null
+        receiptJson: String? = null,
+        offlineApproved: Boolean? = null,
+        safStatus: com.sunmi.tapro.taplink.demo.service.SafStatusOption? = null,
+        safDetail: String? = null
     ): Boolean {
         return updateTransaction(transactionRequestId) { transaction ->
             transaction.copy(
@@ -448,7 +451,10 @@ class TransactionRepository private constructor(context: Context) {
                 cardInfo = cardInfo ?: transaction.cardInfo,
                 transactionBatchStatus = transactionBatchStatus ?: transaction.transactionBatchStatus,
                 relatedTransactionStatus = relatedTransactionStatus ?: transaction.relatedTransactionStatus,
-                receiptJson = receiptJson ?: transaction.receiptJson
+                receiptJson = receiptJson ?: transaction.receiptJson,
+                offlineApproved = offlineApproved ?: transaction.offlineApproved,
+                safStatus = safStatus ?: transaction.safStatus,
+                safDetail = safDetail ?: transaction.safDetail
             )
         }
     }

@@ -31,5 +31,6 @@ dependencyResolutionManagement {
 rootProject.name = "TaplinkDemo"
 include(":app")
 include(":app-compose")
+include(":app-saf")
 include(":lib_service")
 include(":lib_taplink_sdk")
