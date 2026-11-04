@@ -8,14 +8,24 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material3.Surface
+import androidx.compose.material3.VerticalDivider
+import com.sunmi.tapro.taplink.saf.ui.utils.rememberScreenConfig
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.CloudQueue
 import androidx.compose.material.icons.filled.CreditCard
 import androidx.compose.material.icons.filled.Error
@@ -79,7 +89,12 @@ import java.util.Date
 fun RestaurantPaymentResultScreen(
     transactionRequestId: String,
     onNavigateBack: () -> Unit,
+    embedded: Boolean = false,
+    onClose: () -> Unit = {},
     viewModel: SafTransactionDetailViewModel = viewModel(
+        // Keyed so that switching the selected transaction in the master-detail pane
+        // creates a fresh ViewModel instead of reusing the previous one.
+        key = "saf-detail-$transactionRequestId",
         factory = SafTransactionDetailViewModelFactory(
             application = LocalContext.current.applicationContext as android.app.Application,
             transactionRequestId = transactionRequestId,
@@ -107,95 +122,126 @@ fun RestaurantPaymentResultScreen(
         ?: order?.finalTotalCents
         ?: order?.estimatedTotalCents
 
-    BackHandler(onBack = onNavigateBack)
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text("Payment Result") },
-                navigationIcon = {
-                    IconButton(onClick = rememberDebouncedClick(onClick = onNavigateBack)) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
-                    }
-                },
-            )
+    // The embedded pane is only ~60% wide, so it stays single-column even on landscape screens.
+    val landscape = rememberScreenConfig().isLandscape && !embedded
+
+    // Each card is a lambda so portrait (stacked LazyColumn) and landscape (two columns)
+    // share the exact same content; optional cards render nothing when data is missing.
+    val statusCard: @Composable () -> Unit = {
+        TransactionStatusCard(
+            orderStatus = order?.status,
+            safStatus = transaction?.safStatus ?: order?.safStatus,
+            transactionStatus = latestResult?.transactionStatus,
+            totalAmountCents = transactionAmountCents,
+            updatedAt = order?.updatedAt
+                ?: transaction?.finalResultAt
+                ?: transaction?.receivedAt
+                ?: transaction?.createTime,
+            compact = landscape || embedded,
+            offlineApproved = order?.offlineApproved == true,
+        )
+    }
+    val amountCard: @Composable () -> Unit = {
+        AmountBreakdownCard(
+            orderAmountCents = orderAmountCents,
+            taxAmountCents = taxAmountCents,
+            tipAmountCents = tipAmountCents,
+            transactionAmountCents = transactionAmountCents,
+        )
+    }
+    val orderCard: @Composable () -> Unit = {
+        order?.let {
+            OrderDetailsCard(lineSummary = it.lineSummary, saleMode = it.saleMode.displayName)
         }
-    ) { padding ->
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding)
-        ) {
-            LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                item {
-                    TransactionStatusCard(
-                        orderStatus = order?.status,
-                        safStatus = transaction?.safStatus ?: order?.safStatus,
-                        transactionStatus = latestResult?.transactionStatus,
-                        totalAmountCents = transactionAmountCents,
-                        updatedAt = order?.updatedAt
-                            ?: transaction?.finalResultAt
-                            ?: transaction?.receivedAt
-                            ?: transaction?.createTime,
-                    )
-                }
-                item {
-                    AmountBreakdownCard(
-                        orderAmountCents = orderAmountCents,
-                        taxAmountCents = taxAmountCents,
-                        tipAmountCents = tipAmountCents,
-                        transactionAmountCents = transactionAmountCents,
-                    )
-                }
-                order?.let {
-                    item {
-                        OrderDetailsCard(
-                            lineSummary = it.lineSummary,
-                            saleMode = it.saleMode.displayName,
-                        )
+    }
+    val paymentCard: @Composable () -> Unit = {
+        if (transaction != null || latestResult != null) {
+            PaymentDetailsCard(transaction = transaction, result = latestResult)
+        }
+    }
+    val referenceCard: @Composable () -> Unit = {
+        ReferenceDetailsCard(
+            transactionRequestId = transactionRequestId,
+            referenceOrderId = latestResult?.referenceOrderId
+                ?: transaction?.referenceOrderId
+                ?: order?.referenceOrderId,
+            transactionId = latestResult?.transactionId
+                ?: transaction?.transactionId
+                ?: order?.transactionId,
+            resultCode = latestResult?.transactionResultCode
+                ?: transaction?.transactionResultCode
+                ?: order?.resultCode,
+            resultMessage = latestResult?.transactionResultMsg
+                ?: transaction?.transactionResultMsg
+                ?: order?.resultMessage,
+        )
+    }
+    val relatedCard: @Composable () -> Unit = {
+        if (!order?.relatedTransactions.isNullOrEmpty()) {
+            RelatedTransactionsCard(order?.relatedTransactions.orEmpty())
+        }
+    }
+    val operationCard: @Composable () -> Unit = {
+        OperationCard(
+            state = state,
+            onQuery = { onIntent(SafTransactionDetailIntent.Query) },
+            onUpload = { onIntent(SafTransactionDetailIntent.Upload) },
+            onVoid = { showVoidConfirmation = true },
+            onRefund = { showRefundDialog = true },
+        )
+    }
+    val hasRelated = !order?.relatedTransactions.isNullOrEmpty()
+    val hasPayment = transaction != null || latestResult != null
+
+    val body: @Composable (Modifier) -> Unit = { bodyModifier ->
+        Box(modifier = bodyModifier) {
+            if (landscape) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
+                    // Left: at-a-glance summary and the actions an operator needs most.
+                    Column(
+                        modifier = Modifier
+                            .weight(0.4f)
+                            .fillMaxHeight()
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        statusCard()
+                        amountCard()
+                        operationCard()
+                    }
+                    VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    // Right: order, payment and reference details.
+                    Column(
+                        modifier = Modifier
+                            .weight(0.6f)
+                            .fillMaxHeight()
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        orderCard()
+                        paymentCard()
+                        referenceCard()
+                        relatedCard()
                     }
                 }
-                if (transaction != null || latestResult != null) {
-                    item {
-                        PaymentDetailsCard(
-                            transaction = transaction,
-                            result = latestResult,
-                        )
-                    }
-                }
-                item {
-                    ReferenceDetailsCard(
-                        transactionRequestId = transactionRequestId,
-                        referenceOrderId = latestResult?.referenceOrderId
-                            ?: transaction?.referenceOrderId
-                            ?: order?.referenceOrderId,
-                        transactionId = latestResult?.transactionId
-                            ?: transaction?.transactionId
-                            ?: order?.transactionId,
-                        resultCode = latestResult?.transactionResultCode
-                            ?: transaction?.transactionResultCode
-                            ?: order?.resultCode,
-                        resultMessage = latestResult?.transactionResultMsg
-                            ?: transaction?.transactionResultMsg
-                            ?: order?.resultMessage,
-                    )
-                }
-                if (!order?.relatedTransactions.isNullOrEmpty()) {
-                    item {
-                        RelatedTransactionsCard(order?.relatedTransactions.orEmpty())
-                    }
-                }
-                item {
-                    OperationCard(
-                        state = state,
-                        onQuery = { onIntent(SafTransactionDetailIntent.Query) },
-                        onUpload = { onIntent(SafTransactionDetailIntent.Upload) },
-                        onVoid = { showVoidConfirmation = true },
-                        onRefund = { showRefundDialog = true },
-                    )
+            } else {
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    item { statusCard() }
+                    item { amountCard() }
+                    if (order != null) item { orderCard() }
+                    if (hasPayment) item { paymentCard() }
+                    item { referenceCard() }
+                    if (hasRelated) item { relatedCard() }
+                    item { operationCard() }
                 }
             }
 
@@ -213,6 +259,41 @@ fun RestaurantPaymentResultScreen(
                         .padding(16.dp),
                 )
             }
+        }
+    }
+
+    if (embedded) {
+        // Pane inside the landscape master-detail list: close icon instead of back.
+        Column(modifier = Modifier.fillMaxSize()) {
+            TopAppBar(
+                title = { Text("Payment Result") },
+                actions = {
+                    IconButton(onClick = rememberDebouncedClick(onClick = onClose)) {
+                        Icon(Icons.Default.Close, contentDescription = "Close")
+                    }
+                },
+            )
+            body(Modifier.weight(1f).fillMaxWidth())
+        }
+    } else {
+        BackHandler(onBack = onNavigateBack)
+        Scaffold(
+            topBar = {
+                TopAppBar(
+                    title = { Text("Payment Result") },
+                    navigationIcon = {
+                        IconButton(onClick = rememberDebouncedClick(onClick = onNavigateBack)) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                        }
+                    },
+                )
+            }
+        ) { padding ->
+            body(
+                Modifier
+                    .fillMaxSize()
+                    .padding(padding)
+            )
         }
     }
 
@@ -253,6 +334,8 @@ private fun TransactionStatusCard(
     transactionStatus: String?,
     totalAmountCents: Long?,
     updatedAt: Long?,
+    compact: Boolean = false,
+    offlineApproved: Boolean = false,
 ) {
     val presentation = transactionStatusPresentation(orderStatus, safStatus, transactionStatus)
     Card(
@@ -264,7 +347,7 @@ private fun TransactionStatusCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(20.dp),
+                .padding(if (compact) 16.dp else 20.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -287,10 +370,39 @@ private fun TransactionStatusCard(
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            safStatus?.let {
+                // SAF-specific emphasis: offline/pending state shown as a chip.
+                Surface(
+                    color = presentation.color.copy(alpha = 0.16f),
+                    contentColor = presentation.color,
+                    shape = RoundedCornerShape(50),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Icon(
+                            if (offlineApproved) Icons.Default.CloudOff else Icons.Default.CloudQueue,
+                            contentDescription = null,
+                            Modifier.size(14.dp),
+                        )
+                        Text(
+                            "SAF ${it.name}",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
+                }
+            }
             totalAmountCents?.let {
                 Text(
                     RestaurantAmount.formatCents(it),
-                    style = MaterialTheme.typography.displaySmall,
+                    style = if (compact) {
+                        MaterialTheme.typography.headlineMedium
+                    } else {
+                        MaterialTheme.typography.displaySmall
+                    },
                     fontWeight = FontWeight.Bold,
                 )
                 Text(

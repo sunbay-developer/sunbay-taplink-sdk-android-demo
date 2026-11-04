@@ -1,8 +1,16 @@
 package com.sunmi.tapro.taplink.saf.ui.screens.checkout
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.material.icons.filled.CloudOff
+import androidx.compose.material.icons.filled.CloudQueue
+import androidx.compose.material.icons.filled.ReceiptLong
+import androidx.compose.material3.VerticalDivider
+import androidx.compose.runtime.saveable.rememberSaveable
+import com.sunmi.tapro.taplink.saf.ui.screens.detail.RestaurantPaymentResultScreen
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -83,7 +91,15 @@ fun RecentChecksScreen(
         !state.isPaying && !state.isBatchClosing && !state.isLoadingSafPending &&
         !state.showBatchCloseResultDialog
 
+    // Landscape master-detail selection; ignored (and dropped) when the order disappears
+    // (e.g. after Clear) or in portrait, where the detail opens via navigation.
+    var selectedId by rememberSaveable { mutableStateOf<String?>(null) }
+    val activeSelectedId = selectedId?.takeIf { id ->
+        screenConfig.isLandscape && state.recentOrders.any { it.transactionRequestId == id }
+    }
+
     BackHandler(onBack = onBack)
+    BackHandler(enabled = activeSelectedId != null) { selectedId = null }
     Scaffold(
         topBar = {
             TopAppBar(
@@ -216,17 +232,41 @@ fun RecentChecksScreen(
                     modifier = Modifier.fillMaxSize(),
                 )
             } else {
-                LazyColumn(
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    items(state.recentOrders, key = { it.transactionRequestId }) { order ->
-                        RecentCheckCard(order) {
-                            onOpenResult(order.transactionRequestId)
+                RecentChecksMasterDetail(
+                    split = screenConfig.isLandscape,
+                    selectedId = activeSelectedId,
+                    listContent = {
+                        LazyColumn(
+                            modifier = Modifier.fillMaxSize(),
+                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            items(state.recentOrders, key = { it.transactionRequestId }) { order ->
+                                RecentCheckCard(
+                                    order = order,
+                                    selected = order.transactionRequestId == activeSelectedId,
+                                ) {
+                                    if (screenConfig.isLandscape) {
+                                        // Toggle inline selection instead of navigating.
+                                        selectedId = order.transactionRequestId.takeUnless {
+                                            it == selectedId
+                                        }
+                                    } else {
+                                        onOpenResult(order.transactionRequestId)
+                                    }
+                                }
+                            }
                         }
-                    }
-                }
+                    },
+                    detailContent = { id ->
+                        RestaurantPaymentResultScreen(
+                            transactionRequestId = id,
+                            onNavigateBack = { selectedId = null },
+                            embedded = true,
+                            onClose = { selectedId = null },
+                        )
+                    },
+                )
             }
 
             state.message?.let { message ->
@@ -362,8 +402,51 @@ private fun EmptyRecentChecks(
 }
 
 @Composable
+private fun RecentChecksMasterDetail(
+    split: Boolean,
+    selectedId: String?,
+    listContent: @Composable () -> Unit,
+    detailContent: @Composable (String) -> Unit,
+) {
+    if (!split) {
+        // Portrait: the list fills the screen; taps navigate to the detail route.
+        Box(modifier = Modifier.fillMaxSize()) { listContent() }
+        return
+    }
+    Row(modifier = Modifier.fillMaxSize()) {
+        Box(modifier = Modifier.weight(0.40f).fillMaxHeight()) { listContent() }
+        VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        Box(modifier = Modifier.weight(0.60f).fillMaxHeight()) {
+            if (selectedId == null) {
+                // Empty state: icon + short label only.
+                Column(
+                    modifier = Modifier.fillMaxSize(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    Icon(
+                        Icons.Default.ReceiptLong,
+                        contentDescription = null,
+                        modifier = Modifier.size(48.dp),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Text(
+                        "Select a transaction",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            } else {
+                detailContent(selectedId)
+            }
+        }
+    }
+}
+
+@Composable
 private fun RecentCheckCard(
     order: RestaurantOrderRecord,
+    selected: Boolean = false,
     onClick: () -> Unit,
 ) {
     val relatedTransactions = order.relatedTransactions.orEmpty()
@@ -382,8 +465,13 @@ private fun RecentCheckCard(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surface,
+            containerColor = if (selected) {
+                MaterialTheme.colorScheme.primaryContainer
+            } else {
+                MaterialTheme.colorScheme.surface
+            },
         ),
+        border = if (selected) BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else null,
         elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
     ) {
         Column(
@@ -457,11 +545,28 @@ private fun RecentCheckCard(
                 )
             }
             order.safStatus?.let {
-                Text(
-                    "SAF ${it.name} · ${if (order.offlineApproved) "offline accepted" else "online"}",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.tertiary,
-                )
+                Surface(
+                    color = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.14f),
+                    contentColor = MaterialTheme.colorScheme.tertiary,
+                    shape = RoundedCornerShape(50),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Icon(
+                            if (order.offlineApproved) Icons.Default.CloudOff else Icons.Default.CloudQueue,
+                            contentDescription = null,
+                            modifier = Modifier.size(14.dp),
+                        )
+                        Text(
+                            "SAF ${it.name}",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
+                }
             }
             if (relatedTransactions.isNotEmpty()) {
                 val refundCount = relatedTransactions.count {
