@@ -20,6 +20,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
@@ -83,8 +84,9 @@ fun UsbDeviceScreen(
             )
 
             state.devices.isEmpty() -> UsbDeviceMessage(
-                message = "No USB devices found.\nConnect a device, then tap Refresh.",
+                message = "No USB devices found",
                 modifier = Modifier.padding(contentPadding),
+                onRefresh = { viewModel.handleIntent(UsbDeviceIntent.Refresh) },
             )
 
             else -> LazyColumn(
@@ -110,7 +112,11 @@ fun UsbDeviceScreen(
 }
 
 @Composable
-private fun UsbDeviceMessage(message: String, modifier: Modifier = Modifier) {
+private fun UsbDeviceMessage(
+    message: String,
+    modifier: Modifier = Modifier,
+    onRefresh: (() -> Unit)? = null,
+) {
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -128,6 +134,12 @@ private fun UsbDeviceMessage(message: String, modifier: Modifier = Modifier) {
             modifier = Modifier.padding(top = 12.dp),
             style = MaterialTheme.typography.bodyLarge,
         )
+        onRefresh?.let {
+            OutlinedButton(onClick = it, modifier = Modifier.padding(top = 12.dp)) {
+                Icon(Icons.Default.Refresh, contentDescription = null)
+                Text("Refresh", modifier = Modifier.padding(start = 8.dp))
+            }
+        }
     }
 }
 

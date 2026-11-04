@@ -210,25 +210,14 @@ fun RestaurantPaymentReviewScreen(
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.error,
                     )
-                    Column {
-                        Text(
-                            text = "Offline Transaction Acceptance",
-                            style = MaterialTheme.typography.headlineSmall,
-                        )
-                        Text(
-                            text = "Merchant decision required",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
+                    Text(
+                        text = "Offline Transaction Acceptance",
+                        style = MaterialTheme.typography.headlineSmall,
+                    )
                 }
             },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text(
-                        "Store-and-Forward (SAF) allows the terminal to store this eligible " +
-                            "payment for later submission when online authorization is unavailable."
-                    )
                     Text("Reference: ${prompt.referenceOrderId}")
                     Text("Transaction request ID: ${prompt.transactionRequestId}")
                     Text(
@@ -338,11 +327,6 @@ private fun CheckSummary(
             AmountRow("Subtotal", state.subtotalCents)
             AmountRow("Tax", state.taxCents ?: 0L)
             AmountRow("Total before tip", state.estimatedTotalCents, emphasized = true)
-            Text(
-                "The guest selects the tip on the payment terminal.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
         }
     }
 }
@@ -365,7 +349,6 @@ private fun PaymentOptions(
                     onIntent(RestaurantCheckoutIntent.SetTaxInput(it))
                 },
                 label = { Text("Sales tax (USD)") },
-                supportingText = { Text("Use the amount calculated by the restaurant POS.") },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                 singleLine = true,
                 enabled = !state.isPaying,

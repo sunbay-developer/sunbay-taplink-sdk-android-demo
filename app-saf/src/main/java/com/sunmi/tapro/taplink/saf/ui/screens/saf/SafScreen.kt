@@ -105,14 +105,7 @@ fun SafScreen(
         topBar = {
             TopAppBar(
                 title = {
-                    Column {
-                        Text("Store-and-Forward")
-                        Text(
-                            "Offline transaction management",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.75f)
-                        )
-                    }
+                    Text("Store-and-Forward")
                 },
                 navigationIcon = {
                     IconButton(onClick = rememberDebouncedClick(onClick = onNavigateBack)) {
@@ -297,25 +290,14 @@ fun SafScreen(
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.error,
                         )
-                        Column {
-                            Text(
-                                text = "Enable SAF transactions",
-                                style = MaterialTheme.typography.headlineSmall,
-                            )
-                            Text(
-                                text = "Merchant authorization required",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
+                        Text(
+                            text = "Enable SAF transactions",
+                            style = MaterialTheme.typography.headlineSmall,
+                        )
                     }
                 },
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Text(
-                            "Store-and-Forward (SAF) allows the terminal to locally approve eligible " +
-                                "payments when online authorization is unavailable."
-                        )
                         Card(
                             colors = CardDefaults.cardColors(
                                 containerColor = MaterialTheme.colorScheme.errorContainer,
@@ -393,16 +375,10 @@ private fun TerminalStateCard(
 ) {
     SafSectionCard(
         title = "Terminal SAF State",
-        subtitle = "Control offline acceptance and inspect online availability.",
         icon = Icons.Default.Sync
     ) {
         SettingRow(
-            title = "SAF mode",
-            description = if (state.offlineModeEnabled) {
-                "Authorized. SAF configuration and offline transaction tools are available."
-            } else {
-                "Enable to authorize offline acceptance and configure SAF."
-            }
+            title = "SAF mode"
         ) {
             Switch(
                 checked = state.offlineModeEnabled,
@@ -441,7 +417,6 @@ private fun SafConfigurationCard(
 ) {
     SafSectionCard(
         title = "SAF Configuration",
-        subtitle = "Amounts are shown in USD (for example, 10.00). They are converted to cents when saved.",
         icon = Icons.Default.Settings
     ) {
         SafNumberField(
@@ -478,7 +453,6 @@ private fun UploadModeCard(
 ) {
     SafSectionCard(
         title = "Upload Mode",
-        subtitle = "Choose whether pending transactions upload automatically or manually.",
         icon = Icons.Default.CloudUpload
     ) {
         Row(
@@ -509,7 +483,6 @@ private fun PendingTransactionsCard(
     var pendingVoidId by remember { mutableStateOf<String?>(null) }
     SafSectionCard(
         title = "Pending Transactions",
-        subtitle = "Review locally accepted transactions and upload an individual record.",
         icon = Icons.Default.Inbox
     ) {
         Row(
@@ -533,7 +506,7 @@ private fun PendingTransactionsCard(
             )
         }
         if (pending?.items.isNullOrEmpty()) {
-            InlineEmptyState("No pending SAF transactions.")
+            InlineEmptyState("No pending transactions")
         } else {
             pending.items.forEach { item ->
                 SafTransactionRow(
@@ -635,7 +608,6 @@ private fun TransactionHistoryCard(
     var showBatchCloseConfirmation by remember { mutableStateOf(false) }
     SafSectionCard(
         title = "Transaction History",
-        subtitle = "Filter uploaded SAF transactions by final processing status.",
         icon = Icons.Default.History
     ) {
         Row(
@@ -672,9 +644,9 @@ private fun TransactionHistoryCard(
         )
         val history = state.transactionsPage
         if (history == null) {
-            InlineEmptyState("Select statuses and query SAF history.")
+            InlineEmptyState("No history loaded")
         } else if (history.items.isEmpty()) {
-            InlineEmptyState("No SAF transactions match the selected statuses.")
+            InlineEmptyState("No results")
         } else {
             Text(
                 "${history.totalCount} result(s)",
@@ -736,7 +708,6 @@ private fun UploadTaskCard(
 ) {
     SafSectionCard(
         title = "Batch Upload Task",
-        subtitle = "Start an idempotent upload operation or query an existing task.",
         icon = Icons.Default.CloudUpload
     ) {
         OutlinedTextField(
@@ -744,7 +715,6 @@ private fun UploadTaskCard(
             onValueChange = onOperationIdChange,
             modifier = Modifier.fillMaxWidth(),
             label = { Text("Operation ID") },
-            supportingText = { Text("Use a globally unique value for each new upload operation.") },
             singleLine = true
         )
         LoadingButton(
@@ -760,7 +730,6 @@ private fun UploadTaskCard(
             onValueChange = onTaskIdChange,
             modifier = Modifier.fillMaxWidth(),
             label = { Text("Upload task ID") },
-            supportingText = { Text("Enter a task ID, or leave it empty to query by operation ID.") },
             singleLine = true
         )
         LoadingButton(
@@ -803,7 +772,6 @@ private fun UploadTaskCard(
 private fun LastResultCard(result: SafUploadSummary) {
     SafSectionCard(
         title = "Latest SAF Notification",
-        subtitle = "Most recent uploaded or final-result callback from the terminal.",
         icon = Icons.Default.Sync
     ) {
         KeyValueRow(label = "Status", value = result.safStatus.name)
@@ -818,7 +786,6 @@ private fun LastResultCard(result: SafUploadSummary) {
 @Composable
 private fun SafSectionCard(
     title: String,
-    subtitle: String,
     icon: ImageVector,
     content: @Composable ColumnScope.() -> Unit
 ) {
@@ -843,18 +810,12 @@ private fun SafSectionCard(
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.primary
                 )
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        title,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    Text(
-                        subtitle,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
+                Text(
+                    title,
+                    modifier = Modifier.weight(1f),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold
+                )
             }
             HorizontalDivider()
             content()
@@ -865,7 +826,6 @@ private fun SafSectionCard(
 @Composable
 private fun SettingRow(
     title: String,
-    description: String,
     action: @Composable () -> Unit
 ) {
     Row(
@@ -873,14 +833,12 @@ private fun SettingRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
-            Text(
-                description,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
+        Text(
+            title,
+            modifier = Modifier.weight(1f),
+            style = MaterialTheme.typography.bodyLarge,
+            fontWeight = FontWeight.Medium
+        )
         action()
     }
 }

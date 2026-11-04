@@ -297,10 +297,6 @@ private fun OrderWorkspace(
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     Text("No menu items found", fontWeight = FontWeight.SemiBold)
-                    Text(
-                        "Try another category or search term.",
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
                 }
             }
         } else {
@@ -490,10 +486,6 @@ private fun CartContent(
                         tint = MaterialTheme.colorScheme.outline,
                     )
                     Text("Your check is empty", fontWeight = FontWeight.SemiBold)
-                    Text(
-                        "Add an item from the menu.",
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
                 }
             }
         } else {
@@ -530,11 +522,6 @@ private fun CartContent(
                 fontWeight = FontWeight.Bold,
             )
         }
-        Text(
-            "Tax and tip are added during checkout.",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
         Spacer(Modifier.height(12.dp))
         Button(
             onClick = onReviewCheck,

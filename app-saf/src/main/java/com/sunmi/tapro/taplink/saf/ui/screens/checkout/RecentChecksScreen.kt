@@ -210,6 +210,9 @@ fun RecentChecksScreen(
             if (state.recentOrders.isEmpty()) {
                 EmptyRecentChecks(
                     isLoading = state.isLoadingSafPending,
+                    onLoadSaf = {
+                        viewModel.handleIntent(RestaurantCheckoutIntent.LoadSafPendingTransactions)
+                    },
                     modifier = Modifier.fillMaxSize(),
                 )
             } else {
@@ -336,6 +339,7 @@ fun RecentChecksScreen(
 @Composable
 private fun EmptyRecentChecks(
     isLoading: Boolean,
+    onLoadSaf: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Column(
@@ -344,14 +348,15 @@ private fun EmptyRecentChecks(
         verticalArrangement = Arrangement.Center,
     ) {
         Text("No recent checks", style = MaterialTheme.typography.headlineSmall)
-        Spacer(Modifier.height(6.dp))
-        Text(
-            "Load SAF pending transactions to reconcile terminal records with this device.",
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        Spacer(Modifier.height(16.dp))
         if (isLoading) {
-            Spacer(Modifier.height(16.dp))
             CircularProgressIndicator()
+        } else {
+            OutlinedButton(onClick = onLoadSaf) {
+                Icon(Icons.Default.Refresh, contentDescription = null, Modifier.size(18.dp))
+                Spacer(Modifier.size(4.dp))
+                Text("Load SAF")
+            }
         }
     }
 }
@@ -498,7 +503,7 @@ private fun BatchCloseConfirmationDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
-                    "Close the current batch? Pending SAF transactions may need to upload first.",
+                    "Pending SAF transactions may need to upload first.",
                     style = MaterialTheme.typography.bodyMedium,
                 )
                 Spacer(Modifier.height(6.dp))
