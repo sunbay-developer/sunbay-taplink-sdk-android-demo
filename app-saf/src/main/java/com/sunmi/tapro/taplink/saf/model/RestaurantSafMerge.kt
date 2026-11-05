@@ -52,6 +52,7 @@ internal fun mergeRestaurantSafResult(
         finalTotalCents = result.resolvedTransactionAmount()?.toLong()
             ?: existing?.finalTotalCents,
         relatedTransactions = existing?.relatedTransactions.orEmpty(),
+        terminalSn = existing?.terminalSn,
     )
 }
 

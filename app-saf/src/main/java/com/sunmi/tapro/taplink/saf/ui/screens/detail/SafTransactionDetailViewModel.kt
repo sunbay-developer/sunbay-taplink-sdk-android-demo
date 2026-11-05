@@ -37,11 +37,14 @@ import java.util.concurrent.atomic.AtomicInteger
 class SafTransactionDetailViewModel(
     application: Application,
     private val transactionRequestId: String,
-    private val paymentService: PaymentService = SafDependencies.paymentService,
+    paymentService: PaymentService = SafDependencies.paymentService,
     private val transactionRepository: TransactionRepository = SafDependencies.transactionRepository,
     private val restaurantOrderRepository: RestaurantOrderRepository =
         SafDependencies.restaurantOrderRepository,
 ) : AndroidViewModel(application) {
+    private val paymentService = paymentService.forTerminal(
+        restaurantOrderRepository.get(transactionRequestId)?.terminalSn
+    )
 
     private val _state = MutableStateFlow(
         SafTransactionDetailState(

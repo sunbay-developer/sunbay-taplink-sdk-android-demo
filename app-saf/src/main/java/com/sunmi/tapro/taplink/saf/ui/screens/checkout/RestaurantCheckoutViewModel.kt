@@ -10,6 +10,7 @@ import com.sunmi.tapro.taplink.demo.service.OfflineAcceptanceDecision
 import com.sunmi.tapro.taplink.demo.service.OfflineAcceptanceInfo
 import com.sunmi.tapro.taplink.demo.service.PaymentCallback
 import com.sunmi.tapro.taplink.demo.service.PaymentResult
+import com.sunmi.tapro.taplink.demo.service.HeadlessProgressEvent
 import com.sunmi.tapro.taplink.demo.service.PaymentService
 import com.sunmi.tapro.taplink.demo.service.SafCallback
 import com.sunmi.tapro.taplink.demo.service.SafOperationError
@@ -69,6 +70,7 @@ class RestaurantCheckoutViewModel(
     private val _state = MutableStateFlow(RestaurantCheckoutState())
     val state: StateFlow<RestaurantCheckoutState> = _state.asStateFlow()
     private val paymentGeneration = AtomicInteger(0)
+    private var activePaymentService: PaymentService? = null
     private val batchCloseGeneration = AtomicInteger(0)
     private val safPendingLoadGeneration = AtomicInteger(0)
     private val terminalStateGeneration = AtomicInteger(0)
@@ -119,6 +121,14 @@ class RestaurantCheckoutViewModel(
                 _state.update { it.copy(saleMode = intent.value) }
             RestaurantCheckoutIntent.RefreshTerminalState -> refreshTerminalState()
             RestaurantCheckoutIntent.SubmitPayment -> submitPayment()
+            RestaurantCheckoutIntent.RequestAbort -> {
+                if (_state.value.paymentProgress?.canAbort == true) {
+                    _state.update { it.copy(showAbortConfirmation = true) }
+                }
+            }
+            RestaurantCheckoutIntent.ConfirmAbort -> abortPayment()
+            RestaurantCheckoutIntent.DismissAbort -> _state.update { it.copy(showAbortConfirmation = false) }
+            RestaurantCheckoutIntent.QueryActivePayment -> queryActivePayment()
             is RestaurantCheckoutIntent.BatchClose -> batchClose(intent.printReceipt)
             RestaurantCheckoutIntent.LoadSafPendingTransactions -> loadSafPendingTransactions()
             RestaurantCheckoutIntent.ClearRecentTransactions -> clearRecentTransactions()
@@ -270,6 +280,7 @@ class RestaurantCheckoutViewModel(
             val quantity = current.quantities[item.id] ?: 0
             if (quantity > 0) "$quantity x ${item.name}" else null
         }
+        val terminalSn = paymentService.getConnectedDeviceId()
         orderRepository.create(
             RestaurantOrderRecord(
                 referenceOrderId = referenceOrderId,
@@ -284,21 +295,27 @@ class RestaurantCheckoutViewModel(
                 status = RestaurantPaymentStatus.PROCESSING,
                 createdAt = now,
                 updatedAt = now,
+                terminalSn = terminalSn,
             )
         )
 
         val generation = paymentGeneration.incrementAndGet()
+        val service = paymentService.forTerminal(terminalSn)
+        activePaymentService = service
         _state.update {
             it.copy(
                 isPaying = true,
                 progressMessage = "Starting payment on terminal",
+                paymentProgress = RestaurantPaymentProgress(requestId, referenceOrderId,
+                    current.subtotalCents + taxCents, terminalSn),
+                showAbortConfirmation = false,
                 message = null,
             )
         }
         val tipConfig = TipConfigBuilder.buildFromPreferences(getApplication())
             ?: TipConfig(useHostConfig = true)
         try {
-            paymentService.executeSaleWithSaf(
+            service.executeSaleWithSaf(
                 referenceOrderId = referenceOrderId,
                 transactionRequestId = requestId,
                 amount = RestaurantAmount.centsToDollars(current.subtotalCents),
@@ -323,6 +340,8 @@ class RestaurantCheckoutViewModel(
             )
         } catch (error: Exception) {
             TLog.LogE(TAG, "Unable to submit restaurant SALE", error)
+            paymentGeneration.incrementAndGet()
+            activePaymentService = null
             orderRepository.markCommunicationUnknown(
                 requestId,
                 LOCAL_REQUEST_ERROR,
@@ -331,6 +350,8 @@ class RestaurantCheckoutViewModel(
             _state.update {
                 it.copy(
                     isPaying = false,
+                    paymentProgress = null,
+                    showAbortConfirmation = false,
                     progressMessage = null,
                     navigationRequestId = requestId,
                 )
@@ -383,8 +404,26 @@ class RestaurantCheckoutViewModel(
                 viewModelScope.launch {
                     if (paymentGeneration.get() == generation) {
                         _state.update {
-                            it.copy(progressMessage = message.ifBlank { status })
+                            it.copy(
+                                progressMessage = message.ifBlank { status },
+                                paymentProgress = it.paymentProgress?.onProgress(status),
+                            )
                         }
+                    }
+                }
+            }
+
+            override fun onHeadlessProgress(event: HeadlessProgressEvent) {
+                viewModelScope.launch {
+                    if (paymentGeneration.get() != generation ||
+                        event.transactionRequestId?.let { it != requestId } == true
+                    ) return@launch
+                    _state.update {
+                        it.copy(
+                            progressMessage = event.eventMessage,
+                            paymentProgress = it.paymentProgress?.onHeadlessProgress(event),
+                            showAbortConfirmation = it.showAbortConfirmation && event.cancelable,
+                        )
                     }
                 }
             }
@@ -392,11 +431,22 @@ class RestaurantCheckoutViewModel(
             override fun onSuccess(result: PaymentResult) {
                 viewModelScope.launch {
                     if (paymentGeneration.get() != generation) return@launch
+                    if (result.isProcessing() && result.safStatus == null) {
+                        _state.update { it.copy(paymentProgress = it.paymentProgress?.copy(
+                            stage = PaymentStage.PROCESSING, terminalCancelable = false,
+                            canQueryResult = true, isQuerying = false,
+                        )) }
+                        return@launch
+                    }
+                    paymentGeneration.incrementAndGet()
+                    activePaymentService = null
                     clearOfflineAcceptance()
                     orderRepository.applyPaymentResult(requestId, result)
                     _state.update {
                         it.copy(
                             isPaying = false,
+                            paymentProgress = null,
+                            showAbortConfirmation = false,
                             progressMessage = null,
                             navigationRequestId = requestId,
                         )
@@ -407,11 +457,15 @@ class RestaurantCheckoutViewModel(
             override fun onFailure(code: String, message: String) {
                 viewModelScope.launch {
                     if (paymentGeneration.get() != generation) return@launch
+                    paymentGeneration.incrementAndGet()
+                    activePaymentService = null
                     clearOfflineAcceptance()
                     orderRepository.markCommunicationUnknown(requestId, code, message)
                     _state.update {
                         it.copy(
                             isPaying = false,
+                            paymentProgress = null,
+                            showAbortConfirmation = false,
                             progressMessage = null,
                             navigationRequestId = requestId,
                         )
@@ -419,6 +473,66 @@ class RestaurantCheckoutViewModel(
                 }
             }
         }
+
+    private fun abortPayment() {
+        val progress = _state.value.paymentProgress ?: return
+        _state.update { it.copy(showAbortConfirmation = false) }
+        if (!progress.canAbort || !_state.value.isPaying) return
+        val service = activePaymentService ?: return
+        val generation = paymentGeneration.get()
+        _state.update { it.copy(paymentProgress = progress.requestAbort()) }
+        val callback = object : PaymentCallback {
+            override fun onSuccess(result: PaymentResult) {
+                val accepted = result.code == "100" && !result.isFailed()
+                complete(accepted, if (accepted) "Cancellation requested. Waiting for the payment result."
+                    else result.message)
+            }
+
+            override fun onFailure(code: String, message: String) {
+                complete(false, "Cancellation was not confirmed ($code). $message")
+            }
+
+            private fun complete(accepted: Boolean, message: String) {
+                viewModelScope.launch {
+                    if (paymentGeneration.get() != generation || !_state.value.isPaying) return@launch
+                    _state.update { it.copy(paymentProgress = it.paymentProgress?.abortResponse(accepted, message)) }
+                }
+            }
+        }
+        try {
+            service.executeAbort(null, progress.transactionRequestId, "Cashier requested cancellation", callback)
+        } catch (error: Exception) {
+            TLog.LogE(TAG, "Unable to submit payment abort", error)
+            callback.onFailure(LOCAL_REQUEST_ERROR, error.message ?: "Unable to send cancellation")
+        }
+    }
+
+    private fun queryActivePayment() {
+        val progress = _state.value.paymentProgress ?: return
+        if (!progress.canQueryResult || progress.isQuerying) return
+        val service = activePaymentService ?: return
+        val generation = paymentGeneration.get()
+        _state.update { it.copy(paymentProgress = progress.copy(isQuerying = true, notice = null)) }
+        val callback = object : PaymentCallback {
+            override fun onSuccess(result: PaymentResult) {
+                paymentCallback(generation, progress.transactionRequestId).onSuccess(result)
+            }
+            override fun onFailure(code: String, message: String) {
+                viewModelScope.launch {
+                    if (paymentGeneration.get() != generation) return@launch
+                    _state.update { it.copy(paymentProgress = it.paymentProgress?.copy(
+                        isQuerying = false, notice = "Result query failed ($code). $message",
+                    )) }
+                }
+            }
+        }
+        try {
+            service.executeQuery(progress.transactionRequestId, callback)
+        } catch (error: Exception) {
+            TLog.LogE(TAG, "Unable to query active payment", error)
+            callback.onFailure(LOCAL_REQUEST_ERROR, error.message ?: "Unable to query transaction")
+        }
+    }
 
     private fun showOfflineAcceptance(
         info: OfflineAcceptanceInfo,
@@ -436,6 +550,11 @@ class RestaurantCheckoutViewModel(
                     remainingSeconds = info.timeoutSeconds.coerceAtLeast(0),
                 ),
                 progressMessage = "Terminal requests offline acceptance",
+                paymentProgress = it.paymentProgress?.copy(
+                    stage = PaymentStage.OFFLINE_ACCEPTANCE, amountCents = info.amount.toLong(),
+                    amountIncludesTip = true,
+                    terminalCancelable = false,
+                ),
             )
         }
         acceptanceJob = viewModelScope.launch {
@@ -972,6 +1091,8 @@ class RestaurantCheckoutViewModel(
         "ORDER${System.currentTimeMillis().toString().takeLast(12)}"
 
     override fun onCleared() {
+        paymentGeneration.incrementAndGet()
+        activePaymentService = null
         completeOfflineAcceptance(false)
         super.onCleared()
     }

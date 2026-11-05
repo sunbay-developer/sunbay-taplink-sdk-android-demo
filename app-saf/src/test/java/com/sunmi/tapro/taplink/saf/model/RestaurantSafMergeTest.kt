@@ -36,4 +36,13 @@ class RestaurantSafMergeTest {
             assertEquals(RestaurantPaymentStatus.CANCELLED, result.status)
         }
     }
+    @Test fun originalTerminalSurvivesFinalResultMergeAndAppRestart() {
+        val original = mergeRestaurantSafResult(null, SafUploadSummary("original", null, "PROCESSING"))
+            .copy(terminalSn = "terminal-A")
+        val final = mergeRestaurantSafResult(original, SafUploadSummary("original", null, "SUCCESS"))
+        val gson = com.google.gson.Gson()
+        val restored = gson.fromJson(gson.toJson(final), RestaurantOrderRecord::class.java)
+        assertEquals("terminal-A", restored.terminalSn)
+        assertEquals("original", restored.transactionRequestId)
+    }
 }

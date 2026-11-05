@@ -31,6 +31,8 @@ data class RestaurantCheckoutState(
     val terminalOfflineModeEnabled: Boolean? = null,
     val isLoadingTerminalState: Boolean = false,
     val isPaying: Boolean = false,
+    val paymentProgress: RestaurantPaymentProgress? = null,
+    val showAbortConfirmation: Boolean = false,
     val isBatchClosing: Boolean = false,
     val isLoadingSafPending: Boolean = false,
     val showBatchCloseResultDialog: Boolean = false,

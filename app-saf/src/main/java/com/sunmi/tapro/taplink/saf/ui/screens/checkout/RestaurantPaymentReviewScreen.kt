@@ -67,7 +67,10 @@ fun RestaurantPaymentReviewScreen(
     val onIntent = viewModel::handleIntent
     var showPaymentConfirmation by remember { mutableStateOf(false) }
 
-    BackHandler(onBack = onBack)
+    val handleBack = {
+        if (state.isPaying) onIntent(RestaurantCheckoutIntent.RequestAbort) else onBack()
+    }
+    BackHandler(onBack = handleBack)
     LaunchedEffect(state.navigationRequestId) {
         state.navigationRequestId?.let {
             onOpenResult(it)
@@ -80,14 +83,14 @@ fun RestaurantPaymentReviewScreen(
             TopAppBar(
                 title = {
                     Column {
-                        Text("Review Check")
+                        Text(if (state.isPaying) "Payment in progress" else "Review Check")
                         CheckoutStatusStrip(
                             connectionState = state.connectionState,
                         )
                     }
                 },
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
+                    IconButton(onClick = handleBack, enabled = !state.isPaying || state.paymentProgress?.canAbort == true) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
                     }
                 },
@@ -106,7 +109,15 @@ fun RestaurantPaymentReviewScreen(
                 .fillMaxSize()
                 .padding(padding),
         ) {
-            if (screenConfig.isLandscape) {
+            val progress = state.paymentProgress
+            if (state.isPaying && progress != null) {
+                RestaurantPaymentProgressContent(
+                    progress = progress,
+                    connected = state.connectionState is ConnectionState.Connected,
+                    onCancel = { onIntent(RestaurantCheckoutIntent.RequestAbort) },
+                    onQuery = { onIntent(RestaurantCheckoutIntent.QueryActivePayment) },
+                )
+            } else if (screenConfig.isLandscape) {
                 Row(
                     modifier = Modifier
                         .fillMaxSize()
@@ -163,6 +174,20 @@ fun RestaurantPaymentReviewScreen(
                 )
             }
         }
+    }
+
+    if (state.showAbortConfirmation && state.isPaying) {
+        AlertDialog(
+            onDismissRequest = { onIntent(RestaurantCheckoutIntent.DismissAbort) },
+            title = { Text("Cancel this payment?") },
+            text = { Text("A cancellation request will be sent to the terminal. Keep this screen open until the payment result is confirmed.") },
+            confirmButton = {
+                Button(onClick = { onIntent(RestaurantCheckoutIntent.ConfirmAbort) }) { Text("Cancel payment") }
+            },
+            dismissButton = {
+                OutlinedButton(onClick = { onIntent(RestaurantCheckoutIntent.DismissAbort) }) { Text("Continue payment") }
+            },
+        )
     }
 
     if (showPaymentConfirmation) {
@@ -379,9 +404,6 @@ private fun PaymentOptions(
                         "Pay ${RestaurantAmount.formatCents(state.estimatedTotalCents)} + tip"
                     )
                 }
-            }
-            state.progressMessage?.let {
-                Text(it, color = MaterialTheme.colorScheme.primary)
             }
         }
     }

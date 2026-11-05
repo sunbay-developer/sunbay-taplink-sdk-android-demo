@@ -92,6 +92,7 @@ data class RestaurantOrderRecord(
     val tipCents: Long? = null,
     val finalTotalCents: Long? = null,
     val relatedTransactions: List<RestaurantRelatedTransaction> = emptyList(),
+    val terminalSn: String? = null,
 )
 
 fun resolveRestaurantPaymentStatus(result: PaymentResult): RestaurantPaymentStatus = when {
