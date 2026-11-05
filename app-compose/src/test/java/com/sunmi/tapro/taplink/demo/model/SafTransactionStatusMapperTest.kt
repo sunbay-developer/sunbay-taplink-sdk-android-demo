@@ -41,4 +41,10 @@ class SafTransactionStatusMapperTest {
         assertFalse(state.canRetry)
         assertEquals("Accepted offline", state.getStatusDisplayText())
     }
+    @Test fun originalQueryAcceptsFinalStatusWithoutProvenanceOrGatewayId() {
+        assertEquals(TransactionStatus.FAILED, resolveQueryTransactionStatus(null, "FAILED"))
+        assertEquals(TransactionStatus.SUCCESS, resolveQueryTransactionStatus(null, "SUCCESS"))
+        assertNull(resolveQueryTransactionStatus(null, null))
+        assertEquals(TransactionStatus.FAILED, resolveQueryTransactionStatus(SafStatusOption.VOIDED, null))
+    }
 }

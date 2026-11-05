@@ -8,6 +8,7 @@ import com.sunmi.tapro.taplink.demo.model.MessageAction
 import com.sunmi.tapro.taplink.demo.model.MessageType
 import com.sunmi.tapro.taplink.demo.model.resolveSafTransactionStatus
 import com.sunmi.tapro.taplink.demo.repository.TransactionRepository
+import com.sunmi.tapro.taplink.demo.service.OperationGeneration
 import com.sunmi.tapro.taplink.demo.service.PaymentService
 import com.sunmi.tapro.taplink.demo.service.PaymentCallback
 import com.sunmi.tapro.taplink.demo.service.PaymentResult
@@ -49,7 +50,7 @@ class SafViewModel(
     private val refreshGeneration = AtomicInteger(0)
     private val pendingGeneration = AtomicInteger(0)
     private val historyGeneration = AtomicInteger(0)
-    private val taskGeneration = AtomicInteger(0)
+    private val taskGeneration = OperationGeneration { DependencyProvider.connectionManager.connectionGeneration }
     private var taskPollingJob: Job? = null
 
     init {
@@ -76,6 +77,10 @@ class SafViewModel(
     }
 
     override fun onCleared() {
+        taskGeneration.close()
+        refreshGeneration.incrementAndGet()
+        pendingGeneration.incrementAndGet()
+        historyGeneration.incrementAndGet()
         taskPollingJob?.cancel()
         super.onCleared()
     }
@@ -326,50 +331,82 @@ class SafViewModel(
             }
             return
         }
+        val generation = beginTaskOperation()
+        val service = paymentService.forTerminal(paymentService.getConnectedDeviceId())
         _state.update { it.copy(isUploading = true) }
-        paymentService.startSafUploadAll(operationId, callback { value ->
-            _state.update { it.copy(uploadTask = value, isUploading = false, message = successMessage("Upload task started")) }
-            scheduleTaskPolling(value)
-        })
+        service.startSafUploadAll(operationId, taskCallback(generation, service))
     }
 
     private fun queryTask(uploadTaskId: String?, operationId: String?) {
+        val generation = beginTaskOperation()
+        val service = paymentService.forTerminal(paymentService.getConnectedDeviceId())
         _state.update { it.copy(isRefreshingTask = true) }
-        paymentService.getSafUploadTask(uploadTaskId, operationId, callback { value ->
-            _state.update { it.copy(uploadTask = value, isRefreshingTask = false) }
-            scheduleTaskPolling(value)
-        })
+        service.getSafUploadTask(
+            uploadTaskId,
+            operationId.takeIf { uploadTaskId.isNullOrBlank() },
+            taskCallback(generation, service),
+        )
     }
 
-    private fun scheduleTaskPolling(task: SafUploadTask) {
+    private fun beginTaskOperation(): OperationGeneration.Token {
+        taskPollingJob?.cancel()
+        _state.update { it.copy(isAutoPollingTask = false) }
+        return taskGeneration.next()
+    }
+
+    private fun acceptsTaskCallback(generation: OperationGeneration.Token): Boolean {
+        if (!taskGeneration.owns(generation)) return false
+        if (taskGeneration.isCurrent(generation)) return true
+        taskGeneration.invalidate()
+        taskPollingJob?.cancel()
+        _state.update {
+            it.copy(
+                isUploading = false, isRefreshingTask = false, isAutoPollingTask = false,
+                message = infoMessage("Connection changed", "Reconnect to the original terminal and query the saved upload task."),
+            )
+        }
+        return false
+    }
+
+    private fun taskCallback(
+        generation: OperationGeneration.Token,
+        service: PaymentService,
+    ): SafCallback<SafUploadTask> = callback(
+        onSuccess = { task ->
+            if (acceptsTaskCallback(generation)) {
+                _state.update { it.copy(uploadTask = task, isUploading = false, isRefreshingTask = false) }
+                scheduleTaskPolling(task, generation, service)
+            }
+        },
+        onFailure = { error ->
+            if (acceptsTaskCallback(generation)) {
+                taskGeneration.invalidate()
+                _state.update { it.copy(isAutoPollingTask = false) }
+                showError(error)
+            }
+        },
+    )
+
+    private fun scheduleTaskPolling(
+        task: SafUploadTask,
+        generation: OperationGeneration.Token,
+        service: PaymentService,
+    ) {
         taskPollingJob?.cancel()
         if (task.status != com.sunmi.tapro.taplink.demo.service.SafUploadTaskStatusOption.RUNNING) {
+            taskGeneration.invalidate()
             _state.update { it.copy(isAutoPollingTask = false) }
             return
         }
-        val generation = taskGeneration.incrementAndGet()
         _state.update { it.copy(isAutoPollingTask = true) }
         taskPollingJob = viewModelScope.launch {
             delay(TASK_POLL_INTERVAL_MS)
-            if (taskGeneration.get() != generation) return@launch
+            if (!acceptsTaskCallback(generation)) return@launch
             val uploadTaskId = task.uploadTaskId.takeIf(String::isNotBlank)
-            paymentService.getSafUploadTask(
+            service.getSafUploadTask(
                 uploadTaskId = uploadTaskId,
                 operationId = task.operationId.takeIf { uploadTaskId == null },
-                callback = callback(
-                    onSuccess = { updatedTask ->
-                        if (taskGeneration.get() == generation) {
-                            _state.update { it.copy(uploadTask = updatedTask) }
-                            scheduleTaskPolling(updatedTask)
-                        }
-                    },
-                    onFailure = { error ->
-                        if (taskGeneration.get() == generation) {
-                            _state.update { it.copy(isAutoPollingTask = false) }
-                            showError(error)
-                        }
-                    },
-                ),
+                callback = taskCallback(generation, service),
             )
         }
     }

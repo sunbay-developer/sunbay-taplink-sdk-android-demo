@@ -1,0 +1,33 @@
+# SAF documentation and Demo follow-up review — 2026-11-05
+
+## Baseline
+
+- Shared SAF contract v1.6; SDK active SAF contract v1.6 and Tapro SCR-SAF-CONTRACT-RESTART-001 v3.3.
+- Demo baseline: `a88df60`; SDK: `b97729b` (production `ed88a4a`); Tapro: `7f9eeb966` (production `5f01ec618`).
+- Maintainer-provided `lib_taplink_sdk-debug.aar`, SHA-256 `52f8b0ad77cb68eae414ac809dac278bc01390454e5accaebff28cf587e49436`.
+
+## Corrections
+
+- Original query consumes authoritative FAILED even when both SAF provenance and gateway transaction ID are absent. A request error without a transaction state preserves the original record. Result messages use the transaction result code/message when present.
+- Open transaction details observe repository updates from final notifications and re-read the record before local SAF upload/void.
+- Restaurant history populates both repositories. Original queries retain backend results with no SAF marker. Local VOIDED queries display the confirmed void. Ordinary cancellation statuses remain CANCELLED.
+- Stale pending pages and local query snapshots preserve confirmed restaurant outcomes. Details read the merged cache, and cached VOIDED entries resist old pending snapshots.
+- Starting or querying a task invalidates old polls. Terminal task results stop polling. Query uses one task identifier; a supplied task ID takes priority over operation ID.
+- Upload task polling and 317 recovery keep their captured service. Connection-generation changes stop later sends and clear loading. Disposal invalidates callbacks permanently; completed recovery retries only once with the original batch ID and terminal.
+
+## Verified contract points
+
+- SDK `safStatus` remains APPROVED / VOIDED / absent; transactionStatus comes from the interface. Demo presentation states do not write invented SDK values.
+- Final success and decline both count as upload completion. Per-original task errors remain visible.
+- Batch close continues through the existing SDK API. Tapro performs voided-record cleanup before eligible gateway settlement; cleanup failure continues settlement. Demo exposes no separate cleanup API.
+- Existing readable error message handling remains intact.
+
+## Local verification
+
+```shell
+./gradlew --offline :lib_service:testDebugUnitTest :app-compose:testDebugUnitTest :app-saf:testDebugUnitTest :app:assembleDebug :app-compose:assembleDebug :app-saf:assembleDebug
+```
+
+72 JVM tests passed (lib_service 32, app-compose 19, app-saf 21), zero failures/errors/skips. All three Debug APKs assembled against the provided AAR. Tests cover state mapping, persistence/action eligibility, confirmed-state merge and callback-generation cancellation. Read-only peer review checked the affected call sites. Logs: `/tmp/saf-doc-demo-review-20261105/`.
+
+Device checks remain: AUTO final notification while details are open; original-ID query after local deletion; local VOID followed by query; mixed upload outcomes; 317 recovery across disconnect/reconnect; real batch cleanup failure. No device transaction, publication or push was performed.

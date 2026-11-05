@@ -111,6 +111,7 @@ fun resolveRestaurantSafStatus(
     status == SafStatusOption.VOIDED -> RestaurantPaymentStatus.VOIDED
     transactionStatus in setOf("SUCCESS", "S") -> RestaurantPaymentStatus.APPROVED
     transactionStatus in setOf("FAILED", "F") -> RestaurantPaymentStatus.DECLINED
+    transactionStatus in setOf("C", "CANCELLED", "CANCELED") -> RestaurantPaymentStatus.CANCELLED
     status == SafStatusOption.APPROVED -> RestaurantPaymentStatus.LOCALLY_ACCEPTED
     transactionStatus in setOf("PROCESSING", "P") -> RestaurantPaymentStatus.PROCESSING
     else -> RestaurantPaymentStatus.NEEDS_REVIEW

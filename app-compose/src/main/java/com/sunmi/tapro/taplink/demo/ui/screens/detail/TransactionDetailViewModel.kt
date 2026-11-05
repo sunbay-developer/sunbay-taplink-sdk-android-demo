@@ -10,6 +10,7 @@ import com.sunmi.tapro.taplink.demo.model.Transaction
 import com.sunmi.tapro.taplink.demo.model.TransactionStatus
 import com.sunmi.tapro.taplink.demo.model.TransactionType
 import com.sunmi.tapro.taplink.demo.model.resolveSafResultStatus
+import com.sunmi.tapro.taplink.demo.model.resolveQueryTransactionStatus
 import com.sunmi.tapro.taplink.demo.model.resolveSafTransactionStatus
 import com.sunmi.tapro.taplink.demo.util.StaffInfoPreferences
 import com.sunmi.tapro.taplink.demo.di.DependencyProvider
@@ -60,6 +61,25 @@ class TransactionDetailViewModel(
     private val _state = MutableStateFlow(TransactionDetailState())
     val state: StateFlow<TransactionDetailState> = _state.asStateFlow()
     private var queryGeneration = 0
+
+    init {
+        viewModelScope.launch {
+            transactionRepository.transactionsFlow.collect { transactions ->
+                _state.update { current ->
+                    val id = current.transaction?.transactionRequestId ?: return@update current
+                    val latest = transactions.firstOrNull { it.transactionRequestId == id }
+                        ?: return@update current
+                    current.copy(
+                        transaction = latest,
+                        availableOperations = TransactionDetailState.calculateAvailableOperations(latest),
+                        showSafVoidConfirmation = current.showSafVoidConfirmation &&
+                            latest.safStatus == SafStatusOption.APPROVED &&
+                            latest.status in setOf(TransactionStatus.LOCALLY_ACCEPTED, TransactionStatus.PROCESSING),
+                    )
+                }
+            }
+        }
+    }
     
     /**
      * Handle user intents
@@ -287,7 +307,8 @@ class TransactionDetailViewModel(
                 }
 
                 private fun pendingSafTransaction(): Transaction? {
-                    val transaction = _state.value.transaction
+                    val transaction = _state.value.transaction?.transactionRequestId
+                        ?.let(transactionRepository::getTransactionByRequestId)
                     if (transaction?.offlineApproved == true &&
                         transaction.safStatus == SafStatusOption.APPROVED &&
                         transaction.status in setOf(TransactionStatus.LOCALLY_ACCEPTED, TransactionStatus.PROCESSING)
@@ -1118,7 +1139,9 @@ class TransactionDetailViewModel(
                             }
                             // If the query itself was rejected (e.g. API not permitted),
                             // do NOT update the original transaction status
-                            if (result.isFailed() && result.transactionId == null) {
+                            if (result.isFailed() &&
+                                resolveQueryTransactionStatus(result.safStatus, result.transactionStatus) == null
+                            ) {
                                 _state.update {
                                     it.copy(
                                         isQuerying = false,
@@ -1149,16 +1172,9 @@ class TransactionDetailViewModel(
                                 )
                             }
                             
-                            val status = resolveSafTransactionStatus(
-                                result.offlineApproved, result.safStatus, result.transactionStatus
-                            ) ?: when (result.transactionStatus) {
-                                "S", "SUCCESS" -> TransactionStatus.SUCCESS
-                                "F", "FAILED" -> TransactionStatus.FAILED
-                                "P", "PROCESSING" -> TransactionStatus.PROCESSING
-                                "C" -> TransactionStatus.FAILED
-                                "I" -> TransactionStatus.PENDING
-                                else -> TransactionStatus.PENDING
-                            }
+                            val status = resolveQueryTransactionStatus(
+                                result.safStatus, result.transactionStatus
+                            ) ?: transaction.status
                             
                             transactionRepository.updateTransactionWithAmounts(
                                 transactionRequestId = transaction.transactionRequestId,

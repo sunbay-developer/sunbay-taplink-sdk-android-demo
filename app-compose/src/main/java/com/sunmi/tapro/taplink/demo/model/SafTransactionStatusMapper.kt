@@ -28,3 +28,14 @@ fun isSafOfflineAcceptanceComplete(
 /** Upload, task and history results already belong to SAF, even without a provenance marker. */
 fun resolveSafResultStatus(result: com.sunmi.tapro.taplink.demo.service.SafUploadSummary): TransactionStatus? =
     resolveSafTransactionStatus(true, result.safStatus, result.transactionStatus)
+
+/** A query may return a final gateway outcome without SAF provenance or a transaction ID. */
+fun resolveQueryTransactionStatus(
+    safStatus: SafStatusOption?,
+    transactionStatus: String?,
+): TransactionStatus? = resolveSafTransactionStatus(true, safStatus, transactionStatus)
+    ?: when (transactionStatus) {
+        "C", "CANCELLED", "CANCELED" -> TransactionStatus.FAILED
+        "I" -> TransactionStatus.PENDING
+        else -> null
+    }

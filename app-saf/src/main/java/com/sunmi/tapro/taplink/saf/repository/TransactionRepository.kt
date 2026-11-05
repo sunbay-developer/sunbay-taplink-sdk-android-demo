@@ -135,7 +135,9 @@ class TransactionRepository private constructor(context: Context) {
     private fun mergeSafSummary(
         existing: SafUploadSummary?,
         incoming: SafUploadSummary,
-    ): SafUploadSummary = if (existing?.isFinal == true && !incoming.isFinal) existing else incoming.copy(
+    ): SafUploadSummary = if ((existing?.isFinal == true && !incoming.isFinal && incoming.safStatus != SafStatusOption.VOIDED) ||
+        (existing?.safStatus == SafStatusOption.VOIDED && incoming.isPending)
+    ) existing else incoming.copy(
         referenceOrderId = incoming.referenceOrderId ?: existing?.referenceOrderId,
         transactionId = incoming.transactionId ?: existing?.transactionId,
         baseAmount = incoming.baseAmount ?: existing?.baseAmount,

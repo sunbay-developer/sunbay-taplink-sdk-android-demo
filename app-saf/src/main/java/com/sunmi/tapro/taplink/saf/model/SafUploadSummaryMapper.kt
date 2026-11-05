@@ -8,7 +8,6 @@ fun PaymentResult.toSafUploadSummary(
     fallback: SafUploadSummary? = null,
     restaurantOrder: RestaurantOrderRecord? = null,
 ): SafUploadSummary? {
-    if (safStatus == null && fallback == null && restaurantOrder?.safStatus == null) return null
     val requestId = transactionRequestId
         ?: originalTransactionRequestId
         ?: fallback?.transactionRequestId

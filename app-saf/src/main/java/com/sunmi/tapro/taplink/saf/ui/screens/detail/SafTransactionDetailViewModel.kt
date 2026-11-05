@@ -334,9 +334,8 @@ class SafTransactionDetailViewModel(
         relatedTransaction: RestaurantRelatedTransaction? = null,
     ) {
         val transaction = _state.value.transaction
-        val localVoidConfirmed = operation == SafDetailOperation.VOID &&
-            result.safStatus == SafStatusOption.VOIDED
-        if (localVoidConfirmed && transaction != null) {
+        val localVoidConfirmed = result.safStatus == SafStatusOption.VOIDED
+        if (operation == SafDetailOperation.VOID && localVoidConfirmed && transaction != null) {
             transactionRepository.removePendingTransaction(transaction.transactionRequestId)
         }
         relatedTransaction?.let { related ->
@@ -364,7 +363,9 @@ class SafTransactionDetailViewModel(
                     restaurantOrder = restaurantOrderRepository.get(transactionRequestId),
                 )?.let { summary ->
                     transactionRepository.upsertPendingTransaction(summary)
-                    _state.update { it.copy(transaction = summary) }
+                    val merged = transactionRepository.getSafTransaction(summary.transactionRequestId) ?: summary
+                    restaurantOrderRepository.applySafResult(merged)
+                    _state.update { it.copy(transaction = merged) }
                 }
             }
             operation == SafDetailOperation.VOID && (localVoidConfirmed || result.isSuccess()) ->

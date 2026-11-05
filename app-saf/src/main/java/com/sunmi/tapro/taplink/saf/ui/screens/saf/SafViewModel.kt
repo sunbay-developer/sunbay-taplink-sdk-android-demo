@@ -271,6 +271,8 @@ class SafViewModel(
             toTime = null,
             transactionStatus = _state.value.selectedTransactionStatus,
             callback = callback { value ->
+                transactionRepository.cachePendingTransactions(value.items)
+                restaurantOrderRepository.applySafResults(value.items)
                 _state.update {
                     it.copy(transactionsPage = value, activeOperation = null)
                 }
