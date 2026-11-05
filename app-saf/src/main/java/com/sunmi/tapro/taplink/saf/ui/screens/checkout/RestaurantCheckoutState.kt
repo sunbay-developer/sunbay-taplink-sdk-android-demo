@@ -38,6 +38,7 @@ data class RestaurantCheckoutState(
     val showBatchCloseResultDialog: Boolean = false,
     val batchCloseResult: BatchCloseInfo? = null,
     val batchCloseBatchNo: String? = null,
+    val batchCloseResponse: RestaurantBatchCloseResponse? = null,
     val batchCloseError: String? = null,
     val batchCloseProgressMessage: String? = null,
     val showBatchCloseSafPendingDialog: Boolean = false,

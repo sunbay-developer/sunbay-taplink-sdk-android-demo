@@ -299,6 +299,15 @@ The review page also switches between side-by-side and stacked layouts.
 Connection and selected SAF routing are compact icon states in the top app bar
 rather than separate diagnostic cards.
 
+While payment is active, a dedicated progress screen shows the amount, order
+reference, and the current terminal instruction (card, PIN, processing,
+signature, card removal, or printing). It uses an indeterminate indicator;
+only the original payment result completes the screen. Cancel requires
+confirmation and follows the terminal's `cancelable` flag when supplied.
+Abort acknowledgement keeps the original payment active until its result
+arrives; the operator can query that same request on its original terminal.
+The terminal reference is retained with the order across app restarts.
+
 The payment review screen provides three SALE routing options:
 
 - **Auto** (default): does not set `safMode`. The target Tapro deployment is
@@ -340,6 +349,18 @@ terminal:
 - Batch close: use the existing SDK operation. Tapro clears voided records before
   eligible settlement; cleanup failure does not block settlement. The SDK exposes
   no separate cleanup call. A 317 recovery keeps the original batch ID and terminal.
+  Recent Checks submits directly to Tapro, without a Demo SAF-count precheck.
+  The response dialog shows the request ID, terminal, returned codes/message/status
+  and any 317 pending summary. Upload is optional after 317. A completed upload
+  with zero pending records and zero operation errors permits one retry using the
+  same batch ID and terminal; connection changes stop that automatic recovery.
+
+The Restaurant Demo currently requires an active connection before enabling Pay
+and Batch Close. At SDK level, a new unsent request may first connect using its
+saved route/configuration; a verified route also checks the original terminal SN.
+An established recovery in progress rejects new transactions, and a payment that
+was already sent is not replayed. See the [local verification record](docs/saf-pos-progress-batch-review-20261105.md)
+for the tested scenarios and device acceptance checklist.
 
 Restaurant order metadata and request identifiers are stored locally without
 cardholder data so an operator can reconcile after an app restart. The terminal

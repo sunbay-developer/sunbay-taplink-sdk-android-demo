@@ -65,6 +65,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.sunmi.tapro.taplink.demo.service.BatchCloseInfo
+import com.sunmi.tapro.taplink.saf.util.SafAmountFormatter
 import com.sunmi.tapro.taplink.demo.service.ConnectionState
 import com.sunmi.tapro.taplink.saf.model.MessageAction
 import com.sunmi.tapro.taplink.saf.model.RestaurantOrderRecord
@@ -304,8 +305,16 @@ fun RecentChecksScreen(
             onDismissRequest = {
                 viewModel.handleIntent(RestaurantCheckoutIntent.CancelBatchCloseSafUpload)
             },
-            title = { Text("Upload SAF pending transactions?") },
-            text = { Text(state.batchCloseSafPendingMessage.orEmpty()) },
+            title = { Text("Tapro blocked batch close (317)") },
+            text = {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Text(state.batchCloseSafPendingMessage.orEmpty())
+                    BatchCloseResponseDetails(state.batchCloseResponse)
+                }
+            },
             confirmButton = {
                 Button(
                     onClick = {
@@ -325,7 +334,7 @@ fun RecentChecksScreen(
                         )
                     },
                 ) {
-                    Text("Cancel")
+                    Text("Keep pending")
                 }
             },
         )
@@ -338,6 +347,7 @@ fun RecentChecksScreen(
             result = state.batchCloseResult,
             error = state.batchCloseError,
             progressMessage = state.batchCloseProgressMessage,
+            response = state.batchCloseResponse,
             onDismiss = {
                 viewModel.handleIntent(RestaurantCheckoutIntent.DismissBatchCloseResult)
             },
@@ -610,7 +620,8 @@ private fun BatchCloseConfirmationDialog(
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 Text(
-                    "Pending SAF transactions may need to upload first.",
+                    "Send batch close to Tapro. The terminal checks pending SAF transactions " +
+                        "and clears voided SAF records before settlement.",
                     style = MaterialTheme.typography.bodyMedium,
                 )
                 Spacer(Modifier.height(6.dp))
@@ -649,6 +660,7 @@ private fun BatchCloseResultDialog(
     result: BatchCloseInfo?,
     error: String?,
     progressMessage: String?,
+    response: RestaurantBatchCloseResponse?,
     onDismiss: () -> Unit,
 ) {
     AlertDialog(
@@ -706,6 +718,7 @@ private fun BatchCloseResultDialog(
                         }
                     }
                 }
+                BatchCloseResponseDetails(response)
             }
         },
         confirmButton = {
@@ -714,6 +727,27 @@ private fun BatchCloseResultDialog(
             }
         },
     )
+}
+
+@Composable
+private fun BatchCloseResponseDetails(response: RestaurantBatchCloseResponse?) {
+    if (response == null) return
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text("Batch request", style = MaterialTheme.typography.labelLarge)
+        Text("Request ID: ${response.transactionRequestId}", style = MaterialTheme.typography.bodySmall)
+        response.terminalSn?.let { Text("Terminal: $it", style = MaterialTheme.typography.bodySmall) }
+        if (response.code != null) Text("Latest batch response", style = MaterialTheme.typography.labelLarge)
+        response.code?.let { Text("Response code: $it") }
+        response.message?.takeIf(String::isNotBlank)?.let { Text(it) }
+        response.transactionStatus?.let { Text("Transaction status: $it") }
+        response.transactionResultCode?.let { Text("Transaction result code: $it") }
+        response.transactionResultMsg?.takeIf(String::isNotBlank)?.let { Text(it) }
+        response.safPendingSummary?.let {
+            Text("Pending SAF: ${it.pendingCount}")
+            Text("Pending amount: ${SafAmountFormatter.centsToUsdCurrency(it.totalAmount)}")
+            Text("Reception unknown: ${it.receiveUnknownCount}")
+        }
+    }
 }
 
 @Composable

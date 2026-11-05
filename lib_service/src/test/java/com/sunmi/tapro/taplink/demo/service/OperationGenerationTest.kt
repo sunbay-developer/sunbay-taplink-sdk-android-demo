@@ -4,6 +4,19 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class OperationGenerationTest {
+    @Test fun disconnectedRecoveryStopsEvenWhenConnectionGenerationDoesNotChange() {
+        var connected = true
+        val guard = OperationGeneration(isSessionAvailable = { connected }) { 7 }
+        val recovery = guard.next()
+        var batchCalls = 0
+        connected = false
+        if (guard.isCurrent(recovery)) batchCalls++
+        if (guard.owns(recovery) && !guard.isCurrent(recovery)) guard.invalidate()
+        connected = true
+        if (guard.isCurrent(recovery)) batchCalls++
+        assertEquals(0, batchCalls)
+    }
+
     @Test fun completedNewTaskRejectsLateResultFromPreviousPoll() {
         val guard = OperationGeneration { 1 }
         var displayed = "A"

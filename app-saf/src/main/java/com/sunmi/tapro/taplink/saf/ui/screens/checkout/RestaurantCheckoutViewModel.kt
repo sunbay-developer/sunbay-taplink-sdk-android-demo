@@ -12,6 +12,7 @@ import com.sunmi.tapro.taplink.demo.service.PaymentCallback
 import com.sunmi.tapro.taplink.demo.service.PaymentResult
 import com.sunmi.tapro.taplink.demo.service.HeadlessProgressEvent
 import com.sunmi.tapro.taplink.demo.service.PaymentService
+import com.sunmi.tapro.taplink.demo.service.OperationGeneration
 import com.sunmi.tapro.taplink.demo.service.SafCallback
 import com.sunmi.tapro.taplink.demo.service.SafOperationError
 import com.sunmi.tapro.taplink.demo.service.SafPendingPage
@@ -64,17 +65,24 @@ class RestaurantCheckoutViewModel(
     private data class PendingBatchCloseRecovery(
         val transactionRequestId: String,
         val printReceipt: PrintReceipt,
+        val service: PaymentService,
+        val token: OperationGeneration.Token,
+        val terminalSn: String?,
     )
-
 
     private val _state = MutableStateFlow(RestaurantCheckoutState())
     val state: StateFlow<RestaurantCheckoutState> = _state.asStateFlow()
     private val paymentGeneration = AtomicInteger(0)
     private var activePaymentService: PaymentService? = null
-    private val batchCloseGeneration = AtomicInteger(0)
+    private val batchCloseGeneration = OperationGeneration(isSessionAvailable = {
+        DependencyProvider.connectionManager.connectionState.value is ConnectionState.Connected
+    }) {
+        DependencyProvider.connectionManager.connectionGeneration
+    }
     private val safPendingLoadGeneration = AtomicInteger(0)
     private val terminalStateGeneration = AtomicInteger(0)
     private var pendingBatchCloseRecovery: PendingBatchCloseRecovery? = null
+    private var activeBatchCloseRecovery: PendingBatchCloseRecovery? = null
     private var acceptanceDecision: OfflineAcceptanceDecision? = null
     private var acceptanceHandled: AtomicBoolean? = null
     private var acceptanceJob: Job? = null
@@ -83,6 +91,7 @@ class RestaurantCheckoutViewModel(
         viewModelScope.launch {
             DependencyProvider.connectionManager.connectionState.collect { connectionState ->
                 _state.update { it.copy(connectionState = connectionState) }
+                activeBatchCloseRecovery?.let { isCurrentBatchRecovery(it, connectionState) }
                 if (connectionState is ConnectionState.Connected) {
                     refreshTerminalState()
                 } else {
@@ -139,6 +148,7 @@ class RestaurantCheckoutViewModel(
                     showBatchCloseResultDialog = false,
                     batchCloseResult = null,
                     batchCloseBatchNo = null,
+                    batchCloseResponse = null,
                     batchCloseError = null,
                     batchCloseProgressMessage = null,
                 )
@@ -614,6 +624,14 @@ class RestaurantCheckoutViewModel(
         }
 
         val transactionRequestId = UUID.randomUUID().toString().replace("-", "")
+        val terminalSn = paymentService.getConnectedDeviceId()
+        val request = PendingBatchCloseRecovery(
+            transactionRequestId,
+            printReceipt,
+            paymentService.forTerminal(terminalSn),
+            batchCloseGeneration.next(),
+            terminalSn,
+        )
         pendingBatchCloseRecovery = null
         transactionRepository.updateTransactionWithAmounts(
             transactionRequestId = transactionRequestId,
@@ -625,6 +643,7 @@ class RestaurantCheckoutViewModel(
                 showBatchCloseResultDialog = true,
                 batchCloseResult = null,
                 batchCloseBatchNo = null,
+                batchCloseResponse = RestaurantBatchCloseResponse(transactionRequestId, terminalSn),
                 batchCloseError = null,
                 batchCloseProgressMessage = null,
                 showBatchCloseSafPendingDialog = false,
@@ -632,23 +651,24 @@ class RestaurantCheckoutViewModel(
                 message = null,
             )
         }
-        executeBatchClose(transactionRequestId, printReceipt, automaticRecoveryAttempted = false)
+        executeBatchClose(request, automaticRecoveryAttempted = false)
     }
 
     private fun executeBatchClose(
-        transactionRequestId: String,
-        printReceipt: PrintReceipt,
+        request: PendingBatchCloseRecovery,
         automaticRecoveryAttempted: Boolean,
     ) {
-        val generation = batchCloseGeneration.incrementAndGet()
+        activeBatchCloseRecovery = null
+        val transactionRequestId = request.transactionRequestId
         try {
-            paymentService.executeBatchClose(
+            request.service.executeBatchClose(
                 transactionRequestId = transactionRequestId,
                 description = "Batch Close",
-                printReceipt = printReceipt,
+                printReceipt = request.printReceipt,
                 callback = object : PaymentCallback {
                     override fun onSuccess(result: PaymentResult) {
-                        if (batchCloseGeneration.get() != generation) return
+                        if (!batchCloseGeneration.owns(request.token)) return
+                        _state.update { it.copy(batchCloseResponse = it.batchCloseResponse?.received(result)) }
                         when {
                             result.isFailed() -> finishBatchCloseFailure(
                                 transactionRequestId,
@@ -656,6 +676,7 @@ class RestaurantCheckoutViewModel(
                                 result.message ?: "Batch close failed",
                             )
                             result.isProcessing() -> {
+                                batchCloseGeneration.invalidate()
                                 transactionRepository.updateTransactionWithAmounts(
                                     transactionRequestId = transactionRequestId,
                                     status = TransactionStatus.PROCESSING,
@@ -670,6 +691,7 @@ class RestaurantCheckoutViewModel(
                                 }
                             }
                             result.isSuccess() -> {
+                                batchCloseGeneration.invalidate()
                                 transactionRepository.updateTransactionWithAmounts(
                                     transactionRequestId = transactionRequestId,
                                     status = TransactionStatus.SUCCESS,
@@ -697,7 +719,8 @@ class RestaurantCheckoutViewModel(
                     }
 
                     override fun onFailure(code: String, message: String) {
-                        if (batchCloseGeneration.get() == generation) {
+                        if (batchCloseGeneration.owns(request.token)) {
+                            recordBatchCloseErrorResponse(code, message)
                             finishBatchCloseFailure(transactionRequestId, code, message)
                         }
                     }
@@ -708,7 +731,8 @@ class RestaurantCheckoutViewModel(
                         summary: SafPendingSummary?,
                         canRetryWithSameId: Boolean,
                     ) {
-                        if (batchCloseGeneration.get() != generation) return
+                        if (!batchCloseGeneration.owns(request.token)) return
+                        recordBatchCloseErrorResponse(code, message, summary)
                         if (code != "317" || !canRetryWithSameId || automaticRecoveryAttempted) {
                             val reason = when {
                                 code != "317" -> "$code - $message"
@@ -728,10 +752,9 @@ class RestaurantCheckoutViewModel(
                                 "Upload now and retry this batch close?"
                         } ?: "Pending SAF transactions must be uploaded before batch close can continue. " +
                             "Upload now and retry this batch close?"
-                        pendingBatchCloseRecovery = PendingBatchCloseRecovery(
-                            transactionRequestId,
-                            printReceipt,
-                        )
+                        if (!isCurrentBatchRecovery(request)) return
+                        pendingBatchCloseRecovery = request.copy(token = batchCloseGeneration.next())
+                        activeBatchCloseRecovery = pendingBatchCloseRecovery
                         _state.update {
                             it.copy(
                                 isBatchClosing = true,
@@ -745,7 +768,7 @@ class RestaurantCheckoutViewModel(
                     }
 
                     override fun onProgress(status: String, message: String) {
-                        if (batchCloseGeneration.get() == generation) {
+                        if (batchCloseGeneration.owns(request.token)) {
                             _state.update {
                                 it.copy(
                                     batchCloseProgressMessage =
@@ -757,7 +780,7 @@ class RestaurantCheckoutViewModel(
                 },
             )
         } catch (error: Exception) {
-            if (batchCloseGeneration.get() == generation) {
+            if (batchCloseGeneration.owns(request.token)) {
                 TLog.LogE(TAG, "Unable to submit batch close", error)
                 finishBatchCloseFailure(
                     transactionRequestId,
@@ -770,6 +793,7 @@ class RestaurantCheckoutViewModel(
 
     private fun confirmBatchCloseSafUpload() {
         val recovery = pendingBatchCloseRecovery ?: return
+        if (!isCurrentBatchRecovery(recovery)) return
         pendingBatchCloseRecovery = null
         _state.update {
             it.copy(
@@ -788,26 +812,30 @@ class RestaurantCheckoutViewModel(
 
     private fun cancelBatchCloseSafUpload() {
         val recovery = pendingBatchCloseRecovery ?: return
+        if (!isCurrentBatchRecovery(recovery)) return
         pendingBatchCloseRecovery = null
         finishBatchCloseFailure(
             recovery.transactionRequestId,
             "317",
-            "Batch close was cancelled because pending SAF transactions were not uploaded.",
+            "Tapro blocked batch close with 317. SAF upload was not started.",
         )
     }
 
     private fun startSafUploadForBatchClose(recovery: PendingBatchCloseRecovery) {
+        if (!isCurrentBatchRecovery(recovery)) return
         val operationId = UUID.randomUUID().toString()
         try {
-            paymentService.startSafUploadAll(
+            recovery.service.startSafUploadAll(
                 operationId,
                 object : SafCallback<SafUploadTask> {
                     override fun onSuccess(result: SafUploadTask) {
+                        if (!isCurrentBatchRecovery(recovery)) return
                         cacheUploadTaskResults(result)
                         handleBatchCloseUploadTask(recovery, result, pollAttempt = 0)
                     }
 
                     override fun onFailure(error: SafOperationError) {
+                        if (!isCurrentBatchRecovery(recovery)) return
                         finishBatchCloseFailure(
                             recovery.transactionRequestId,
                             error.code,
@@ -818,6 +846,7 @@ class RestaurantCheckoutViewModel(
             )
         } catch (error: Exception) {
             TLog.LogE(TAG, "Unable to start SAF upload for batch close", error)
+            if (!isCurrentBatchRecovery(recovery)) return
             finishBatchCloseFailure(
                 recovery.transactionRequestId,
                 "SAF_UPLOAD_ERROR",
@@ -831,6 +860,7 @@ class RestaurantCheckoutViewModel(
         task: SafUploadTask,
         pollAttempt: Int,
     ) {
+        if (!isCurrentBatchRecovery(recovery)) return
         when (task.status) {
             SafUploadTaskStatusOption.RUNNING -> {
                 if (pollAttempt >= SAF_UPLOAD_MAX_POLL_ATTEMPTS) {
@@ -850,18 +880,21 @@ class RestaurantCheckoutViewModel(
                 }
                 viewModelScope.launch {
                     delay(SAF_UPLOAD_POLL_INTERVAL_MS)
+                    if (!isCurrentBatchRecovery(recovery)) return@launch
                     val taskId = task.uploadTaskId.takeIf(String::isNotBlank)
                     try {
-                        paymentService.getSafUploadTask(
+                        recovery.service.getSafUploadTask(
                             uploadTaskId = taskId,
                             operationId = task.operationId.takeIf { taskId == null },
                             callback = object : SafCallback<SafUploadTask> {
                                 override fun onSuccess(result: SafUploadTask) {
+                                    if (!isCurrentBatchRecovery(recovery)) return
                                     cacheUploadTaskResults(result)
                                     handleBatchCloseUploadTask(recovery, result, pollAttempt + 1)
                                 }
 
                                 override fun onFailure(error: SafOperationError) {
+                                    if (!isCurrentBatchRecovery(recovery)) return
                                     finishBatchCloseFailure(
                                         recovery.transactionRequestId,
                                         error.code,
@@ -872,6 +905,7 @@ class RestaurantCheckoutViewModel(
                         )
                     } catch (error: Exception) {
                         TLog.LogE(TAG, "Unable to query SAF upload task", error)
+                        if (!isCurrentBatchRecovery(recovery)) return@launch
                         finishBatchCloseFailure(
                             recovery.transactionRequestId,
                             "SAF_UPLOAD_QUERY_ERROR",
@@ -898,8 +932,7 @@ class RestaurantCheckoutViewModel(
                     )
                 }
                 executeBatchClose(
-                    recovery.transactionRequestId,
-                    recovery.printReceipt,
+                    recovery.copy(token = batchCloseGeneration.next()),
                     automaticRecoveryAttempted = true,
                 )
             }
@@ -913,6 +946,33 @@ class RestaurantCheckoutViewModel(
         }
     }
 
+    private fun isCurrentBatchRecovery(
+        recovery: PendingBatchCloseRecovery,
+        connectionState: ConnectionState = DependencyProvider.connectionManager.connectionState.value,
+    ): Boolean {
+        if (!batchCloseGeneration.owns(recovery.token)) return false
+        if (isOriginalBatchTerminalConnected(recovery.terminalSn, connectionState) &&
+            batchCloseGeneration.isCurrent(recovery.token)
+        ) return true
+        finishBatchCloseFailure(
+            recovery.transactionRequestId,
+            "CONNECTION_CHANGED",
+            "The terminal connection changed. Upload monitoring and automatic batch retry stopped. " +
+                "Reconnect the original terminal and check its SAF results.",
+        )
+        return false
+    }
+
+    private fun recordBatchCloseErrorResponse(
+        code: String,
+        message: String,
+        summary: SafPendingSummary? = null,
+    ) {
+        _state.update {
+            it.copy(batchCloseResponse = it.batchCloseResponse?.rejected(code, message, summary))
+        }
+    }
+
     private fun cacheUploadTaskResults(task: SafUploadTask) {
         transactionRepository.cachePendingTransactions(task.items)
         orderRepository.applySafResults(task.items)
@@ -923,8 +983,10 @@ class RestaurantCheckoutViewModel(
         code: String,
         message: String,
     ) {
+        batchCloseGeneration.invalidate()
         TLog.LogE(TAG, "Batch close failed: requestId=$transactionRequestId, code=$code, $message")
         pendingBatchCloseRecovery = null
+        activeBatchCloseRecovery = null
         transactionRepository.updateTransactionWithAmounts(
             transactionRequestId = transactionRequestId,
             status = TransactionStatus.FAILED,
@@ -1093,6 +1155,9 @@ class RestaurantCheckoutViewModel(
     override fun onCleared() {
         paymentGeneration.incrementAndGet()
         activePaymentService = null
+        batchCloseGeneration.close()
+        pendingBatchCloseRecovery = null
+        activeBatchCloseRecovery = null
         completeOfflineAcceptance(false)
         super.onCleared()
     }
