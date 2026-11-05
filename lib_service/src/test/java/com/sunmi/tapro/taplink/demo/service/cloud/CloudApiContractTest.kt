@@ -150,6 +150,41 @@ class CloudApiContractTest {
         }
     }
 
+    @Test fun originalCloudOrderUsesItsOwnTerminalForFollowUpWithoutChangingCheckout() {
+        service.forTerminal("ORIGINAL-SN").executeVoid("order", "void-scoped", "tx", "", "", null, callback)
+        val body = nextBody("void")
+        assertEquals("ORIGINAL-SN", body["terminalSn"].asText())
+        assertEquals("SN1", service.getConnectedDeviceId())
+        assertTrue(results.poll(5, TimeUnit.SECONDS)!!.isSuccess())
+    }
+
+    @Test fun terminalProfileUsesMerchantCredentialsAndCanPageWithoutATerminalSn() = runBlocking {
+        val url = server.url("/").toString().trimEnd('/')
+        response = """{"code":"0","data":{"records":[{"terminalId":"T1","sn":"SN1","vendor":"SUNMI","model":"P3","createTime":"2026-09-04","tidList":[{"channelCode":"TSYS","channelName":"TSYS","tid":"123"}]}],"nextToken":"p+/="}}"""
+        val page = queryMerchantTerminalProfiles("profile-key", url, "other-app", "other-merchant", null)
+        val request = nextRequest()
+        val uri = request.requestUrl!!
+        assertEquals("GET", request.method)
+        assertEquals("/v2/merchant/terminals/query", uri.encodedPath)
+        assertEquals("Bearer profile-key", request.getHeader("Authorization"))
+        assertEquals(setOf("appId", "merchantId", "size"), uri.queryParameterNames)
+        assertEquals("other-app", uri.queryParameter("appId"))
+        assertEquals("other-merchant", uri.queryParameter("merchantId"))
+        assertEquals("100", uri.queryParameter("size"))
+        val terminal = page.records.single()
+        assertEquals("SN1", terminal.sn)
+        assertEquals("T1", terminal.terminalId)
+        assertEquals("P3", terminal.model)
+        assertEquals("123", terminal.tidList.single().tid)
+
+        response = """{"code":"0","data":{"records":[]}}"""
+        val last = queryMerchantTerminalProfiles("profile-key", url, "other-app", "other-merchant", page.nextToken)
+        val next = nextRequest().requestUrl!!
+        assertEquals("p+/=", next.queryParameter("nextToken"))
+        assertNull(last.nextToken)
+        assertTrue(last.records.isEmpty())
+    }
+
     @Test fun terminalV2KeepsPerProcessorTidsAndEndsOnAnEmptyCursor() = runBlocking {
         response = """{"code":"0","data":{"records":[{"sn":"SN1","tidList":[{"channelCode":"TSYS","tid":"123"}]}],"nextToken":""}}"""
         val page = service.queryList(CloudQueryRequest(type = CloudQueryType.MERCHANT_TERMINALS), null)

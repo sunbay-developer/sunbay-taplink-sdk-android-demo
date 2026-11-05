@@ -14,6 +14,8 @@ import com.sunmi.tapro.taplink.demo.service.ConnectionState
 import com.sunmi.tapro.taplink.demo.service.TaplinkPaymentService
 import com.sunmi.tapro.taplink.demo.service.TerminalInfo
 import com.sunmi.tapro.taplink.demo.service.TerminalInfoCallback
+import com.sunmi.tapro.taplink.demo.service.cloud.CloudBusinessException
+import com.sunmi.tapro.taplink.demo.service.cloud.queryMerchantTerminalProfiles
 import com.sunmi.tapro.taplink.demo.util.CloudPreferences
 import com.sunmi.tapro.taplink.demo.util.ConnectionPreferences
 import com.sunmi.tapro.taplink.demo.util.EnvironmentDefaults
@@ -28,6 +30,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -76,6 +80,9 @@ class SettingsViewModel(
     )
     val state: StateFlow<SettingsState> = _state.asStateFlow()
     
+    private var profileGeneration = 0
+    private var profileJob: Job? = null
+
     init {
         loadSettings()
     }
@@ -89,6 +96,7 @@ class SettingsViewModel(
      * @param intent User intent to handle
      */
     fun handleIntent(intent: SettingsIntent) {
+        val before = _state.value
         when (intent) {
             is SettingsIntent.SelectMode -> selectMode(intent.mode)
             is SettingsIntent.UpdateAppToAppMode -> updateAppToAppMode(intent.mode)
@@ -124,7 +132,12 @@ class SettingsViewModel(
                 updateSdkResultDisplaySkip(intent.enabled)
             is SettingsIntent.SwitchSdkEnvironment -> switchSdkEnvironment(intent.environment)
             is SettingsIntent.ApplySdkConfig -> applySdkConfig()
+            is SettingsIntent.UseCloudTerminal -> {
+                updateCloudTerminalSn(intent.terminalSn)
+                testConnection()
+            }
             is SettingsIntent.RefreshProfile -> refreshProfile(intent.terminalSn)
+            SettingsIntent.NextProfilePage -> before.cloudProfilePage?.nextToken?.let { refreshProfile(null, it) }
             is SettingsIntent.UpdateCloudApiKey -> updateCloudApiKey(intent.apiKey)
             is SettingsIntent.UpdateCloudBaseUrl -> updateCloudBaseUrl(intent.baseUrl)
             is SettingsIntent.UpdateCloudTerminalSn -> updateCloudTerminalSn(intent.terminalSn)
@@ -133,7 +146,12 @@ class SettingsViewModel(
             is SettingsIntent.UpdateCloudNotifyUrl -> updateCloudNotifyUrl(intent.notifyUrl)
             is SettingsIntent.UpdateCloudTerminalEventNotifyUrl ->
                 updateCloudTerminalEventNotifyUrl(intent.terminalEventNotifyUrl)
-            is SettingsIntent.UpdateCloudAllowTipAdjustment -> _state.update { it.copy(cloudAllowTipAdjustment = intent.enabled) }
+            is SettingsIntent.UpdateCloudAllowTipAdjustment -> {
+                _state.update { it.copy(cloudAllowTipAdjustment = intent.enabled) }
+                val context = getApplication<Application>()
+                CloudPreferences.saveConfig(context, CloudPreferences.getConfig(context).copy(allowTipAdjustment = intent.enabled))
+                DependencyProvider.cloudPaymentService.setAllowTipAdjustment(intent.enabled)
+            }
             is SettingsIntent.UpdateCloudPushToTerminal -> updateCloudPushToTerminal(intent.enabled)
             is SettingsIntent.AddCloudOption -> addCloudOption(intent.field, intent.value)
             is SettingsIntent.UpdateTipConfigEnabled -> updateTipConfigEnabled(intent.enabled)
@@ -168,6 +186,14 @@ class SettingsViewModel(
             is SettingsIntent.ExitApplication -> exitApplication()
             is SettingsIntent.DismissMessage -> dismissMessage()
             is SettingsIntent.NavigationConsumed -> navigationConsumed()
+        }
+        val after = _state.value
+        if (before.selectedMode != after.selectedMode || before.cloudApiKey != after.cloudApiKey ||
+            before.cloudBaseUrl != after.cloudBaseUrl || before.cloudAppId != after.cloudAppId ||
+            before.cloudMerchantId != after.cloudMerchantId || before.sdkMerchantId != after.sdkMerchantId) {
+            profileGeneration++
+            profileJob?.cancel()
+            _state.update { it.copy(cloudProfilePage = null, isProfileLoading = false) }
         }
     }
     
@@ -1457,8 +1483,10 @@ class SettingsViewModel(
         }
     }
 
-    private fun refreshProfile(terminalSn: String?) {
-        viewModelScope.launch {
+    private fun refreshProfile(terminalSn: String?, nextToken: String? = null) {
+        if (_state.value.isProfileLoading) return
+        val generation = ++profileGeneration
+        profileJob = viewModelScope.launch {
             _state.update { it.copy(isProfileLoading = true, message = null) }
 
             val currentState = _state.value
@@ -1468,10 +1496,18 @@ class SettingsViewModel(
             }
 
             if (currentState.selectedMode == ConnectionMode.CLOUD) {
-                showProfileQueryError(
-                    code = "UNSUPPORTED",
-                    detail = "Profile queries require a direct connection to a TaPro terminal."
-                )
+                try {
+                    val page = queryMerchantTerminalProfiles(
+                        currentState.cloudApiKey, currentState.cloudBaseUrl, currentState.cloudAppId,
+                        currentState.cloudMerchantId.ifBlank { currentState.sdkMerchantId }, nextToken
+                    )
+                    _state.update { it.copy(cloudProfilePage = page, isProfileLoading = false) }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    showProfileQueryError((e as? CloudBusinessException)?.code ?: "CLOUD_ERROR",
+                        e.localizedMessage ?: "Terminal list query failed.")
+                }
                 return@launch
             }
 
@@ -1504,24 +1540,24 @@ class SettingsViewModel(
                 }
             }
 
-            queryTerminalInfo(terminalSn)
+            queryTerminalInfo(terminalSn, generation)
         }
     }
 
-    private fun queryTerminalInfo(terminalSn: String?) {
+    private fun queryTerminalInfo(terminalSn: String?, generation: Int) {
         DependencyProvider.paymentService.forTerminal(terminalSn).getTerminalInfo(object : TerminalInfoCallback {
             override fun onSuccess(info: TerminalInfo) {
-                cachedTerminalInfo = info
-                _state.update {
-                    it.copy(
-                        terminalInfo = info,
-                        isProfileLoading = false
-                    )
+                viewModelScope.launch {
+                    if (generation != profileGeneration) return@launch
+                    cachedTerminalInfo = info
+                    _state.update { it.copy(terminalInfo = info, isProfileLoading = false) }
                 }
             }
 
             override fun onFailure(code: String, message: String) {
-                showProfileQueryError(code, message)
+                viewModelScope.launch {
+                    if (generation == profileGeneration) showProfileQueryError(code, message)
+                }
             }
         })
     }

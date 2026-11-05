@@ -23,6 +23,8 @@ sealed class TransactionListIntent {
      * Select filter for transaction list
      */
     data class SelectFilter(val filter: FilterType) : TransactionListIntent()
+    data class SelectMode(val mode: com.sunmi.tapro.taplink.demo.model.ConnectionMode?, val unknownOnly: Boolean = false) : TransactionListIntent()
+    data class SelectCloudBatch(val batchNo: String?) : TransactionListIntent()
     
     /**
      * Navigate to transaction detail screen

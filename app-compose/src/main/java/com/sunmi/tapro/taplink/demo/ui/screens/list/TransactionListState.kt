@@ -6,6 +6,8 @@ import com.sunmi.tapro.taplink.demo.model.OrderGroup
 import com.sunmi.tapro.taplink.demo.model.Transaction
 import com.sunmi.tapro.taplink.demo.model.TransactionStatus
 import com.sunmi.tapro.taplink.demo.model.TransactionType
+import com.sunmi.tapro.taplink.demo.model.ConnectionMode
+import com.sunmi.tapro.taplink.demo.model.groupTransactionsByOrder
 import com.sunmi.tapro.taplink.demo.ui.screens.list.components.FilterType
 
 /**
@@ -54,6 +56,9 @@ data class TransactionListState(
     val filterByType: TransactionType? = null,
     val filterByStatus: TransactionStatus? = null,
     val searchQuery: String = "",
+    val connectionModeFilter: ConnectionMode? = null,
+    val unknownModeOnly: Boolean = false,
+    val cloudBatchFilter: String? = null,
     
     // Dialog states
     val showQueryDialog: Boolean = false,
@@ -160,11 +165,12 @@ fun TransactionListState.isAnyOperationInProgress(): Boolean {
  * Get display list (filtered or all) - returns OrderGroups
  */
 fun TransactionListState.getDisplayList(): List<OrderGroup> {
-    return if (selectedFilter != FilterType.ALL) {
-        filteredOrderGroups
-    } else if (hasActiveFilters()) {
-        filteredOrderGroups
-    } else {
-        orderGroups
-    }
+    val base = if (hasActiveFilters()) filteredTransactions else transactions
+    return groupTransactionsByOrder(base.filter { transaction ->
+        (connectionModeFilter == null || transaction.connectionMode == connectionModeFilter) &&
+            (!unknownModeOnly || transaction.connectionMode == null) &&
+            (cloudBatchFilter == null ||
+                (transaction.connectionMode == ConnectionMode.CLOUD &&
+                    (transaction.cloudBatchNumber ?: transaction.batchNo?.toString()) == cloudBatchFilter))
+    })
 }

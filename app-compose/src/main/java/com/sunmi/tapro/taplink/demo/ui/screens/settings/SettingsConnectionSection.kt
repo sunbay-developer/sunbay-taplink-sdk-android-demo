@@ -206,8 +206,7 @@ internal fun ConnectionSectionContent(
                 intent?.let { onIntent(it) }
             },
             onAddOption = { field, value -> onIntent(SettingsIntent.AddCloudOption(field, value)) },
-            onPushToTerminalChange = { onIntent(SettingsIntent.UpdateCloudPushToTerminal(it)) },
-            onAllowTipAdjustmentChange = { enabled -> onIntent(SettingsIntent.UpdateCloudAllowTipAdjustment(enabled)) }
+            onPushToTerminalChange = { onIntent(SettingsIntent.UpdateCloudPushToTerminal(it)) }
         )
         ConnectionMode.SUB_SCREEN -> SubScreenModeConfiguration(
             state = state,
@@ -585,8 +584,7 @@ fun CloudConfiguration(
     state: SettingsState,
     onValueChange: (String, String) -> Unit,
     onAddOption: (String, String) -> Unit,
-    onPushToTerminalChange: (Boolean) -> Unit,
-    onAllowTipAdjustmentChange: (Boolean) -> Unit
+    onPushToTerminalChange: (Boolean) -> Unit
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         CloudDropdownField("API Key", state.cloudApiKey, state.cloudApiKeyOptions,
@@ -607,11 +605,6 @@ fun CloudConfiguration(
             label = "Push to Terminal",
             checked = state.cloudPushToTerminal,
             onCheckedChange = onPushToTerminalChange
-        )
-        SettingsSwitchRow(
-            label = "Allow tip adjustment on Sale",
-            checked = state.cloudAllowTipAdjustment,
-            onCheckedChange = onAllowTipAdjustmentChange
         )
     }
 }

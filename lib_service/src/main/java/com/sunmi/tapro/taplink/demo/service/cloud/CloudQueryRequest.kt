@@ -1,5 +1,6 @@
 package com.sunmi.tapro.taplink.demo.service.cloud
 
+import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.databind.node.ObjectNode
 import com.fasterxml.jackson.databind.util.StdDateFormat
 import java.text.ParseException
@@ -11,18 +12,18 @@ enum class CloudQueryType(val path: String, private val rowsKey: String, val pag
     CLOSED_BATCHES("/v1/settlement/batch-close-list", "batchCloseList"),
     MERCHANT_TERMINALS("/v2/merchant/terminals/query", "records", true);
 
-    internal fun readPage(response: CloudResponse): CloudQueryPage {
+    internal fun <T> readPage(response: CloudResponse, readRecord: (JsonNode) -> T): CloudQueryPage<T> {
         val rows = response.data?.get(rowsKey)
         check(rows != null && rows.isArray) { "Missing response array: $rowsKey" }
         // Keep optional per-type batch counts and minor-unit amounts exactly as returned.
         return CloudQueryPage(
-            records = rows.map { it.toPrettyString() },
+            records = rows.map(readRecord),
             nextToken = response.data?.get("nextToken")?.textValue()?.takeIf { paginated && it.isNotEmpty() }
         )
     }
 }
 
-data class CloudQueryPage(val records: List<String>, val nextToken: String?)
+data class CloudQueryPage<T>(val records: List<T>, val nextToken: String?)
 
 data class CloudQueryRequest(
     val type: CloudQueryType = CloudQueryType.TRANSACTIONS,

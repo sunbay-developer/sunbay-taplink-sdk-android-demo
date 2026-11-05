@@ -83,66 +83,43 @@ fun OrderCard(
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(
-                        modifier = Modifier.weight(1f),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(
-                            text = "#${orderGroup.getOrderNumber()}",
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface,
+                            text = "#${orderGroup.getOrderNumber()}" +
+                                if (orderGroup.transactions.size > 1) " (${orderGroup.transactions.size})" else "",
+                            style = MaterialTheme.typography.titleMedium,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
-                        if (orderGroup.transactions.size > 1) {
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = "(${orderGroup.transactions.size})",
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Normal,
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                        }
-                        Spacer(modifier = Modifier.width(10.dp))
+                        Text(
+                            text = orderGroup.transactions.map { it.connectionMode?.displayName() ?: "Unknown" }
+                                .distinct().joinToString(" · "),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary
+                        )
                         Text(
                             text = buildString {
                                 append(orderGroup.primaryTransaction.getDisplayName())
-                                orderGroup.primaryTransaction.safStatus?.let {
-                                    append(" · SAF ${it.name}")
-                                }
-                                if (orderGroup.primaryTransaction.offlineApproved) {
-                                    append(" · Offline")
-                                }
-                                append(" • ${formatTime(orderGroup.latestTimestamp)}")
+                                orderGroup.primaryTransaction.safStatus?.let { append(" · SAF ${it.name}") }
+                                if (orderGroup.primaryTransaction.offlineApproved) append(" · Offline")
+                                append(" · ${formatTime(orderGroup.latestTimestamp)}")
                             },
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Normal,
+                            style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        if (orderGroup.transactions.size > 1) {
-                            Icon(
-                                imageVector = if (isExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
-                                contentDescription = if (isExpanded) "Collapse" else "Expand",
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        AmountText(
-                            amount = orderGroup.totalAmount,
-                            style = AmountStyle.Large,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        StatusBadge(
-                            status = status,
-                            size = BadgeSize.Medium
+                    Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        AmountText(orderGroup.totalAmount, style = AmountStyle.Medium,
+                            currency = orderGroup.primaryTransaction.currency)
+                        StatusBadge(status = status, size = BadgeSize.Small)
+                    }
+                    if (orderGroup.transactions.size > 1) {
+                        Icon(
+                            imageVector = if (isExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                            contentDescription = if (isExpanded) "Collapse" else "Expand"
                         )
                     }
                 }
@@ -213,7 +190,7 @@ private fun TransactionRow(
                 color = MaterialTheme.colorScheme.onSurface
             )
             Text(
-                text = formatTime(transaction.timestamp),
+                text = "${transaction.connectionMode?.displayName() ?: "Unknown"} · ${formatTime(transaction.timestamp)}",
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Normal,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -224,6 +201,7 @@ private fun TransactionRow(
         
         AmountText(
             amount = transaction.getDisplayAmount(),
+            currency = transaction.currency,
             style = AmountStyle.Medium,
             color = MaterialTheme.colorScheme.onSurface
         )

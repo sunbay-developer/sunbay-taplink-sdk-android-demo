@@ -29,7 +29,6 @@ sealed class Screen(val route: String) {
      * Transaction list screen - Shows transaction history
      */
     object TransactionList : Screen("transaction_list")
-    object CloudQueries : Screen("cloud_queries")
     
     /**
      * Transaction detail screen - Shows detailed transaction information

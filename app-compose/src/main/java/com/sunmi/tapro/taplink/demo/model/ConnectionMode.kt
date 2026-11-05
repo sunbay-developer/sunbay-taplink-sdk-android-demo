@@ -55,5 +55,15 @@ enum class ConnectionMode {
      * Connects via USB VSP (Virtual Serial Port) and automatically opens the
      * sub-screen on the payment terminal for customer-facing content.
      */
-    SUB_SCREEN
+    SUB_SCREEN;
+
+    fun displayName(): String = when (this) {
+        ON_DEVICE -> "On-device"
+        CROSS_DEVICE -> "Cross-device"
+        APP_TO_APP -> "App-to-App"
+        CABLE -> "Cable"
+        LAN -> "LAN"
+        CLOUD -> "Cloud"
+        SUB_SCREEN -> "Sub-screen"
+    }
 }

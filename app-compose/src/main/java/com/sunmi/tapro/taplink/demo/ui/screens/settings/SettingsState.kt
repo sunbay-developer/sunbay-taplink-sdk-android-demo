@@ -8,6 +8,8 @@ import com.sunmi.tapro.taplink.demo.util.ConnectionPreferences
 import com.sunmi.tapro.taplink.demo.util.EnvironmentDefaults
 import com.sunmi.tapro.taplink.demo.util.TipConfigPreferences
 import com.sunmi.tapro.taplink.demo.service.TerminalInfo
+import com.sunmi.tapro.taplink.demo.service.cloud.CloudTerminalProfile
+import com.sunmi.tapro.taplink.demo.service.cloud.CloudQueryPage
 
 /**
  * Print receipt option enumeration
@@ -137,6 +139,7 @@ data class SettingsState(
     // Profile data loaded from the currently connected TaPro terminal.
     val terminalInfo: TerminalInfo? = null,
     val isProfileLoading: Boolean = false,
+    val cloudProfilePage: CloudQueryPage<CloudTerminalProfile>? = null,
     
     // UI State
     val isLoading: Boolean = false,

@@ -2,7 +2,6 @@ package com.sunmi.tapro.taplink.demo.service.cloud
 
 import android.util.Log
 import com.fasterxml.jackson.databind.node.ObjectNode
-import com.sunmi.tapro.taplink.demo.service.util.AmountConverter
 import com.sunmi.tapro.taplink.demo.service.BatchCloseInfo
 import com.sunmi.tapro.taplink.demo.service.CardInfo
 import com.sunmi.tapro.taplink.demo.service.PaymentResult
@@ -77,7 +76,7 @@ object CloudResponseMapper {
     }
 
     private fun ObjectNode.cents(key: String): BigDecimal? {
-        return int(key)?.let { AmountConverter.toDollars(it) }
+        return get(key)?.takeIf { it.isIntegralNumber }?.decimalValue()?.movePointLeft(2)
     }
 
     private fun ObjectNode.obj(key: String): ObjectNode? {

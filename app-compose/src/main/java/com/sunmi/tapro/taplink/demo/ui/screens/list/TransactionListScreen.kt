@@ -9,6 +9,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -19,6 +20,11 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.sunmi.tapro.taplink.demo.di.DependencyProvider
 import com.sunmi.tapro.taplink.demo.model.ConnectionMode
+import com.sunmi.tapro.taplink.demo.ui.screens.cloud.CloudHistoryViewModel
+import com.sunmi.tapro.taplink.demo.ui.screens.cloud.CloudHistorySection
+import com.sunmi.tapro.taplink.demo.ui.screens.cloud.CloudSyncControls
+import com.sunmi.tapro.taplink.demo.ui.screens.cloud.CloudHistoryIntent
+import com.sunmi.tapro.taplink.demo.service.cloud.CloudQueryType
 import com.sunmi.tapro.taplink.demo.service.ConnectionState
 import com.sunmi.tapro.taplink.demo.model.MessageAction
 import com.sunmi.tapro.taplink.demo.model.BatchCloseInfo
@@ -69,16 +75,35 @@ fun TransactionListScreen(
     ),
     onNavigateToDetail: (String) -> Unit,
     onNavigateBack: () -> Unit,
-    onNavigateToProgress: (String) -> Unit,
-    onNavigateToCloudQueries: () -> Unit
+    onNavigateToProgress: (String) -> Unit
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val connection by DependencyProvider.connectionManager.connectionState.collectAsStateWithLifecycle()
     val cloudConnected = (connection as? ConnectionState.Connected)?.mode == ConnectionMode.CLOUD
+    val cloudHistory: CloudHistoryViewModel? = if (cloudConnected) viewModel(
+        key = "cloud-history-${DependencyProvider.connectionManager.connectionGeneration}"
+    ) else null
+    var showBatches by rememberSaveable { mutableStateOf(false) }
+    val historyState = cloudHistory?.state?.collectAsStateWithLifecycle()?.value
+    fun openBatches() {
+        if (cloudHistory != null) {
+            showBatches = true
+            cloudHistory.handle(CloudHistoryIntent.Select(CloudQueryType.PENDING_BATCHES))
+        } else viewModel.handleIntent(TransactionListIntent.ShowBatchCloseDialog)
+    }
+    fun handleCloudIntent(intent: CloudHistoryIntent) {
+        if (intent is CloudHistoryIntent.BatchOrders) {
+            showBatches = false
+            viewModel.handleIntent(TransactionListIntent.SelectCloudBatch(intent.batchNo))
+        }
+        cloudHistory?.handle(intent)
+    }
     var topBarMenuExpanded by remember { mutableStateOf(false) }
     val screenConfig = rememberScreenConfig()
     var selectedTransactionId by remember { mutableStateOf<String?>(null) }
     val displayList = state.getDisplayList()
+
+    LaunchedEffect(cloudConnected) { if (!cloudConnected) showBatches = false }
 
     // In landscape master-detail mode, default to the first transaction and
     // keep the selection valid when filters/data change.
@@ -104,9 +129,14 @@ fun TransactionListScreen(
         topBar = {
             Column(modifier = Modifier.fillMaxWidth()) {
                 TopAppBar(
-                    title = { Text("Orders") },
+                    title = { Text(if (showBatches) "Batches" else "Orders") },
                     navigationIcon = {
-                        IconButton(onClick = rememberDebouncedClick { viewModel.handleIntent(TransactionListIntent.NavigateBack) }) {
+                        IconButton(onClick = rememberDebouncedClick {
+                            if (showBatches) {
+                                showBatches = false
+                                cloudHistory?.handle(CloudHistoryIntent.Select(CloudQueryType.TRANSACTIONS))
+                            } else viewModel.handleIntent(TransactionListIntent.NavigateBack)
+                        }) {
                             Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
                         }
                     },
@@ -124,13 +154,8 @@ fun TransactionListScreen(
                                     Spacer(Modifier.width(4.dp))
                                     Text("Query", style = MaterialTheme.typography.labelMedium)
                                 }
-                                if (cloudConnected) {
-                                    TextButton(onClick = rememberDebouncedClick(onClick = onNavigateToCloudQueries)) {
-                                        Text("Cloud queries", style = MaterialTheme.typography.labelMedium)
-                                    }
-                                }
                                 TextButton(
-                                    onClick = rememberDebouncedClick { viewModel.handleIntent(TransactionListIntent.ShowBatchCloseDialog) },
+                                    onClick = rememberDebouncedClick { openBatches() },
                                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
                                     enabled = !state.isAnyOperationInProgress()
                                 ) {
@@ -149,7 +174,7 @@ fun TransactionListScreen(
                                 TextButton(
                                     onClick = rememberDebouncedClick { viewModel.handleIntent(TransactionListIntent.ShowClearAllDialog) },
                                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-                                    enabled = state.transactions.isNotEmpty()
+                                    enabled = state.transactions.isNotEmpty() && historyState?.loading != true
                                 ) {
                                     Icon(Icons.Default.DeleteSweep, contentDescription = null, Modifier.size(18.dp))
                                     Spacer(Modifier.width(4.dp))
@@ -172,21 +197,11 @@ fun TransactionListScreen(
                                     },
                                     leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) }
                                 )
-                                if (cloudConnected) {
-                                    DropdownMenuItem(
-                                        text = { Text("Cloud queries") },
-                                        onClick = rememberDebouncedClick {
-                                            topBarMenuExpanded = false
-                                            onNavigateToCloudQueries()
-                                        },
-                                        leadingIcon = { Icon(Icons.Default.Cloud, contentDescription = null) }
-                                    )
-                                }
                                 DropdownMenuItem(
-                                    text = { Text("Batch close") },
+                                    text = { Text(if (cloudConnected) "Batches" else "Batch close") },
                                     onClick = rememberDebouncedClick {
                                         topBarMenuExpanded = false
-                                        viewModel.handleIntent(TransactionListIntent.ShowBatchCloseDialog)
+                                        openBatches()
                                     },
                                     enabled = !state.isAnyOperationInProgress(),
                                     leadingIcon = { Icon(Icons.Default.DoneAll, contentDescription = null) }
@@ -206,7 +221,7 @@ fun TransactionListScreen(
                                         viewModel.handleIntent(TransactionListIntent.ShowClearAllDialog)
                                     },
                                     leadingIcon = { Icon(Icons.Default.DeleteSweep, contentDescription = null) },
-                                    enabled = state.transactions.isNotEmpty()
+                                    enabled = state.transactions.isNotEmpty() && historyState?.loading != true
                                 )
                             }
                         }
@@ -216,7 +231,14 @@ fun TransactionListScreen(
                         titleContentColor = MaterialTheme.colorScheme.onSurface
                     )
                 )
-                QuickFilterChips(
+                if (!showBatches) ModeFilterRow(
+                    selectedMode = state.connectionModeFilter,
+                    unknownOnly = state.unknownModeOnly,
+                    batchNo = state.cloudBatchFilter,
+                    onMode = { mode, unknown -> viewModel.handleIntent(TransactionListIntent.SelectMode(mode, unknown)) },
+                    onClearBatch = { viewModel.handleIntent(TransactionListIntent.SelectCloudBatch(null)) }
+                )
+                if (!showBatches) QuickFilterChips(
                     selectedFilter = state.selectedFilter,
                     onFilterSelected = { filter ->
                         viewModel.handleIntent(TransactionListIntent.SelectFilter(filter))
@@ -234,47 +256,50 @@ fun TransactionListScreen(
             @Composable
             fun ListContentColumn() {
                 Column(modifier = Modifier.fillMaxSize()) {
-                    if (displayList.isEmpty()) {
-                        EmptyState(
-                            title = if (state.orderGroups.isEmpty()) "No orders yet" else "No matching orders",
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .weight(1f)
-                        )
-                    } else {
-                        LazyColumn(
-                            modifier = Modifier.weight(1f),
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            items(
-                                items = displayList,
-                                key = { orderGroup -> orderGroup.orderId }
-                            ) { orderGroup ->
-                                val isSelected = screenConfig.isLandscape &&
-                                    selectedTransactionId != null &&
-                                    orderGroup.transactions.any { it.transactionRequestId == selectedTransactionId }
-                                OrderCard(
-                                    orderGroup = orderGroup,
-                                    onTransactionClick = { transactionRequestId ->
-                                        if (screenConfig.isLandscape) {
-                                            selectedTransactionId = if (selectedTransactionId == transactionRequestId) null
-                                            else transactionRequestId
-                                        } else {
-                                            viewModel.handleIntent(
-                                                TransactionListIntent.NavigateToDetail(transactionRequestId)
-                                            )
-                                        }
-                                    },
-                                    isSelected = isSelected
+                    LazyColumn(
+                        modifier = Modifier.weight(1f),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        if (cloudHistory != null && historyState != null && historyState.request.type == CloudQueryType.TRANSACTIONS) {
+                            item { CloudSyncControls(historyState, ::handleCloudIntent) }
+                        }
+                        if (displayList.isEmpty()) {
+                            item {
+                                EmptyState(
+                                    title = if (state.transactions.isEmpty()) "No orders yet" else "No matching orders",
+                                    modifier = Modifier.fillMaxWidth()
                                 )
                             }
+                        }
+                        items(displayList, key = { it.orderId }) { orderGroup ->
+                            val isSelected = screenConfig.isLandscape && orderGroup.transactions.any {
+                                it.transactionRequestId == selectedTransactionId
+                            }
+                            OrderCard(
+                                orderGroup = orderGroup,
+                                onTransactionClick = { transactionRequestId ->
+                                    if (screenConfig.isLandscape) {
+                                        selectedTransactionId = transactionRequestId
+                                    } else {
+                                        viewModel.handleIntent(TransactionListIntent.NavigateToDetail(transactionRequestId))
+                                    }
+                                },
+                                isSelected = isSelected
+                            )
                         }
                     }
                 }
             }
 
-            if (screenConfig.isLandscape) {
+            if (showBatches && historyState != null) {
+                CloudHistorySection(
+                    state = historyState,
+                    onIntent = ::handleCloudIntent,
+                    onCloseBatch = { viewModel.handleIntent(TransactionListIntent.ShowBatchCloseDialog) },
+                    operationInProgress = state.isAnyOperationInProgress()
+                )
+            } else if (screenConfig.isLandscape) {
                 TransactionListTableScreen(
                     selectedTransactionId = selectedTransactionId,
                     listContent = { ListContentColumn() },
@@ -291,6 +316,8 @@ fun TransactionListScreen(
             } else {
                 ListContentColumn()
             }
+
+            if (state.queryInProgress) CircularProgressIndicator(Modifier.align(Alignment.Center))
 
             // Message card overlay - floats on top
             state.message?.let { message ->
@@ -360,7 +387,11 @@ fun TransactionListScreen(
             result = state.batchCloseResult,
             error = state.batchCloseError,
             progressMessage = state.batchCloseProgressMessage,
-            onDismiss = { viewModel.handleIntent(TransactionListIntent.DismissBatchCloseResult) }
+            onDismiss = {
+                val next = if (state.batchCloseError == null) CloudQueryType.CLOSED_BATCHES else CloudQueryType.PENDING_BATCHES
+                viewModel.handleIntent(TransactionListIntent.DismissBatchCloseResult)
+                cloudHistory?.handle(CloudHistoryIntent.Select(next))
+            }
         )
     }
 

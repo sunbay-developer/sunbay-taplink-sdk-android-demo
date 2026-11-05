@@ -56,6 +56,7 @@ class CloudPaymentService(
     }
 
     private var httpClient: CloudHttpClient? = null
+    private var sharedClient = false
     private var apiKey: String = ""
     private var baseUrl: String = ""
     private var appId: String = ""
@@ -78,8 +79,9 @@ class CloudPaymentService(
         // Reset the existing client so ensureClient() recreates it with the new config.
         // Without this, ensureClient() would keep returning the old client even after
         // apiKey / baseUrl / terminalSn change.
-        try { httpClient?.close() } catch (e: Exception) { Log.w(TAG, "Error closing old client on re-init", e) }
+        try { if (!sharedClient) httpClient?.close() } catch (e: Exception) { Log.w(TAG, "Error closing old client on re-init", e) }
         httpClient = null
+        sharedClient = false
     }
 
     @Synchronized
@@ -95,8 +97,9 @@ class CloudPaymentService(
 
     fun shutdown() {
         Log.d(TAG, "Shutting down CloudPaymentService")
-        try { httpClient?.close() } catch (e: Exception) { Log.e(TAG, "Error closing client", e) }
+        try { if (!sharedClient) httpClient?.close() } catch (e: Exception) { Log.e(TAG, "Error closing client", e) }
         httpClient = null
+        sharedClient = false
         configured = false
     }
 
@@ -110,12 +113,36 @@ class CloudPaymentService(
     }
 
     override fun disconnect() {
-        try { httpClient?.close() } catch (e: Exception) { Log.e(TAG, "Error during disconnect", e) }
+        try { if (!sharedClient) httpClient?.close() } catch (e: Exception) { Log.e(TAG, "Error during disconnect", e) }
         httpClient = null
+        sharedClient = false
         onMain { connectionListener?.onDisconnected("User initiated disconnection") }
     }
 
+    /** Keep an original order's terminal without changing the active checkout terminal. */
+    override fun forTerminal(terminalSn: String?): PaymentService {
+        if (terminalSn.isNullOrBlank() || terminalSn == this.terminalSn) return this
+        return CloudPaymentService(onMain).also { scoped ->
+            scoped.apiKey = apiKey
+            scoped.baseUrl = baseUrl
+            scoped.appId = appId
+            scoped.merchantId = merchantId
+            scoped.terminalSn = terminalSn
+            scoped.configured = configured
+            scoped.httpClient = ensureClient()
+            scoped.sharedClient = true
+            scoped.printReceipt = printReceipt
+            scoped.notifyUrl = notifyUrl
+            scoped.terminalEventNotifyUrl = terminalEventNotifyUrl
+            scoped.pushToTerminal = pushToTerminal
+            scoped.includeTipModeField = includeTipModeField
+            scoped.saleTipAdjustment = saleTipAdjustment
+        }
+    }
+
     override fun getConnectedDeviceId(): String? = terminalSn.takeIf { it.isNotEmpty() }
+    fun getAppId(): String = appId
+    fun getMerchantId(): String = merchantId
     override fun getTaproVersion(): String = "Cloud"
 
     /**
@@ -256,12 +283,19 @@ class CloudPaymentService(
         executeCloud(action, callback) { it.post(path, body) }
     }
 
-    suspend fun queryList(request: CloudQueryRequest, nextToken: String?): CloudQueryPage {
+    suspend fun queryList(request: CloudQueryRequest, nextToken: String?): CloudQueryPage<String> =
+        queryList(request, nextToken) { it.toPrettyString() }
+
+    suspend fun <T> queryList(
+        request: CloudQueryRequest,
+        nextToken: String?,
+        readRecord: (com.fasterxml.jackson.databind.JsonNode) -> T
+    ): CloudQueryPage<T> {
         val params = request.parameters(merchantJson(), nextToken)
         val client = ensureClient()
         return withContext(Dispatchers.IO) {
             val response = client.get(request.type.path, params)
-            request.type.readPage(response)
+            request.type.readPage(response, readRecord)
         }
     }
 

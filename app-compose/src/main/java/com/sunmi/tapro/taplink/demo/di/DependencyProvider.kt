@@ -45,10 +45,27 @@ object DependencyProvider {
 
     
     fun checkoutTerminalSn(): String? =
-        if (paymentService === taplinkPaymentService) terminalDirectory.targetForNewTransaction() else null
+        if (paymentService === taplinkPaymentService) terminalDirectory.targetForNewTransaction()
+        else cloudPaymentService.getConnectedDeviceId()
+
+    fun validateTransactionConnection(transaction: com.sunmi.tapro.taplink.demo.model.Transaction) {
+        val usingCloud = paymentService === cloudPaymentService
+        transaction.connectionMode?.let { mode ->
+            require((mode == com.sunmi.tapro.taplink.demo.model.ConnectionMode.CLOUD) == usingCloud) {
+                "Connect using ${mode.displayName()} to operate on this order."
+            }
+        }
+        if (usingCloud) {
+            require((transaction.cloudAppId == null || transaction.cloudAppId == cloudPaymentService.getAppId()) &&
+                (transaction.cloudMerchantId == null || transaction.cloudMerchantId == cloudPaymentService.getMerchantId())) {
+                "Connect to this order's Cloud merchant and app to continue."
+            }
+        }
+    }
 
     fun serviceForTransaction(terminalSn: String?, fallback: PaymentService = paymentService): PaymentService =
-        if (terminalSn == null) fallback else taplinkPaymentService.forTerminal(terminalSn)
+        if (fallback === cloudPaymentService) cloudPaymentService.forTerminal(terminalSn)
+        else if (terminalSn == null) fallback else taplinkPaymentService.forTerminal(terminalSn)
 
     private lateinit var application: Application
     

@@ -9,6 +9,11 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Button
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.foundation.layout.Box
+import com.sunmi.tapro.taplink.demo.model.ConnectionMode
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -31,6 +36,10 @@ internal fun ProfileSectionContent(
     state: SettingsState,
     onIntent: (SettingsIntent) -> Unit
 ) {
+    if (state.selectedMode == ConnectionMode.CLOUD) {
+        CloudProfileSection(state, onIntent)
+        return
+    }
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
         val terminals = observeTerminals().terminals
         var selectedSn by rememberSaveable { mutableStateOf<String?>(null) }
@@ -72,6 +81,53 @@ internal fun ProfileSectionContent(
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
+    }
+}
+
+@Composable
+private fun CloudProfileSection(state: SettingsState, onIntent: (SettingsIntent) -> Unit) {
+    val page = state.cloudProfilePage
+    var selectedSn by remember(page) { mutableStateOf(state.cloudTerminalSn) }
+    var selecting by remember { mutableStateOf(false) }
+    val terminal = page?.records?.firstOrNull { it.sn == selectedSn } ?: page?.records?.firstOrNull()
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(
+                enabled = !state.isProfileLoading,
+                onClick = rememberDebouncedClick { onIntent(SettingsIntent.RefreshProfile(null)) }
+            ) { Text("Refresh") }
+            if (page?.nextToken != null) {
+                OutlinedButton(enabled = !state.isProfileLoading, onClick = {
+                    onIntent(SettingsIntent.NextProfilePage)
+                }) { Text("Next page") }
+            }
+        }
+        if (state.isProfileLoading) CircularProgressIndicator()
+        if (page != null && page.records.isEmpty()) Text("No terminals")
+        terminal?.let { device ->
+            Box {
+                OutlinedButton(onClick = { selecting = true }) { Text(device.sn) }
+                DropdownMenu(expanded = selecting, onDismissRequest = { selecting = false }) {
+                    page?.records.orEmpty().forEach { row ->
+                        DropdownMenuItem(text = { Text(row.sn) }, onClick = {
+                            selectedSn = row.sn
+                            selecting = false
+                        })
+                    }
+                }
+            }
+            ProfileCard(title = device.model ?: device.sn) {
+                device.terminalId?.let { ProfileField("Terminal ID", it) }
+                device.vendor?.let { ProfileField("Vendor", it) }
+                device.createTime?.let { ProfileField("Created", it) }
+                if (device.tidList.isNotEmpty()) {
+                    IdentifierList("Processor TIDs", device.tidList, { it.tid }, { it.channelName.ifBlank { it.channelCode } })
+                }
+            }
+            OutlinedButton(enabled = !state.isProfileLoading, onClick = { onIntent(SettingsIntent.UseCloudTerminal(device.sn)) }) {
+                Text("Use for payments")
+            }
+        }
     }
 }
 
@@ -173,5 +229,26 @@ private fun <T> IdentifierList(
     identifiers.forEachIndexed { index, identifier ->
         if (index > 0) HorizontalDivider(modifier = Modifier.padding(vertical = 6.dp))
         ProfileField(labelOf(identifier), valueOf(identifier))
+    }
+}
+
+
+@androidx.compose.ui.tooling.preview.Preview(showBackground = true, widthDp = 360, heightDp = 640)
+@Composable
+private fun CloudProfilePreview() {
+    com.sunmi.tapro.taplink.demo.ui.theme.TaplinkTheme {
+        Column(Modifier.padding(16.dp)) {
+            CloudProfileSection(
+                SettingsState(
+                    selectedMode = ConnectionMode.CLOUD,
+                    cloudProfilePage = com.sunmi.tapro.taplink.demo.service.cloud.CloudQueryPage(listOf(
+                        com.sunmi.tapro.taplink.demo.service.cloud.CloudTerminalProfile(
+                            "P3-SN12345", "T00012346", "SUNMI", "P3", "2026-11-05T09:00:00Z",
+                            listOf(com.sunmi.tapro.taplink.demo.service.TerminalTid("TSYS", "TSYS", "12345678"))
+                        )
+                    ), null)
+                ), {}
+            )
+        }
     }
 }

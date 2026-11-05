@@ -69,9 +69,12 @@ import java.util.concurrent.atomic.AtomicInteger
  */
 class TransactionListViewModel(
     application: Application,
-    private val paymentService: PaymentService = DependencyProvider.paymentService,
+    private val injectedPaymentService: PaymentService? = null,
     private val transactionRepository: TransactionRepository = DependencyProvider.transactionRepository
 ) : AndroidViewModel(application) {
+
+    private val paymentService: PaymentService
+        get() = injectedPaymentService ?: DependencyProvider.paymentService
 
     private data class PendingBatchCloseRecovery(
         val transactionRequestId: String,
@@ -110,6 +113,13 @@ class TransactionListViewModel(
             is TransactionListIntent.LoadTransactions -> loadTransactions()
             is TransactionListIntent.RefreshTransactions -> refreshTransactions()
             is TransactionListIntent.SelectFilter -> selectFilter(intent.filter)
+            is TransactionListIntent.SelectMode -> _state.update {
+                it.copy(connectionModeFilter = intent.mode, unknownModeOnly = intent.unknownOnly, cloudBatchFilter = null)
+            }
+            is TransactionListIntent.SelectCloudBatch -> _state.update {
+                it.copy(connectionModeFilter = com.sunmi.tapro.taplink.demo.model.ConnectionMode.CLOUD,
+                    unknownModeOnly = false, cloudBatchFilter = intent.batchNo)
+            }
             is TransactionListIntent.NavigateToDetail -> navigateToDetail(intent.transactionId)
             is TransactionListIntent.NavigateBack -> navigateBack()
             is TransactionListIntent.QueryTransaction -> queryTransaction(
@@ -473,17 +483,18 @@ class TransactionListViewModel(
                 
                 val original = transactionRepository.getTransactionByRequestId(normalizedRequestId)
                     ?: transactionRepository.getTransactionById(normalizedTransactionId)
-                val target = if (original != null) original.terminalSn else DependencyProvider.checkoutTerminalSn()
+                val target = original?.terminalSn ?: DependencyProvider.checkoutTerminalSn()
+                original?.let(DependencyProvider::validateTransactionConnection)
                 val paymentService = DependencyProvider.serviceForTransaction(target, paymentService)
-                if (normalizedRequestId.isNotBlank()) {
+                if (normalizedRequestId.isNotBlank() && !normalizedRequestId.startsWith("cloud:")) {
                     paymentService.executeQuery(
                         transactionRequestId = normalizedRequestId,
-                        callback = createQueryCallback(normalizedRequestId)
+                        callback = createQueryCallback(normalizedRequestId, target)
                     )
                 } else {
                     paymentService.executeQueryByTransactionId(
-                        transactionId = normalizedTransactionId,
-                        callback = createQueryCallback(normalizedTransactionId)
+                        transactionId = original?.transactionId ?: normalizedTransactionId,
+                        callback = createQueryCallback(original?.transactionId ?: normalizedTransactionId, target)
                     )
                 }
                 
@@ -846,9 +857,15 @@ class TransactionListViewModel(
      * @param queryId Query ID (request ID or transaction ID)
      * @return PaymentCallback instance
      */
-    private fun createQueryCallback(queryId: String): PaymentCallback {
+    private fun createQueryCallback(queryId: String, terminalSn: String?): PaymentCallback {
+        val session = DependencyProvider.connectionManager.connectionGeneration
+        val mode = (DependencyProvider.connectionManager.connectionState.value as? ConnectionState.Connected)?.mode
         return object : PaymentCallback {
             override fun onSuccess(result: PaymentResult) {
+                if (session != DependencyProvider.connectionManager.connectionGeneration) {
+                    _state.update { it.copy(queryInProgress = false) }
+                    return
+                }
                 when {
                     result.isFailed() -> {
                         android.util.Log.e(TAG, "Query failed: $queryId - ${result.code}: ${result.message}")
@@ -938,8 +955,9 @@ class TransactionListViewModel(
                             )
                         }
                         
-                        val requestId = result.transactionRequestId ?: queryId
-                        val existingTransaction = transactionRepository.getTransactionByRequestId(requestId)
+                        val existingTransaction = result.transactionId?.let(transactionRepository::getTransactionById)
+                            ?: transactionRepository.getTransactionByRequestId(result.transactionRequestId ?: queryId)
+                        val requestId = existingTransaction?.transactionRequestId ?: result.transactionRequestId ?: queryId
                         
                         if (existingTransaction != null) {
                             transactionRepository.updateTransactionWithAmounts(
@@ -965,6 +983,8 @@ class TransactionListViewModel(
                         } else {
                             val newTransaction = Transaction(
                                 transactionRequestId = requestId,
+                                terminalSn = terminalSn,
+                                connectionMode = mode,
                                 transactionId = result.transactionId,
                                 referenceOrderId = result.referenceOrderId ?: "QUERY-${System.currentTimeMillis()}",
                                 type = when (result.transactionType) {
@@ -1017,6 +1037,10 @@ class TransactionListViewModel(
             }
             
             override fun onFailure(code: String, message: String) {
+                if (session != DependencyProvider.connectionManager.connectionGeneration) {
+                    _state.update { it.copy(queryInProgress = false) }
+                    return
+                }
                 android.util.Log.e(TAG, "Query communication error: $queryId - $code: $message")
                 
                 // onFailure = communication/technical error �?query could not reach terminal.

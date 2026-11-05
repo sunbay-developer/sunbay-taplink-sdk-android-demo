@@ -58,6 +58,7 @@ class TransactionDetailViewModel(
     
     private val _state = MutableStateFlow(TransactionDetailState())
     val state: StateFlow<TransactionDetailState> = _state.asStateFlow()
+    private var queryGeneration = 0
     
     /**
      * Handle user intents
@@ -97,10 +98,12 @@ class TransactionDetailViewModel(
      * Fetches transaction from repository and calculates available operations
      */
     private fun loadTransaction(transactionId: String) {
+        if (_state.value.transactionId != transactionId) queryGeneration++
         _state.update { current ->
             current.copy(
                 isLoading = true,
                 transactionId = transactionId,
+                isQuerying = current.transactionId == transactionId && current.isQuerying,
                 followUpSnOverride = if (current.transactionId == transactionId) current.followUpSnOverride else null
             )
         }
@@ -322,6 +325,19 @@ class TransactionDetailViewModel(
                     }
                 }
     
+    private fun validateConnection(transaction: Transaction): Boolean {
+        return try {
+            DependencyProvider.validateTransactionConnection(transaction)
+            true
+        } catch (e: IllegalArgumentException) {
+            _state.update { it.copy(message = Message(
+                type = MessageType.WARNING, title = "Connection required", content = e.message.orEmpty(),
+                actions = listOf(MessageAction.DISMISS)
+            )) }
+            false
+        }
+    }
+
     /**
      * Perform follow-up operation
      * Executes operations that don't require additional input (VOID)
@@ -426,6 +442,7 @@ class TransactionDetailViewModel(
     private fun executeRefundBatch(amount: BigDecimal, requestCount: Int) {
         val detail = _state.value
         val originalTransaction = detail.transaction ?: return
+        if (!validateConnection(originalTransaction)) return
         val targetSn = detail.followUpTerminalSn
         if (requestCount !in 2..10) {
             showInvalidRefundBatchMessage("Refund request count must be between 2 and 10")
@@ -597,6 +614,7 @@ class TransactionDetailViewModel(
     ) {
         val detail = _state.value
         val originalTransaction = detail.transaction ?: return
+        if (!validateConnection(originalTransaction)) return
         val targetSn = detail.followUpTerminalSn
         // Use display amount (order + tip etc.) so progress screen and APIs use correct total
         val originalDisplayAmount = originalTransaction.getDisplayAmount()
@@ -620,9 +638,11 @@ class TransactionDetailViewModel(
                 val transactionRequestId = "${Constants.TRANSACTION_REQUEST_ID_PREFIX}${timestamp}"
                 val referenceOrderId = originalTransaction.referenceOrderId ?: "${Constants.ORDER_ID_PREFIX}$timestamp"
                 
-                // For follow-up operations, we need both the original transaction ID and original transaction request ID
+                // Cloud-imported orders use the server transaction ID for follow-up requests.
                 val originalTransactionId = originalTransaction.transactionId ?: ""
-                val originalTransactionRequestId = originalTransaction.transactionRequestId
+                val originalTransactionRequestId = if (originalTransaction.cloudAppId != null && originalTransactionId.isNotBlank()) {
+                    ""
+                } else originalTransaction.transactionRequestId
                 
                 // Amount for this operation: VOID/REFUND use display total (incl. tip); others use amount or original base
                 val operationAmount = when (operationType) {
@@ -1032,14 +1052,24 @@ class TransactionDetailViewModel(
         }
     }
     
-    /**
-     * Query transaction status from payment terminal
-     * Uses the transaction request ID to query the current status
-     */
+    private fun acceptsQueryCallback(generation: Int, session: Int, transactionId: String?): Boolean {
+        if (generation != queryGeneration || _state.value.transactionId != transactionId) return false
+        if (session != DependencyProvider.connectionManager.connectionGeneration) {
+            queryGeneration++
+            _state.update { it.copy(isQuerying = false, message = null) }
+            return false
+        }
+        return true
+    }
+
+    /** Query the original transaction and retain its local record identity. */
     private fun queryTransaction() {
         val detail = _state.value
         val transaction = detail.transaction ?: return
+        if (!validateConnection(transaction)) return
         val targetSn = detail.followUpTerminalSn
+        val session = DependencyProvider.connectionManager.connectionGeneration
+        val generation = ++queryGeneration
         
         _state.update {
             it.copy(
@@ -1058,6 +1088,7 @@ class TransactionDetailViewModel(
                 val callback = object : PaymentCallback {
                     override fun onSuccess(result: PaymentResult) {
                         viewModelScope.launch {
+                            if (!acceptsQueryCallback(generation, session, detail.transactionId)) return@launch
                             if (targetSn != transaction.terminalSn) {
                                 _state.update {
                                     it.copy(isQuerying = false, message = Message(
@@ -1154,6 +1185,7 @@ class TransactionDetailViewModel(
                     
                     override fun onFailure(code: String, message: String) {
                         viewModelScope.launch {
+                            if (!acceptsQueryCallback(generation, session, detail.transactionId)) return@launch
                             _state.update {
                                 it.copy(
                                     isQuerying = false,
@@ -1170,6 +1202,7 @@ class TransactionDetailViewModel(
                     
                     override fun onProgress(status: String, message: String) {
                         viewModelScope.launch {
+                            if (!acceptsQueryCallback(generation, session, detail.transactionId)) return@launch
                             _state.update {
                                 it.copy(
                                     message = Message(
@@ -1184,11 +1217,12 @@ class TransactionDetailViewModel(
                     }
                 }
                 
-                // Query using transaction request ID
-                DependencyProvider.serviceForTransaction(targetSn, paymentService).executeQuery(
-                    transactionRequestId = transaction.transactionRequestId,
-                    callback = callback
-                )
+                val service = DependencyProvider.serviceForTransaction(targetSn, paymentService)
+                if (transaction.cloudAppId != null && transaction.transactionId != null) {
+                    service.executeQueryByTransactionId(transaction.transactionId, callback)
+                } else {
+                    service.executeQuery(transaction.transactionRequestId, callback)
+                }
                 
             } catch (e: Exception) {
                 _state.update {

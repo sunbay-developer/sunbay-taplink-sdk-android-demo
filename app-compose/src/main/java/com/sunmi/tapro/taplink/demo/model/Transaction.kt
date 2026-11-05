@@ -84,7 +84,11 @@ data class Transaction(
     val receiptJson: String? = null,
     val offlineApproved: Boolean = false,
     val safStatus: SafStatusOption? = null,
-    val safDetail: String? = null
+    val safDetail: String? = null,
+    val connectionMode: ConnectionMode? = null,
+    val cloudAppId: String? = null,
+    val cloudMerchantId: String? = null,
+    val cloudBatchNumber: String? = null
 ) {
     /**
      * Check if transaction is successful

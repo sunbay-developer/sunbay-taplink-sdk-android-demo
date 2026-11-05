@@ -42,9 +42,11 @@ fun AmountText(
     amount: BigDecimal,
     modifier: Modifier = Modifier,
     style: AmountStyle = AmountStyle.Medium,
-    color: Color = MaterialTheme.colorScheme.onSurface
+    color: Color = MaterialTheme.colorScheme.onSurface,
+    currency: String = "USD"
 ) {
-    val formattedAmount = formatAmount(amount)
+    val formattedAmount = if (currency == "USD") formatAmount(amount)
+        else "$currency ${DecimalFormat("#,##0.00").format(amount)}"
     
     Text(
         text = formattedAmount,

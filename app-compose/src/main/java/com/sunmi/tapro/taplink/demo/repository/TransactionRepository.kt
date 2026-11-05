@@ -9,6 +9,9 @@ import com.sunmi.tapro.taplink.demo.model.OrderItem
 import com.sunmi.tapro.taplink.demo.model.Transaction
 import com.sunmi.tapro.taplink.demo.model.TransactionStatus
 import com.sunmi.tapro.taplink.demo.model.TransactionType
+import com.sunmi.tapro.taplink.demo.model.ConnectionMode
+import com.sunmi.tapro.taplink.demo.service.ConnectionState
+import com.sunmi.tapro.taplink.demo.service.cloud.CloudOrderSummary
 import com.sunmi.tapro.taplink.demo.service.HeadlessProgressEvent
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -269,6 +272,7 @@ class TransactionRepository private constructor(context: Context) {
      * @param transaction Transaction record to add
      * @return Returns true if added successfully, false if transactionRequestId already exists
      */
+    @Synchronized
     fun addTransaction(transaction: Transaction): Boolean {
         // Check if transactionRequestId already exists
         if (transactions.any { it.transactionRequestId == transaction.transactionRequestId }) {
@@ -276,9 +280,24 @@ class TransactionRepository private constructor(context: Context) {
         }
         
         // Add to the beginning of the list (maintain reverse chronological order)
-        transactions.add(0, transaction)
+        val mode = transaction.connectionMode
+            ?: (DependencyProvider.connectionManager.connectionState.value as? ConnectionState.Connected)?.mode
+        val cloud = if (mode == ConnectionMode.CLOUD) DependencyProvider.cloudPaymentService else null
+        transactions.add(0, transaction.copy(
+            connectionMode = mode,
+            cloudAppId = transaction.cloudAppId ?: cloud?.getAppId(),
+            cloudMerchantId = transaction.cloudMerchantId ?: cloud?.getMerchantId()
+        ))
         saveTransactions()
         return true
+    }
+
+    @Synchronized
+    fun syncCloudTransactions(records: List<CloudOrderSummary>, appId: String, merchantId: String) {
+        val merged = mergeCloudTransactions(transactions, records, appId, merchantId)
+        transactions.clear()
+        transactions.addAll(merged)
+        saveTransactions()
     }
     
     /**
@@ -288,6 +307,7 @@ class TransactionRepository private constructor(context: Context) {
      * @param updater Update function that receives the old transaction and returns the new one
      * @return Returns true if update successful, false if record not found
      */
+    @Synchronized
     fun updateTransaction(
         transactionRequestId: String,
         updater: (Transaction) -> Transaction
@@ -315,6 +335,7 @@ class TransactionRepository private constructor(context: Context) {
      * @param errorMessage Error message (optional)
      * @return Returns true if update successful, false if record not found
      */
+    @Synchronized
     fun updateTransactionStatus(
         transactionRequestId: String,
         status: TransactionStatus,
@@ -342,6 +363,7 @@ class TransactionRepository private constructor(context: Context) {
      * @param progressMessage Progress message from onProgress callback
      * @return Returns true if update successful, false if record not found
      */
+    @Synchronized
     fun updateTransactionProgress(
         transactionRequestId: String,
         progressStatus: String,
@@ -407,6 +429,7 @@ class TransactionRepository private constructor(context: Context) {
      * @param batchCloseInfo Batch close information (optional, for BATCH_CLOSE)
      * @return Returns true if update successful, false if record not found
      */
+    @Synchronized
     fun updateTransactionWithAmounts(
         transactionRequestId: String,
         status: TransactionStatus,
@@ -465,6 +488,7 @@ class TransactionRepository private constructor(context: Context) {
      * @param transactionRequestId Transaction request ID to delete
      * @return Returns true if deletion successful, false if record not found
      */
+    @Synchronized
     fun deleteTransaction(transactionRequestId: String): Boolean {
         val index = transactions.indexOfFirst { it.transactionRequestId == transactionRequestId }
         if (index == -1) {
@@ -482,6 +506,7 @@ class TransactionRepository private constructor(context: Context) {
      * @param transactionRequestId Transaction request ID to query
      * @return Found transaction record, or null if not found
      */
+    @Synchronized
     fun getTransactionByRequestId(transactionRequestId: String): Transaction? {
         return transactions.find { it.transactionRequestId == transactionRequestId }
     }
@@ -492,6 +517,7 @@ class TransactionRepository private constructor(context: Context) {
      * @param transactionId Nexus transaction serial number
      * @return Found transaction record, or null if not found
      */
+    @Synchronized
     fun getTransactionById(transactionId: String): Transaction? {
         return transactions.find { it.transactionId == transactionId }
     }
@@ -502,6 +528,7 @@ class TransactionRepository private constructor(context: Context) {
      * @param referenceOrderId Reference order ID
      * @return All transaction records for the order (reverse chronological order)
      */
+    @Synchronized
     fun getTransactionsByOrderId(referenceOrderId: String): List<Transaction> {
         return transactions.filter { it.referenceOrderId == referenceOrderId }
     }
@@ -512,6 +539,7 @@ class TransactionRepository private constructor(context: Context) {
      * @param type Transaction type
      * @return All transactions of the type (reverse chronological order)
      */
+    @Synchronized
     fun getTransactionsByType(type: TransactionType): List<Transaction> {
         return transactions.filter { it.type == type }
     }
@@ -522,6 +550,7 @@ class TransactionRepository private constructor(context: Context) {
      * @param status Transaction status
      * @return All transactions with the status (reverse chronological order)
      */
+    @Synchronized
     fun getTransactionsByStatus(status: TransactionStatus): List<Transaction> {
         return transactions.filter { it.status == status }
     }
@@ -531,6 +560,7 @@ class TransactionRepository private constructor(context: Context) {
      * 
      * @return All transaction records (reverse chronological order)
      */
+    @Synchronized
     fun getAllTransactions(): List<Transaction> {
         return transactions.toList()
     }
@@ -540,6 +570,7 @@ class TransactionRepository private constructor(context: Context) {
      * 
      * @return All successful transaction records (reverse chronological order)
      */
+    @Synchronized
     fun getSuccessfulTransactions(): List<Transaction> {
         return transactions.filter { it.status == TransactionStatus.SUCCESS }
     }
@@ -549,6 +580,7 @@ class TransactionRepository private constructor(context: Context) {
      * 
      * @return All failed transaction records (reverse chronological order)
      */
+    @Synchronized
     fun getFailedTransactions(): List<Transaction> {
         return transactions.filter { it.status == TransactionStatus.FAILED }
     }
@@ -558,6 +590,7 @@ class TransactionRepository private constructor(context: Context) {
      * 
      * @return Total number of transaction records
      */
+    @Synchronized
     fun getTransactionCount(): Int {
         return transactions.size
     }
@@ -565,6 +598,7 @@ class TransactionRepository private constructor(context: Context) {
     /**
      * Clear all transaction records
      */
+    @Synchronized
     fun clearAllTransactions() {
         transactions.clear()
         saveTransactions()
@@ -576,6 +610,7 @@ class TransactionRepository private constructor(context: Context) {
      * @param transactionRequestId Transaction request ID
      * @return True if exists, false otherwise
      */
+    @Synchronized
     fun isTransactionRequestIdExists(transactionRequestId: String): Boolean {
         return transactions.any { it.transactionRequestId == transactionRequestId }
     }
@@ -586,6 +621,7 @@ class TransactionRepository private constructor(context: Context) {
      * @param referenceOrderId Order ID (same as transaction.referenceOrderId)
      * @param items List of order items (product + quantity)
      */
+    @Synchronized
     fun saveOrderItems(referenceOrderId: String, items: List<OrderItem>) {
         if (items.isEmpty()) return
         orderItemsByOrderId[referenceOrderId] = items
@@ -598,6 +634,7 @@ class TransactionRepository private constructor(context: Context) {
      * @param referenceOrderId Order ID
      * @return List of order items, or null if not found
      */
+    @Synchronized
     fun getOrderItems(referenceOrderId: String): List<OrderItem>? {
         return orderItemsByOrderId[referenceOrderId]
     }

@@ -218,6 +218,13 @@ private fun TipConfigSectionContent(
     state: SettingsState,
     onIntent: (SettingsIntent) -> Unit
 ) {
+    if (state.selectedMode == com.sunmi.tapro.taplink.demo.model.ConnectionMode.CLOUD) {
+        SettingsSwitchRow(
+            label = "Allow tip adjustment on Sale",
+            checked = state.cloudAllowTipAdjustment,
+            onCheckedChange = { onIntent(SettingsIntent.UpdateCloudAllowTipAdjustment(it)) }
+        )
+    }
     SettingsSwitchRow(
         label = "Configure tips on Sale and Post-Auth",
         description = "Applies when the request omits tipAmount.",
@@ -531,6 +538,16 @@ fun PrintReceiptConfigurationCard(
                     }
                 }
             }
+        }
+    }
+}
+
+@androidx.compose.ui.tooling.preview.Preview(showBackground = true, widthDp = 360, heightDp = 640)
+@Composable
+private fun CloudTipsPreview() {
+    com.sunmi.tapro.taplink.demo.ui.theme.TaplinkTheme {
+        Column(Modifier.padding(16.dp)) {
+            TipConfigSectionContent(SettingsState(selectedMode = com.sunmi.tapro.taplink.demo.model.ConnectionMode.CLOUD), {})
         }
     }
 }
