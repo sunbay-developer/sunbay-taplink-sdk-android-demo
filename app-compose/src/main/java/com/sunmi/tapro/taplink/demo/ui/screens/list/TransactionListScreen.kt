@@ -22,7 +22,6 @@ import com.sunmi.tapro.taplink.demo.di.DependencyProvider
 import com.sunmi.tapro.taplink.demo.model.ConnectionMode
 import com.sunmi.tapro.taplink.demo.ui.screens.cloud.CloudHistoryViewModel
 import com.sunmi.tapro.taplink.demo.ui.screens.cloud.CloudHistorySection
-import com.sunmi.tapro.taplink.demo.ui.screens.cloud.CloudSyncControls
 import com.sunmi.tapro.taplink.demo.ui.screens.cloud.CloudHistoryIntent
 import com.sunmi.tapro.taplink.demo.service.cloud.CloudQueryType
 import com.sunmi.tapro.taplink.demo.service.ConnectionState
@@ -34,8 +33,6 @@ import com.sunmi.tapro.taplink.demo.ui.components.PosDialog
 import com.sunmi.tapro.taplink.demo.util.AmountFormatter
 import com.sunmi.tapro.taplink.demo.ui.screens.detail.TransactionDetailScreen
 import com.sunmi.tapro.taplink.demo.ui.screens.list.components.EmptyState
-import com.sunmi.tapro.taplink.demo.ui.screens.list.components.FilterType
-import com.sunmi.tapro.taplink.demo.ui.screens.list.components.QuickFilterChips
 import com.sunmi.tapro.taplink.demo.ui.screens.list.table.TransactionListTableScreen
 import com.sunmi.tapro.taplink.demo.ui.utils.rememberDebouncedClick
 import com.sunmi.tapro.taplink.demo.ui.utils.ScreenSize
@@ -231,20 +228,6 @@ fun TransactionListScreen(
                         titleContentColor = MaterialTheme.colorScheme.onSurface
                     )
                 )
-                if (!showBatches) ModeFilterRow(
-                    selectedMode = state.connectionModeFilter,
-                    unknownOnly = state.unknownModeOnly,
-                    batchNo = state.cloudBatchFilter,
-                    onMode = { mode, unknown -> viewModel.handleIntent(TransactionListIntent.SelectMode(mode, unknown)) },
-                    onClearBatch = { viewModel.handleIntent(TransactionListIntent.SelectCloudBatch(null)) }
-                )
-                if (!showBatches) QuickFilterChips(
-                    selectedFilter = state.selectedFilter,
-                    onFilterSelected = { filter ->
-                        viewModel.handleIntent(TransactionListIntent.SelectFilter(filter))
-                    },
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-                )
             }
         }
     ) { padding ->
@@ -256,14 +239,24 @@ fun TransactionListScreen(
             @Composable
             fun ListContentColumn() {
                 Column(modifier = Modifier.fillMaxSize()) {
+                    TransactionListControls(
+                        selectedMode = state.connectionModeFilter,
+                        unknownOnly = state.unknownModeOnly,
+                        batchNo = state.cloudBatchFilter,
+                        selectedFilter = state.selectedFilter,
+                        cloudState = historyState?.takeIf { it.request.type == CloudQueryType.TRANSACTIONS },
+                        onMode = { mode, unknown ->
+                            viewModel.handleIntent(TransactionListIntent.SelectMode(mode, unknown))
+                        },
+                        onClearBatch = { viewModel.handleIntent(TransactionListIntent.SelectCloudBatch(null)) },
+                        onFilter = { viewModel.handleIntent(TransactionListIntent.SelectFilter(it)) },
+                        onCloudIntent = ::handleCloudIntent,
+                    )
                     LazyColumn(
                         modifier = Modifier.weight(1f),
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        if (cloudHistory != null && historyState != null && historyState.request.type == CloudQueryType.TRANSACTIONS) {
-                            item { CloudSyncControls(historyState, ::handleCloudIntent) }
-                        }
                         if (displayList.isEmpty()) {
                             item {
                                 EmptyState(

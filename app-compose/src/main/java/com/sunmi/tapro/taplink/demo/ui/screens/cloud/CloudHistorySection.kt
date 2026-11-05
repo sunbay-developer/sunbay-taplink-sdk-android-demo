@@ -12,26 +12,6 @@ import com.sunmi.tapro.taplink.demo.service.cloud.*
 import java.math.BigDecimal
 
 @Composable
-internal fun CloudSyncControls(state: CloudHistoryState, onIntent: (CloudHistoryIntent) -> Unit) {
-    var filtersOpen by rememberSaveable { mutableStateOf(false) }
-    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(enabled = !state.loading, onClick = { onIntent(CloudHistoryIntent.Search) }) { Text("Sync Cloud") }
-            TextButton(onClick = { filtersOpen = !filtersOpen }) { Text("Sync filters") }
-            if (state.page?.nextToken != null) {
-                TextButton(enabled = !state.loading, onClick = { onIntent(CloudHistoryIntent.NextPage) }) { Text("Next page") }
-            }
-        }
-        if (filtersOpen) HistoryFilters(state.request) { onIntent(CloudHistoryIntent.Edit(it)) }
-        if (state.loading) LinearProgressIndicator(Modifier.fillMaxWidth())
-        state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-        if (state.page != null && !state.loading && state.error == null) {
-            Text("Cloud sync complete", style = MaterialTheme.typography.bodySmall)
-        }
-    }
-}
-
-@Composable
 internal fun CloudHistorySection(
     state: CloudHistoryState,
     onIntent: (CloudHistoryIntent) -> Unit,
@@ -99,7 +79,7 @@ internal fun CloudHistorySection(
 }
 
 @Composable
-private fun HistoryFilters(request: CloudQueryRequest, edit: (CloudQueryRequest) -> Unit) {
+internal fun HistoryFilters(request: CloudQueryRequest, edit: (CloudQueryRequest) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (request.type == CloudQueryType.TRANSACTIONS) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

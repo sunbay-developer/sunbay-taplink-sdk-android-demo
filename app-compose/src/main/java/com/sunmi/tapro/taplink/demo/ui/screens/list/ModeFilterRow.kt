@@ -1,12 +1,29 @@
 package com.sunmi.tapro.taplink.demo.ui.screens.list
 
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ArrowDropDown
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Devices
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.sunmi.tapro.taplink.demo.model.ConnectionMode
 
@@ -14,59 +31,46 @@ import com.sunmi.tapro.taplink.demo.model.ConnectionMode
 internal fun ModeFilterRow(
     selectedMode: ConnectionMode?,
     unknownOnly: Boolean,
-    batchNo: String?,
     onMode: (ConnectionMode?, Boolean) -> Unit,
-    onClearBatch: () -> Unit
+    modifier: Modifier = Modifier,
 ) {
     var expanded by remember { mutableStateOf(false) }
-    Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Box {
-            OutlinedButton(onClick = { expanded = true }) {
-                Text(if (unknownOnly) "Unknown mode" else selectedMode?.displayName() ?: "All modes")
-                Icon(Icons.Default.ArrowDropDown, contentDescription = null)
-            }
-            DropdownMenu(expanded, { expanded = false }) {
-                DropdownMenuItem(text = { Text("All modes") }, onClick = { onMode(null, false); expanded = false })
-                ConnectionMode.entries.forEach { mode ->
-                    DropdownMenuItem(text = { Text(mode.displayName()) }, onClick = { onMode(mode, false); expanded = false })
-                }
-                DropdownMenuItem(text = { Text("Unknown mode") }, onClick = { onMode(null, true); expanded = false })
-            }
+    val selectedLabel = if (unknownOnly) "Unknown mode" else selectedMode?.displayName() ?: "All modes"
+    Box(modifier) {
+        OutlinedButton(
+            onClick = { expanded = true },
+            contentPadding = PaddingValues(horizontal = 12.dp),
+            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                .semantics { contentDescription = "Connection mode: $selectedLabel" },
+        ) {
+            Icon(Icons.Default.Devices, contentDescription = null, modifier = Modifier.size(18.dp))
+            Text(selectedLabel, modifier = Modifier.weight(1f).padding(horizontal = 6.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Icon(Icons.Default.ArrowDropDown, contentDescription = null, modifier = Modifier.size(18.dp))
         }
-        batchNo?.let {
-            InputChip(selected = true, onClick = onClearBatch, label = { Text("Batch $it") },
-                trailingIcon = { Icon(Icons.Default.Close, contentDescription = "Clear batch filter", Modifier.size(16.dp)) })
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            ModeOption("All modes", !unknownOnly && selectedMode == null) {
+                onMode(null, false)
+                expanded = false
+            }
+            ConnectionMode.entries.forEach { mode ->
+                ModeOption(mode.displayName(), !unknownOnly && selectedMode == mode) {
+                    onMode(mode, false)
+                    expanded = false
+                }
+            }
+            ModeOption("Unknown mode", unknownOnly) {
+                onMode(null, true)
+                expanded = false
+            }
         }
     }
 }
 
-@androidx.compose.ui.tooling.preview.Preview(showBackground = true, widthDp = 360, heightDp = 720)
 @Composable
-private fun OrderModesPreview() {
-    com.sunmi.tapro.taplink.demo.ui.theme.TaplinkTheme {
-        Column(Modifier.fillMaxSize()) {
-            Text("Orders", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(16.dp))
-            ModeFilterRow(null, false, null, { _, _ -> }, {})
-            com.sunmi.tapro.taplink.demo.ui.screens.list.components.QuickFilterChips(
-                com.sunmi.tapro.taplink.demo.ui.screens.list.components.FilterType.ALL, {})
-            com.sunmi.tapro.taplink.demo.ui.screens.cloud.CloudSyncControls(
-                com.sunmi.tapro.taplink.demo.ui.screens.cloud.CloudHistoryState(
-                    com.sunmi.tapro.taplink.demo.service.cloud.CloudQueryRequest()
-                ), {})
-            val modes = listOf(ConnectionMode.CLOUD, ConnectionMode.LAN, null)
-            modes.forEachIndexed { index, mode ->
-                val transaction = com.sunmi.tapro.taplink.demo.model.Transaction(
-                    transactionRequestId = "preview-$index", referenceOrderId = "order-$index",
-                    type = com.sunmi.tapro.taplink.demo.model.TransactionType.SALE,
-                    amount = java.math.BigDecimal("12.50"), currency = "USD",
-                    status = com.sunmi.tapro.taplink.demo.model.TransactionStatus.SUCCESS,
-                    timestamp = 1_793_844_000_000, connectionMode = mode
-                )
-                com.sunmi.tapro.taplink.demo.ui.components.OrderCard(
-                    com.sunmi.tapro.taplink.demo.model.groupTransactionsByOrder(listOf(transaction)).single(), {},
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
-                )
-            }
-        }
-    }
+private fun ModeOption(label: String, selected: Boolean, onClick: () -> Unit) {
+    DropdownMenuItem(
+        text = { Text(label) },
+        onClick = onClick,
+        trailingIcon = { if (selected) Icon(Icons.Default.Check, contentDescription = "Selected") },
+    )
 }
