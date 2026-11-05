@@ -989,6 +989,7 @@ class MainActivity : Activity() {
         
         try {
             AlertDialog.Builder(this)
+                .setTitle("Additional amounts (optional)")
                 .setView(dialogView)
                 .setPositiveButton(Constants.Messages.BUTTON_PROCEED) { _, _ ->
                     val tipAmount = tipAmountInput.text.toString().toDoubleOrNull()
@@ -1040,13 +1041,16 @@ class MainActivity : Activity() {
 
         // Set base amount
         val baseAmountText = dialogView.findViewById<TextView>(R.id.tv_base_amount)
-        baseAmountText.text = amountFormatter.format(selectedAmount)
+        baseAmountText.text = amountFormatter.format(transaction.amount)
 
         // Hide fields not needed for FORCED_AUTH (only show tip and tax)
         cashbackAmountText.visibility = View.GONE
         cashbackAmountInput.visibility = View.GONE
         serviceFeeText.visibility = View.GONE
         serviceFeeInput.visibility = View.GONE
+
+        dialogView.findViewById<View>(R.id.tv_surcharge_amount).visibility = View.GONE
+        dialogView.findViewById<View>(R.id.et_surcharge_amount).visibility = View.GONE
 
         // Pre-fill with original transaction amounts if available
         transaction.tipAmount?.let { tipAmountInput.setText(it.toString()) }
@@ -1061,7 +1065,6 @@ class MainActivity : Activity() {
         try {
             AlertDialog.Builder(this)
                 .setTitle(Constants.Messages.TITLE_FORCED_AUTH_AMOUNTS)
-                .setMessage(String.format(Constants.Messages.RESULT_BASE_AMOUNT, amountFormatter.format(transaction.amount)))
                 .setView(dialogView)
                 .setPositiveButton(Constants.Messages.BUTTON_PROCEED) { _, _ ->
                     val tipAmount = tipAmountInput.text.toString().toDoubleOrNull()

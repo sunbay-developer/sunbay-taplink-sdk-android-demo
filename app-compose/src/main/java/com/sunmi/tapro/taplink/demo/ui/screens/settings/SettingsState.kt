@@ -85,6 +85,7 @@ data class SettingsState(
     val cloudNotifyUrl: String = EnvironmentDefaults.Prod.CLOUD_NOTIFY_URL,
     val cloudTerminalEventNotifyUrl: String = EnvironmentDefaults.Prod.CLOUD_TERMINAL_EVENT_NOTIFY_URL,
     val cloudPushToTerminal: Boolean = true,
+    val cloudAllowTipAdjustment: Boolean = true,
 
     // Cloud dropdown options (loaded from CloudPreferences)
     val cloudApiKeyOptions: List<CloudPreferences.LabeledOption> = emptyList(),

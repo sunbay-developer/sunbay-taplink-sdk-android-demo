@@ -12,6 +12,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -115,7 +117,8 @@ fun RestaurantPaymentReviewScreen(
                         state = state,
                         modifier = Modifier
                             .weight(1f)
-                            .fillMaxHeight(),
+                            .fillMaxHeight()
+                            .verticalScroll(rememberScrollState()),
                     )
                     PaymentOptions(
                         state = state,
@@ -123,7 +126,8 @@ fun RestaurantPaymentReviewScreen(
                         onSubmit = { showPaymentConfirmation = true },
                         modifier = Modifier
                             .weight(1f)
-                            .fillMaxHeight(),
+                            .fillMaxHeight()
+                            .verticalScroll(rememberScrollState()),
                     )
                 }
             } else {
@@ -217,7 +221,10 @@ fun RestaurantPaymentReviewScreen(
                 }
             },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
                     Text("Reference: ${prompt.referenceOrderId}")
                     Text("Transaction request ID: ${prompt.transactionRequestId}")
                     Text(
@@ -225,33 +232,21 @@ fun RestaurantPaymentReviewScreen(
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                     )
-                    Text("Decision time: ${prompt.remainingSeconds} seconds remaining")
+                    Text("${prompt.remainingSeconds} seconds remaining")
                     Card(
                         colors = CardDefaults.cardColors(
                             containerColor = MaterialTheme.colorScheme.errorContainer,
                         ),
                     ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(12.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            Text(
-                                text = "Important risk notice",
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onErrorContainer,
-                            )
-                            Text(
-                                text = "Accepting stores the transaction as pending; it is not " +
-                                    "issuer authorization or a guarantee of payment. The issuer " +
-                                    "may decline it after upload, and the merchant bears the " +
-                                    "associated risk.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onErrorContainer,
-                            )
-                        }
+                        Text(
+                            text = "Accepting stores the transaction as pending; it is not " +
+                                "issuer authorization or a guarantee of payment. The issuer " +
+                                "may decline it after upload, and the merchant bears the " +
+                                "associated risk.",
+                            modifier = Modifier.padding(12.dp),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onErrorContainer,
+                        )
                     }
                 }
             },

@@ -6,7 +6,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -16,7 +15,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.sunmi.tapro.taplink.demo.di.DependencyProvider
+import com.sunmi.tapro.taplink.demo.model.ConnectionMode
+import com.sunmi.tapro.taplink.demo.service.ConnectionState
 import com.sunmi.tapro.taplink.demo.model.MessageAction
 import com.sunmi.tapro.taplink.demo.model.BatchCloseInfo
 import com.sunmi.tapro.taplink.demo.ui.components.MessageCard
@@ -29,6 +32,7 @@ import com.sunmi.tapro.taplink.demo.ui.screens.list.components.FilterType
 import com.sunmi.tapro.taplink.demo.ui.screens.list.components.QuickFilterChips
 import com.sunmi.tapro.taplink.demo.ui.screens.list.table.TransactionListTableScreen
 import com.sunmi.tapro.taplink.demo.ui.utils.rememberDebouncedClick
+import com.sunmi.tapro.taplink.demo.ui.utils.ScreenSize
 import com.sunmi.tapro.taplink.demo.ui.utils.rememberScreenConfig
 import com.sunmi.tapro.taplink.sdk.enums.PrintReceipt
 import com.sunmi.tapro.taplink.sdk.model.common.PaymentCategory
@@ -65,9 +69,12 @@ fun TransactionListScreen(
     ),
     onNavigateToDetail: (String) -> Unit,
     onNavigateBack: () -> Unit,
-    onNavigateToProgress: (String) -> Unit
+    onNavigateToProgress: (String) -> Unit,
+    onNavigateToCloudQueries: () -> Unit
 ) {
-    val state by viewModel.state.collectAsState()
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    val connection by DependencyProvider.connectionManager.connectionState.collectAsStateWithLifecycle()
+    val cloudConnected = (connection as? ConnectionState.Connected)?.mode == ConnectionMode.CLOUD
     var topBarMenuExpanded by remember { mutableStateOf(false) }
     val screenConfig = rememberScreenConfig()
     var selectedTransactionId by remember { mutableStateOf<String?>(null) }
@@ -104,7 +111,7 @@ fun TransactionListScreen(
                         }
                     },
                     actions = {
-                        if (screenConfig.isLandscape) {
+                        if (screenConfig.isLandscape && screenConfig.widthSize != ScreenSize.Compact) {
                             Row(
                                 horizontalArrangement = Arrangement.spacedBy(4.dp),
                                 verticalAlignment = Alignment.CenterVertically
@@ -116,6 +123,11 @@ fun TransactionListScreen(
                                     Icon(Icons.Default.Search, contentDescription = null, Modifier.size(18.dp))
                                     Spacer(Modifier.width(4.dp))
                                     Text("Query", style = MaterialTheme.typography.labelMedium)
+                                }
+                                if (cloudConnected) {
+                                    TextButton(onClick = rememberDebouncedClick(onClick = onNavigateToCloudQueries)) {
+                                        Text("Cloud queries", style = MaterialTheme.typography.labelMedium)
+                                    }
                                 }
                                 TextButton(
                                     onClick = rememberDebouncedClick { viewModel.handleIntent(TransactionListIntent.ShowBatchCloseDialog) },
@@ -160,6 +172,16 @@ fun TransactionListScreen(
                                     },
                                     leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) }
                                 )
+                                if (cloudConnected) {
+                                    DropdownMenuItem(
+                                        text = { Text("Cloud queries") },
+                                        onClick = rememberDebouncedClick {
+                                            topBarMenuExpanded = false
+                                            onNavigateToCloudQueries()
+                                        },
+                                        leadingIcon = { Icon(Icons.Default.Cloud, contentDescription = null) }
+                                    )
+                                }
                                 DropdownMenuItem(
                                     text = { Text("Batch close") },
                                     onClick = rememberDebouncedClick {
@@ -212,11 +234,9 @@ fun TransactionListScreen(
             @Composable
             fun ListContentColumn() {
                 Column(modifier = Modifier.fillMaxSize()) {
-                    if (state.isEmpty()) {
+                    if (displayList.isEmpty()) {
                         EmptyState(
-                            icon = Icons.AutoMirrored.Filled.List,
-                            title = "No orders yet",
-                            subtitle = "Orders will appear here after you process payments",
+                            title = if (state.orderGroups.isEmpty()) "No orders yet" else "No matching orders",
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .weight(1f)
@@ -409,7 +429,7 @@ private fun QueryTransactionDialog(
     PosDialog(
         onDismissRequest = onDismiss,
         title = "Query Transaction",
-        subtitle = "Enter request ID or transaction ID to look up",
+        subtitle = "Enter either ID.",
         icon = Icons.Default.Search,
         iconTint = MaterialTheme.colorScheme.primary,
         iconBackgroundColor = MaterialTheme.colorScheme.primaryContainer,
@@ -430,7 +450,7 @@ private fun QueryTransactionDialog(
             OutlinedTextField(
                 value = transactionId,
                 onValueChange = { transactionId = it },
-                label = { Text("Transaction ID (optional)") },
+                label = { Text("Transaction ID") },
                 singleLine = true,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -461,7 +481,7 @@ private fun QueryTransactionDialog(
             OutlinedTextField(
                 value = requestId,
                 onValueChange = { requestId = it },
-                label = { Text("Request ID (optional)") },
+                label = { Text("Request ID") },
                 singleLine = true,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -507,8 +527,8 @@ private fun BatchCloseDialog(
     )
     PosDialog(
         onDismissRequest = onDismiss,
-        title = "Batch Close",
-        subtitle = "Are you sure you want to close the current batch? This will settle all pending transactions.",
+        title = "Close this batch?",
+        subtitle = "Closing the batch settles all pending transactions.",
         icon = Icons.Default.DoneAll,
         iconTint = MaterialTheme.colorScheme.secondary,
         iconBackgroundColor = MaterialTheme.colorScheme.secondaryContainer,
@@ -527,7 +547,7 @@ private fun BatchCloseDialog(
                         selected = selectedReceipt == receipt,
                         onClick = { selectedReceipt = receipt }
                     )
-                    Text(text = "${receipt.name} - $label")
+                    Text(text = label)
                 }
             }
         }
@@ -551,7 +571,7 @@ private fun BatchCloseSafPendingDialog(
         onConfirm = onConfirm,
         dismissText = "Cancel",
         onDismiss = onDismiss
-    ) {}
+    )
 }
 
 /**
@@ -577,10 +597,10 @@ private fun BatchCloseResultDialog(
             else -> "Batch Closed"
         },
         subtitle = when {
-            inProgress -> progressMessage ?: "Settling all pending transactions. Please wait."
+            inProgress -> progressMessage
             error != null -> error
-            result == null || result.totalCount == 0 -> "Settlement completed. No transactions were settled in this batch."
-            else -> "Settlement completed successfully."
+            result != null && result.totalCount == 0 -> "No transactions in this batch."
+            else -> null
         },
         icon = when {
             inProgress -> null
@@ -762,8 +782,9 @@ private fun ClearAllTransactionsDialog(
 ) {
     PosDialog(
         onDismissRequest = onDismiss,
-        title = "Clear All Transactions",
-        subtitle = "Are you sure you want to clear all $transactionCount transaction(s)? This action cannot be undone.",
+        title = "Clear all transactions?",
+        subtitle = if (transactionCount == 1) "This permanently deletes 1 local transaction record."
+            else "This permanently deletes $transactionCount local transaction records.",
         icon = Icons.Default.DeleteSweep,
         iconTint = MaterialTheme.colorScheme.error,
         iconBackgroundColor = MaterialTheme.colorScheme.errorContainer,
@@ -774,7 +795,5 @@ private fun ClearAllTransactionsDialog(
         ),
         dismissText = "Cancel",
         onDismiss = onDismiss
-    ) {
-        // No extra content needed for confirmation
-    }
+    )
 }

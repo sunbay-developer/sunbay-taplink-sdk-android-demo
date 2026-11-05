@@ -82,26 +82,10 @@
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="📋"
-            android:textSize="48sp"
-            android:layout_marginBottom="16dp" />
-
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="No transactions yet"
+            android:text="No transactions found"
             android:textColor="#999999"
             android:textSize="18sp"
-            android:textStyle="bold"
-            android:layout_marginBottom="8dp" />
-
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="Start processing payments to see transaction history"
-            android:textColor="#CCCCCC"
-            android:textSize="14sp"
-            android:gravity="center" />
+            android:textStyle="bold" />
 
     </LinearLayout>
 

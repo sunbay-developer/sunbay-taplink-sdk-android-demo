@@ -58,7 +58,6 @@ class ConnectionActivity : AppCompatActivity() {
     private lateinit var cloudRadio: RadioButton
     
     // Configuration panels for each connection mode
-    private lateinit var layoutAppToAppConfig: CardView
     private lateinit var layoutCableConfig: CardView
     private lateinit var layoutLanConfig: CardView
     private lateinit var layoutCloudConfig: CardView
@@ -172,7 +171,6 @@ class ConnectionActivity : AppCompatActivity() {
         cloudRadio = findViewById(R.id.rb_cloud)
         
         // Configuration areas
-        layoutAppToAppConfig = findViewById(R.id.layout_app_to_app_config)
         layoutCableConfig = findViewById(R.id.layout_cable_config)
         layoutLanConfig = findViewById(R.id.layout_lan_config)
         layoutCloudConfig = findViewById(R.id.layout_cloud_config)
@@ -316,10 +314,10 @@ class ConnectionActivity : AppCompatActivity() {
     private fun setupCableProtocolSpinner() {
         // Create protocol display names
         val protocolNames = arrayOf(
-            "AUTO (Auto-detect)",
+            "Auto-detect",
             "USB_AOA (USB Android Open Accessory)",
             "USB_VSP (USB Virtual Serial Port)",
-            "RS232 (Standard RS232 Serial)"
+            "RS232"
         )
         
         // Create adapter for spinner
@@ -360,7 +358,7 @@ class ConnectionActivity : AppCompatActivity() {
             Log.d(TAG, "Version info setup: $versionName ($versionCode)")
         } catch (e: Exception) {
             Log.e(TAG, "Failed to get version info", e)
-            tvVersionInfo.text = "Version 1.0.0"
+            tvVersionInfo.visibility = View.GONE
         }
     }
     
@@ -370,10 +368,10 @@ class ConnectionActivity : AppCompatActivity() {
     private fun setupPrintReceiptSpinner() {
         // Create print receipt options
         val printReceiptOptions = arrayOf(
-            "NONE (No receipt)",
-            "MERCHANT (Merchant copy only)",
-            "CUSTOMER (Customer copy only)",
-            "BOTH (Both copies)"
+            "No receipt",
+            "Merchant copy",
+            "Customer copy",
+            "Both copies"
         )
         
         // Create adapter for spinner
@@ -639,28 +637,10 @@ class ConnectionActivity : AppCompatActivity() {
      * Show corresponding configuration area
      */
     private fun showConfigArea(mode: ConnectionPreferences.ConnectionMode) {
-        // Hide all configuration areas
-        layoutAppToAppConfig.visibility = View.GONE
-        layoutCableConfig.visibility = View.GONE
-        layoutLanConfig.visibility = View.GONE
-        layoutCloudConfig.visibility = View.GONE
-        
-        // Show corresponding configuration area
-        when (mode) {
-            ConnectionPreferences.ConnectionMode.APP_TO_APP -> {
-                layoutAppToAppConfig.visibility = View.VISIBLE
-            }
-            ConnectionPreferences.ConnectionMode.CABLE -> {
-                layoutCableConfig.visibility = View.VISIBLE
-            }
-            ConnectionPreferences.ConnectionMode.LAN -> {
-                layoutLanConfig.visibility = View.VISIBLE
-            }
-            ConnectionPreferences.ConnectionMode.CLOUD -> {
-                layoutCloudConfig.visibility = View.VISIBLE
-            }
-        }
-        
+        layoutCableConfig.visibility = if (mode == ConnectionPreferences.ConnectionMode.CABLE) View.VISIBLE else View.GONE
+        layoutLanConfig.visibility = if (mode == ConnectionPreferences.ConnectionMode.LAN) View.VISIBLE else View.GONE
+        layoutCloudConfig.visibility = if (mode == ConnectionPreferences.ConnectionMode.CLOUD) View.VISIBLE else View.GONE
+
         Log.d(TAG, "Show configuration area: $mode")
     }
     

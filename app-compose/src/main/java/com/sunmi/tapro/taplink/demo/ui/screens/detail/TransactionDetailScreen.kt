@@ -9,7 +9,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.ArrowDropDown
-import androidx.compose.material.icons.filled.AttachMoney
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -318,8 +317,8 @@ private fun TransactionDetailContent(
             }
         }
     }
-    Box(modifier = Modifier.fillMaxSize()) {
-        if (screenConfig.isLandscape) {
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        if (screenConfig.isLandscape && maxWidth >= 600.dp) {
             TransactionDetailTableScreen(
                 terminalSelector = terminalSelector,
                 transaction = transaction,
@@ -347,37 +346,32 @@ private fun TransactionDetailContent(
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 TransactionHeader(transaction = transaction)
-                Spacer(modifier = Modifier.height(8.dp))
+
                 OrderInfoSection(
                     transaction = transaction,
                     orderItems = state.orderItems,
                     modifier = Modifier.padding(horizontal = 16.dp)
                 )
-                Spacer(modifier = Modifier.height(8.dp))
+
                 PaymentInfoSection(
                     transaction = transaction,
                     modifier = Modifier.padding(horizontal = 16.dp)
                 )
-                transaction.cardInfo?.let {
-                    Spacer(modifier = Modifier.height(8.dp))
-                    CardInfoSection(
-                        transaction = transaction,
-                        isExpanded = state.isCardInfoExpanded,
-                        onToggleExpanded = { viewModel.handleIntent(TransactionDetailIntent.ToggleCardInfoExpanded) },
-                        modifier = Modifier.padding(horizontal = 16.dp)
-                    )
-                }
-                transaction.receiptJson?.let {
-                    Spacer(modifier = Modifier.height(8.dp))
-                    SignatureSection(
-                        receiptJson = it,
-                        modifier = Modifier.padding(horizontal = 16.dp)
-                    )
-                }
-                Spacer(modifier = Modifier.height(8.dp))
+                CardInfoSection(
+                    transaction = transaction,
+                    isExpanded = state.isCardInfoExpanded,
+                    onToggleExpanded = { viewModel.handleIntent(TransactionDetailIntent.ToggleCardInfoExpanded) },
+                    modifier = Modifier.padding(horizontal = 16.dp)
+                )
+                SignatureSection(
+                    receiptJson = transaction.receiptJson,
+                    modifier = Modifier.padding(horizontal = 16.dp)
+                )
+
                 // Only show OperationPanel if there are operations or query button
                 val shouldShowOperations = state.availableOperations.isNotEmpty() ||
                                           state.canManagePendingSaf() ||
@@ -468,14 +462,7 @@ private fun OperationInputDialog(
     PosDialog(
         onDismissRequest = onDismiss,
         title = operationType.displayName(),
-        subtitle = when {
-            isPostAuth -> "Enter completion amount and optional additional amounts"
-            isRefund -> "Submit multiple small refunds against the same original order"
-            else -> "Enter the amount for this operation"
-        },
-        icon = Icons.Default.AttachMoney,
-        iconTint = MaterialTheme.colorScheme.primary,
-        iconBackgroundColor = MaterialTheme.colorScheme.primaryContainer,
+        subtitle = if (isRefund) "Each request refunds the entered amount against this order." else null,
         confirmText = "Confirm",
         onConfirm = {
             onConfirm(
@@ -493,7 +480,7 @@ private fun OperationInputDialog(
         OutlinedTextField(
             value = amount,
             onValueChange = { if (it.isEmpty() || it.matches(amountRegex)) amount = it },
-            label = { Text("Amount") },
+            label = { Text(if (isPostAuth) "Completion amount" else "Amount") },
             prefix = { Text("$") },
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
             singleLine = true,
@@ -511,7 +498,7 @@ private fun OperationInputDialog(
                 },
                 label = { Text("Refund request count") },
                 supportingText = {
-                    Text("1-10 requests. Each request uses a unique transaction request ID.")
+                    Text("1–10 requests, each with a unique request ID.")
                 },
                 isError = requestCount.isNotEmpty() && !isRequestCountValid,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
@@ -525,7 +512,7 @@ private fun OperationInputDialog(
             OutlinedTextField(
                 value = tipAmount,
                 onValueChange = { if (it.isEmpty() || it.matches(amountRegex)) tipAmount = it },
-                label = { Text("Tip Amount (Optional)") },
+                label = { Text("Tip (optional)") },
                 prefix = { Text("$") },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                 singleLine = true,
@@ -536,7 +523,7 @@ private fun OperationInputDialog(
             OutlinedTextField(
                 value = taxAmount,
                 onValueChange = { if (it.isEmpty() || it.matches(amountRegex)) taxAmount = it },
-                label = { Text("Tax Amount (Optional)") },
+                label = { Text("Tax (optional)") },
                 prefix = { Text("$") },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                 singleLine = true,
@@ -547,7 +534,7 @@ private fun OperationInputDialog(
             OutlinedTextField(
                 value = surchargeAmount,
                 onValueChange = { if (it.isEmpty() || it.matches(amountRegex)) surchargeAmount = it },
-                label = { Text("Surcharge Amount (Optional)") },
+                label = { Text("Surcharge (optional)") },
                 prefix = { Text("$") },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                 singleLine = true,

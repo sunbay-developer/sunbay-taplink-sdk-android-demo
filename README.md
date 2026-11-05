@@ -31,7 +31,7 @@ The root `settings.gradle.kts` includes all three modules.
   - `APP_TO_APP`
   - `CABLE` (AUTO / USB_AOA / USB_VSP / RS232 via SDK path)
   - `LAN`
-  - `CLOUD` (supported in service/config flow)
+  - `CLOUD` ([Compose Cloud API examples and merchant terminals v2](docs/cloud-api.md))
 - Transaction APIs:
   - SALE
   - AUTH

@@ -32,18 +32,12 @@ internal fun ProfileSectionContent(
     onIntent: (SettingsIntent) -> Unit
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        Text(
-            text = "Query merchant and device information from the currently connected TaPro terminal.",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-
         val terminals = observeTerminals().terminals
         var selectedSn by rememberSaveable { mutableStateOf<String?>(null) }
         val targetSn = selectedSn?.takeIf { sn -> terminals.any { it.terminalSn == sn } }
             ?: terminals.firstOrNull()?.terminalSn
         if (terminals.isNotEmpty()) {
-            Text("Query terminal", style = MaterialTheme.typography.titleSmall)
+            Text("Terminal", style = MaterialTheme.typography.titleSmall)
             terminals.forEach { terminal ->
                 FilterChip(
                     selected = targetSn == terminal.terminalSn,
@@ -74,7 +68,7 @@ internal fun ProfileSectionContent(
             MerchantProfileCard(info)
             DeviceProfileCard(info)
         } ?: Text(
-            text = "No profile loaded. Connect to TaPro, then refresh to retrieve its merchant and device information.",
+            text = "Connect to Tapro and refresh to load the profile.",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )

@@ -1,6 +1,5 @@
 package com.sunmi.tapro.taplink.saf.ui.screens.checkout
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,7 +22,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Remove
-import androidx.compose.material.icons.filled.Restaurant
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.ShoppingCart
@@ -54,10 +52,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -65,6 +63,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.sunmi.tapro.taplink.saf.model.RestaurantMenuCategory
 import com.sunmi.tapro.taplink.saf.model.RestaurantMenuItem
+import com.sunmi.tapro.taplink.saf.ui.theme.SafDemoTheme
 import com.sunmi.tapro.taplink.saf.ui.utils.ScreenSize
 import com.sunmi.tapro.taplink.saf.ui.utils.rememberScreenConfig
 import com.sunmi.tapro.taplink.saf.util.RestaurantAmount
@@ -99,27 +98,9 @@ fun RestaurantCheckoutScreen(
         topBar = {
             TopAppBar(
                 title = {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        Surface(
-                            shape = MaterialTheme.shapes.medium,
-                            color = MaterialTheme.colorScheme.primary,
-                        ) {
-                            Icon(
-                                Icons.Default.Restaurant,
-                                contentDescription = null,
-                                modifier = Modifier.padding(8.dp),
-                                tint = MaterialTheme.colorScheme.onPrimary,
-                            )
-                        }
-                        Column {
-                            Text("Sunbay Bistro", fontWeight = FontWeight.Bold)
-                            CheckoutStatusStrip(
-                                connectionState = state.connectionState,
-                            )
-                        }
+                    Column {
+                        Text("Sunbay Bistro", fontWeight = FontWeight.Bold)
+                        CheckoutStatusStrip(connectionState = state.connectionState)
                     }
                 },
                 actions = {
@@ -129,7 +110,12 @@ fun RestaurantCheckoutScreen(
                     IconButton(onClick = onOpenRecentChecks) {
                         Icon(Icons.Default.History, contentDescription = "Recent checks")
                     }
-                    IconButton(onClick = onOpenSafQueue) {
+                    IconButton(
+                        onClick = onOpenSafQueue,
+                        modifier = Modifier.semantics {
+                            onClick(label = "Open Store-and-Forward", action = null)
+                        },
+                    ) {
                         SafStatusIcon(
                             saleMode = state.saleMode,
                             terminalOfflineModeEnabled = state.terminalOfflineModeEnabled,
@@ -220,44 +206,14 @@ private fun OrderWorkspace(
     Column(
         modifier = modifier.padding(horizontal = 14.dp),
     ) {
-        Row(
-            modifier = Modifier.padding(top = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            OutlinedTextField(
-                value = state.searchQuery,
-                onValueChange = {
-                    onIntent(RestaurantCheckoutIntent.SetSearchQuery(it))
-                },
-                modifier = Modifier.weight(1f),
-                leadingIcon = {
-                    Icon(Icons.Default.Search, contentDescription = null)
-                },
-                placeholder = { Text("Search menu") },
-                singleLine = true,
-            )
-            Surface(
-                shape = MaterialTheme.shapes.medium,
-                color = MaterialTheme.colorScheme.surface,
-                tonalElevation = 1.dp,
-            ) {
-                Column(
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-                    horizontalAlignment = Alignment.End,
-                ) {
-                    Text(
-                        "Current check",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Text(
-                        RestaurantAmount.formatCents(state.subtotalCents),
-                        fontWeight = FontWeight.Bold,
-                    )
-                }
-            }
-        }
+        OutlinedTextField(
+            value = state.searchQuery,
+            onValueChange = { onIntent(RestaurantCheckoutIntent.SetSearchQuery(it)) },
+            modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
+            leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+            placeholder = { Text("Search menu") },
+            singleLine = true,
+        )
         Spacer(Modifier.height(10.dp))
         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             items(RestaurantMenuCategory.entries) { category ->
@@ -331,89 +287,46 @@ private fun MenuProductCard(
 ) {
     Card(
         onClick = onAdd,
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(178.dp),
+        modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
     ) {
-        Column(modifier = Modifier.fillMaxSize()) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(72.dp)
-                    .background(menuAccent(item.category)),
+        Column(
+            modifier = Modifier.padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Text(
+                item.name,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+            )
+            Text(
+                item.description,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                Icon(
-                    imageVector = menuIcon(item.category),
-                    contentDescription = null,
-                    modifier = Modifier
-                        .align(Alignment.Center)
-                        .size(32.dp),
-                    tint = Color.White,
+                Text(
+                    RestaurantAmount.formatCents(item.priceCents),
+                    modifier = Modifier.weight(1f),
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary,
                 )
                 if (quantity > 0) {
-                    Surface(
-                        modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .padding(8.dp),
-                        shape = MaterialTheme.shapes.small,
-                        color = MaterialTheme.colorScheme.primary,
-                    ) {
-                        Text(
-                            "$quantity in check",
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                            color = MaterialTheme.colorScheme.onPrimary,
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Bold,
-                        )
-                    }
-                }
-            }
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(12.dp),
-                verticalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Column {
                     Text(
-                        item.name,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        item.description,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
+                        "$quantity in check",
+                        style = MaterialTheme.typography.labelSmall,
                     )
                 }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        RestaurantAmount.formatCents(item.priceCents),
-                        modifier = Modifier.weight(1f),
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.primary,
-                    )
-                    Surface(
-                        shape = MaterialTheme.shapes.small,
-                        color = MaterialTheme.colorScheme.primaryContainer,
-                    ) {
-                        Icon(
-                            Icons.Default.Add,
-                            contentDescription = "Add ${item.name}",
-                            modifier = Modifier.padding(5.dp),
-                            tint = MaterialTheme.colorScheme.primary,
-                        )
-                    }
-                }
+                Icon(
+                    Icons.Default.Add,
+                    contentDescription = "Add ${item.name}",
+                    tint = MaterialTheme.colorScheme.primary,
+                )
             }
         }
     }
@@ -457,18 +370,11 @@ private fun CartContent(
                 tint = MaterialTheme.colorScheme.primary,
             )
             Spacer(Modifier.size(8.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    "Current Check",
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold,
-                )
-                Text(
-                    "${state.quantities.values.sum()} item(s)",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
+            Text(
+                "Current Check",
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold,
+            )
         }
         HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp))
         if (selectedItems.isEmpty()) {
@@ -595,7 +501,7 @@ private fun MobileCartBar(
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    "$itemCount item(s)",
+                    if (itemCount == 1) "1 item" else "$itemCount items",
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -614,14 +520,14 @@ private fun MobileCartBar(
     }
 }
 
-private fun menuAccent(category: RestaurantMenuCategory): Color = when (category) {
-    RestaurantMenuCategory.ENTREES -> Color(0xFFB85C38)
-    RestaurantMenuCategory.SIDES -> Color(0xFF648B52)
-    RestaurantMenuCategory.DRINKS -> Color(0xFF3E7C8F)
-    else -> Color(0xFF76558F)
-}
-
-private fun menuIcon(category: RestaurantMenuCategory): ImageVector = when (category) {
-    RestaurantMenuCategory.DRINKS -> Icons.Default.Restaurant
-    else -> Icons.Default.Restaurant
+@Preview(showBackground = true, widthDp = 800, heightDp = 380)
+@Composable
+private fun CartAndMenuPreview() {
+    val state = RestaurantCheckoutState(quantities = mapOf("burger" to 2, "fries" to 1))
+    SafDemoTheme {
+        Row(Modifier.fillMaxSize()) {
+            OrderWorkspace(state, {}, columns = 2, modifier = Modifier.weight(0.66f).fillMaxHeight())
+            CartPanel(state, {}, {}, modifier = Modifier.weight(0.34f).fillMaxHeight())
+        }
+    }
 }

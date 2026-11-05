@@ -2,8 +2,6 @@ package com.sunmi.tapro.taplink.demo.ui.components
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AddCircle
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -36,10 +34,6 @@ fun AddProductDialog(
     PosDialog(
         onDismissRequest = onDismiss,
         title = "New Product",
-        subtitle = "Add a product to your catalog",
-        icon = Icons.Default.AddCircle,
-        iconTint = MaterialTheme.colorScheme.primary,
-        iconBackgroundColor = MaterialTheme.colorScheme.primaryContainer,
         confirmText = "Save",
         onConfirm = {
             val isNameValid = productName.isNotBlank()
@@ -62,7 +56,6 @@ fun AddProductDialog(
                 nameError = false
             },
             label = { Text("Product Name") },
-            placeholder = { Text("e.g. Espresso") },
             isError = nameError,
             supportingText = if (nameError) {
                 { Text("Product name is required") }

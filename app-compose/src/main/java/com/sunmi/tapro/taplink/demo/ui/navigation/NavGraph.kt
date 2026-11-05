@@ -14,6 +14,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.sunmi.tapro.taplink.demo.ui.screens.main.MainScreen
 import com.sunmi.tapro.taplink.demo.ui.screens.progress.TransactionProgressScreen
+import com.sunmi.tapro.taplink.demo.ui.screens.cloud.CloudQueriesScreen
 import com.sunmi.tapro.taplink.demo.ui.screens.list.TransactionListScreen
 import com.sunmi.tapro.taplink.demo.ui.screens.detail.TransactionDetailScreen
 import com.sunmi.tapro.taplink.demo.ui.screens.settings.SettingsScreen
@@ -111,6 +112,7 @@ fun NavGraph(
         // Transaction List Screen - Transaction history
         composable(Screen.TransactionList.route) {
             TransactionListScreen(
+                onNavigateToCloudQueries = { navigateOnce(Screen.CloudQueries.route) },
                 onNavigateToDetail = { transactionId ->
                     navigateOnce(Screen.TransactionDetail.createRoute(transactionId))
                 },
@@ -123,6 +125,10 @@ fun NavGraph(
             )
         }
         
+        composable(Screen.CloudQueries.route) {
+            CloudQueriesScreen(onBack = { popBackStackOnce() })
+        }
+
         // Transaction Detail Screen - Detailed transaction information
         composable(
             route = Screen.TransactionDetail.route,

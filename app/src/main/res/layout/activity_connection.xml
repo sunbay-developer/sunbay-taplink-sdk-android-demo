@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
@@ -41,7 +42,6 @@
             <androidx.cardview.widget.CardView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginBottom="24dp"
                 app:cardCornerRadius="12dp"
                 app:cardElevation="3dp">
 
@@ -113,119 +113,6 @@
 
         </LinearLayout>
 
-        <!-- Environment Selection Section (Hidden by default, Independent) -->
-        <androidx.cardview.widget.CardView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="24dp"
-            android:layout_marginEnd="24dp"
-            android:layout_marginBottom="24dp"
-            app:cardCornerRadius="12dp"
-            app:cardElevation="4dp"
-            app:cardBackgroundColor="#FFF9E6"
-            android:visibility="gone">
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="vertical"
-                android:padding="20dp">
-
-                <TextView
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:text="🔧 Developer Settings"
-                    android:textSize="18sp"
-                    android:textStyle="bold"
-                    android:textColor="#2C2C2C"
-                    android:layout_marginBottom="12dp" />
-
-                <TextView
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:text="Switch between different environments for testing"
-                    android:textSize="14sp"
-                    android:textColor="#666666"
-                    android:layout_marginBottom="16dp" />
-
-                <TextView
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:text="Environment:"
-                    android:textSize="14sp"
-                    android:textColor="#333333"
-                    android:textStyle="bold"
-                    android:layout_marginBottom="8dp" />
-
-                <Spinner
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginBottom="16dp"
-                    android:padding="12dp"
-                    android:background="@drawable/rounded_edittext" />
-
-                <TextView
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:text="Current Environment: UAT\nApp ID: test_smt6ejh5l532428a\nMerchant ID: M1254947005\nDebug Mode: false"
-                    android:textSize="12sp"
-                    android:textColor="#666666"
-                    android:fontFamily="monospace"
-                    android:padding="12dp"
-                    android:background="#F5F5F5" />
-
-            </LinearLayout>
-
-        </androidx.cardview.widget.CardView>
-
-        <!-- App-to-App Configuration Section -->
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="vertical"
-            android:paddingStart="24dp"
-            android:paddingEnd="24dp"
-            android:paddingBottom="24dp">
-
-            <androidx.cardview.widget.CardView
-                android:id="@+id/layout_app_to_app_config"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginBottom="16dp"
-                app:cardCornerRadius="12dp"
-                app:cardElevation="2dp"
-                app:cardBackgroundColor="@color/purple_light"
-                android:visibility="visible">
-
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:orientation="vertical"
-                    android:padding="20dp">
-
-                    <TextView
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:text="@string/app_to_app_config_title"
-                        android:textSize="18sp"
-                        android:textStyle="bold"
-                        android:textColor="#2C2C2C"
-                        android:layout_marginBottom="12dp" />
-
-                    <TextView
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:text="@string/app_to_app_config_description"
-                        android:textSize="14sp"
-                        android:textColor="#666666"
-                        android:lineSpacingExtra="2dp" />
-
-                </LinearLayout>
-
-            </androidx.cardview.widget.CardView>
-
-        </LinearLayout>
-
         <!-- Cable Configuration Section -->
         <androidx.cardview.widget.CardView
             android:id="@+id/layout_cable_config"
@@ -245,27 +132,11 @@
                 android:orientation="vertical"
                 android:padding="20dp">
 
-                <TextView
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:text="@string/cable_config_title"
-                    android:textSize="18sp"
-                    android:textStyle="bold"
-                    android:textColor="#333333"
-                    android:layout_marginBottom="12dp" />
-
-                <TextView
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:text="Connect to payment terminal via USB or serial cable. Protocol will be auto-detected unless specified."
-                    android:textSize="14sp"
-                    android:textColor="#666666"
-                    android:layout_marginBottom="16dp" />
-
                 <!-- Cable Protocol Selection -->
                 <TextView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
+                    android:labelFor="@+id/spinner_cable_protocol"
                     android:text="Cable Protocol"
                     android:textSize="14sp"
                     android:textColor="#666666"
@@ -301,19 +172,11 @@
                 android:orientation="vertical"
                 android:padding="20dp">
 
-                <TextView
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:text="@string/lan_config_title"
-                    android:textSize="18sp"
-                    android:textStyle="bold"
-                    android:textColor="#333333"
-                    android:layout_marginBottom="16dp" />
-
                 <!-- IP Address Input -->
                 <TextView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
+                    android:labelFor="@+id/et_lan_ip"
                     android:text="@string/lan_ip_address_label"
                     android:textSize="14sp"
                     android:textColor="#666666"
@@ -323,7 +186,6 @@
                     android:id="@+id/et_lan_ip"
                     android:layout_width="match_parent"
                     android:layout_height="48dp"
-                    android:hint=""
                     android:inputType="textNoSuggestions"
                     android:textSize="16sp"
                     android:padding="12dp"
@@ -335,6 +197,7 @@
                 <TextView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
+                    android:labelFor="@+id/et_lan_port"
                     android:text="@string/lan_port_label"
                     android:textSize="14sp"
                     android:textColor="#666666"
@@ -400,19 +263,11 @@
                 android:orientation="vertical"
                 android:padding="20dp">
 
-                <TextView
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:text="@string/cloud_config_title"
-                    android:textSize="18sp"
-                    android:textStyle="bold"
-                    android:textColor="#333333"
-                    android:layout_marginBottom="16dp" />
-
                 <!-- API Key Input -->
                 <TextView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
+                    android:labelFor="@+id/et_cloud_api_key"
                     android:text="@string/cloud_api_key_label"
                     android:textSize="14sp"
                     android:textColor="#666666"
@@ -422,7 +277,6 @@
                     android:id="@+id/et_cloud_api_key"
                     android:layout_width="match_parent"
                     android:layout_height="48dp"
-                    android:hint="@string/cloud_api_key_hint"
                     android:inputType="textNoSuggestions"
                     android:textSize="16sp"
                     android:padding="12dp"
@@ -434,6 +288,7 @@
                 <TextView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
+                    android:labelFor="@+id/et_cloud_base_url"
                     android:text="@string/cloud_base_url_label"
                     android:textSize="14sp"
                     android:textColor="#666666"
@@ -455,6 +310,7 @@
                 <TextView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
+                    android:labelFor="@+id/et_cloud_terminal_sn"
                     android:text="@string/cloud_terminal_sn_label"
                     android:textSize="14sp"
                     android:textColor="#666666"
@@ -464,7 +320,6 @@
                     android:id="@+id/et_cloud_terminal_sn"
                     android:layout_width="match_parent"
                     android:layout_height="48dp"
-                    android:hint="@string/cloud_terminal_sn_hint"
                     android:inputType="textNoSuggestions"
                     android:textSize="16sp"
                     android:padding="12dp"
@@ -476,6 +331,7 @@
                 <TextView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
+                    android:labelFor="@+id/et_cloud_merchant_id"
                     android:text="@string/cloud_merchant_id_label"
                     android:textSize="14sp"
                     android:textColor="#666666"
@@ -485,7 +341,6 @@
                     android:id="@+id/et_cloud_merchant_id"
                     android:layout_width="match_parent"
                     android:layout_height="48dp"
-                    android:hint="@string/cloud_merchant_id_hint"
                     android:inputType="textNoSuggestions"
                     android:textSize="16sp"
                     android:padding="12dp"
@@ -497,6 +352,7 @@
                 <TextView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
+                    android:labelFor="@+id/et_cloud_app_id"
                     android:text="@string/cloud_app_id_label"
                     android:textSize="14sp"
                     android:textColor="#666666"
@@ -506,7 +362,6 @@
                     android:id="@+id/et_cloud_app_id"
                     android:layout_width="match_parent"
                     android:layout_height="48dp"
-                    android:hint="@string/cloud_app_id_hint"
                     android:inputType="textNoSuggestions"
                     android:textSize="16sp"
                     android:padding="12dp"
@@ -518,6 +373,7 @@
                 <TextView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
+                    android:labelFor="@+id/et_cloud_notify_url"
                     android:text="@string/cloud_notify_url_label"
                     android:textSize="14sp"
                     android:textColor="#666666"
@@ -559,23 +415,7 @@
                 <TextView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="@string/print_receipt_config_title"
-                    android:textSize="18sp"
-                    android:textStyle="bold"
-                    android:textColor="#333333"
-                    android:layout_marginBottom="12dp" />
-
-                <TextView
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:text="@string/print_receipt_config_description"
-                    android:textSize="14sp"
-                    android:textColor="#666666"
-                    android:layout_marginBottom="16dp" />
-
-                <TextView
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
+                    android:labelFor="@+id/spinner_print_receipt"
                     android:text="@string/print_receipt_label"
                     android:textSize="14sp"
                     android:textColor="#666666"
@@ -680,13 +520,10 @@
                     android:id="@+id/tv_version_info"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="Version 1.0.0"
+                    tools:text="Version 1.0.0"
                     android:textSize="12sp"
                     android:textColor="#666666"
-                    android:padding="8dp"
-                    android:clickable="true"
-                    android:focusable="true"
-                    android:background="?attr/selectableItemBackground" />
+                    android:padding="8dp" />
 
             </LinearLayout>
 

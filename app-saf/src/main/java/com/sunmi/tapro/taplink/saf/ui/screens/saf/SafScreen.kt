@@ -1,24 +1,28 @@
 package com.sunmi.tapro.taplink.saf.ui.screens.saf
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Inbox
@@ -55,6 +59,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
@@ -71,7 +76,6 @@ import com.sunmi.tapro.taplink.saf.ui.components.MessageCard
 import com.sunmi.tapro.taplink.saf.ui.utils.rememberDebouncedClick
 import com.sunmi.tapro.taplink.saf.ui.utils.rememberScreenConfig
 import com.sunmi.tapro.taplink.saf.util.SafAmountFormatter
-import java.math.BigDecimal
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -254,7 +258,6 @@ fun SafScreen(
                         state.lastUpload?.let { result ->
                             item { LastResultCard(result) }
                         }
-                        item { Spacer(Modifier.height(8.dp)) }
                     }
                 }
             }
@@ -297,32 +300,23 @@ fun SafScreen(
                     }
                 },
                 text = {
-                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Column(
+                        modifier = Modifier.verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
                         Card(
                             colors = CardDefaults.cardColors(
                                 containerColor = MaterialTheme.colorScheme.errorContainer,
                             )
                         ) {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(12.dp),
-                                verticalArrangement = Arrangement.spacedBy(6.dp),
-                            ) {
-                                Text(
-                                    text = "Important risk notice",
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onErrorContainer,
-                                )
-                                Text(
-                                    text = "Offline-approved transactions remain pending until uploaded. " +
-                                        "The issuer may later decline them, and the merchant is responsible " +
-                                        "for reviewing and settling all pending transactions.",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onErrorContainer,
-                                )
-                            }
+                            Text(
+                                text = "Offline-approved transactions remain pending until uploaded. " +
+                                    "The issuer may later decline them, and the merchant is responsible " +
+                                    "for reviewing and settling all pending transactions.",
+                                modifier = Modifier.padding(12.dp),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onErrorContainer,
+                            )
                         }
                         Text(
                             text = "By enabling SAF, you confirm that you are authorized to change this " +
@@ -373,32 +367,52 @@ private fun TerminalStateCard(
     state: SafState,
     onIntent: (SafIntent) -> Unit
 ) {
-    SafSectionCard(
-        title = "Terminal SAF State",
-        icon = Icons.Default.Sync
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
     ) {
-        SettingRow(
-            title = "SAF mode"
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Switch(
-                checked = state.offlineModeEnabled,
-                onCheckedChange = { onIntent(SafIntent.SetOfflineMode(it)) },
-                enabled = !state.isBusy
-            )
-        }
-        if (state.offlineModeEnabled) {
-            HorizontalDivider()
-            val onlineStatus = state.terminalOnlineStatus
-            KeyValueRow(
-                label = "Online processing",
-                value = when (onlineStatus?.canProcessOnline) {
-                    true -> "Available"
-                    false -> "Unavailable"
-                    null -> "Unknown"
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .toggleable(
+                        value = state.offlineModeEnabled,
+                        enabled = !state.isBusy,
+                        role = Role.Switch,
+                        onValueChange = { onIntent(SafIntent.SetOfflineMode(it)) },
+                    )
+                    .heightIn(min = 48.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    "Terminal SAF mode",
+                    modifier = Modifier.weight(1f),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Switch(
+                    checked = state.offlineModeEnabled,
+                    onCheckedChange = null,
+                    enabled = !state.isBusy,
+                )
+            }
+            if (state.offlineModeEnabled) {
+                HorizontalDivider()
+                val onlineStatus = state.terminalOnlineStatus
+                KeyValueRow(
+                    label = "Online processing",
+                    value = when (onlineStatus?.canProcessOnline) {
+                        true -> "Available"
+                        false -> "Unavailable"
+                        null -> "Unknown"
+                    }
+                )
+                onlineStatus?.reason?.takeIf(String::isNotBlank)?.let {
+                    KeyValueRow(label = "Reason", value = it)
                 }
-            )
-            onlineStatus?.reason?.takeIf(String::isNotBlank)?.let {
-                KeyValueRow(label = "Reason", value = it)
             }
         }
     }
@@ -416,26 +430,26 @@ private fun SafConfigurationCard(
     onIntent: (SafIntent) -> Unit
 ) {
     SafSectionCard(
-        title = "SAF Configuration",
+        title = "Transaction Limits",
         icon = Icons.Default.Settings
     ) {
         SafNumberField(
             value = singleLimit,
             onValueChange = onSingleLimitChange,
-            label = "Single transaction limit"
+            label = "Single transaction (USD)"
         )
         SafNumberField(
             value = cumulativeLimit,
             onValueChange = onCumulativeLimitChange,
-            label = "Cumulative amount limit"
+            label = "Cumulative amount (USD)"
         )
         SafNumberField(
             value = cumulativeCount,
             onValueChange = onCumulativeCountChange,
-            label = "Cumulative count limit"
+            label = "Cumulative count"
         )
         LoadingButton(
-            text = "Save configuration",
+            text = "Save limits",
             loadingText = "Saving...",
             isLoading = state.activeOperation == SafOperation.SAVE_CONFIG,
             enabled = !state.isBusy,
@@ -485,65 +499,66 @@ private fun PendingTransactionsCard(
         title = "Pending Transactions",
         icon = Icons.Default.Inbox
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            SummaryValue(
-                label = "Pending",
-                value = (pending?.totalCount ?: 0).toString(),
-                modifier = Modifier.weight(1f)
-            )
-            SummaryValue(
-                label = "Amount",
-                value = SafAmountFormatter.centsToUsdCurrency(pending?.totalAmount ?: BigDecimal.ZERO),
-                modifier = Modifier.weight(1f)
-            )
-            SummaryValue(
-                label = "Unknown",
-                value = (pending?.receiveUnknownCount ?: 0).toString(),
-                modifier = Modifier.weight(1f)
-            )
-        }
-        if (pending?.items.isNullOrEmpty()) {
-            InlineEmptyState("No pending transactions")
+        if (pending == null) {
+            if (!state.isLoading) InlineEmptyState("Pending totals unavailable")
         } else {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                SummaryValue(
+                    label = "Pending",
+                    value = pending.totalCount.toString(),
+                    modifier = Modifier.weight(1f)
+                )
+                SummaryValue(
+                    label = "Amount",
+                    value = SafAmountFormatter.centsToUsdCurrency(pending.totalAmount),
+                    modifier = Modifier.weight(1f)
+                )
+                SummaryValue(
+                    label = "Unknown",
+                    value = pending.receiveUnknownCount.toString(),
+                    modifier = Modifier.weight(1f)
+                )
+            }
             pending.items.forEach { item ->
                 SafTransactionRow(
                     item = item,
                     restaurantOrder = state.restaurantOrders[item.transactionRequestId],
-                    actionLabel = "Details",
                     onAction = { onNavigateToDetail(item.transactionRequestId) }
                 )
             }
             val hasPreviousPage = state.pendingPageNo > 1
             val hasNextPage = state.pendingPageNo * pending.pageSize < pending.totalCount
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                OutlinedButton(
-                    onClick = rememberDebouncedClick {
-                        onIntent(SafIntent.PreviousPendingPage)
-                    },
-                    modifier = Modifier.weight(1f),
-                    enabled = hasPreviousPage && !state.isBusy,
+            if (hasPreviousPage || hasNextPage) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Text("Previous")
-                }
-                Text(
-                    text = "Page ${state.pendingPageNo}",
-                    modifier = Modifier.align(Alignment.CenterVertically),
-                    style = MaterialTheme.typography.labelLarge,
-                )
-                OutlinedButton(
-                    onClick = rememberDebouncedClick {
-                        onIntent(SafIntent.NextPendingPage)
-                    },
-                    modifier = Modifier.weight(1f),
-                    enabled = hasNextPage && !state.isBusy,
-                ) {
-                    Text("Next")
+                    OutlinedButton(
+                        onClick = rememberDebouncedClick {
+                            onIntent(SafIntent.PreviousPendingPage)
+                        },
+                        modifier = Modifier.weight(1f),
+                        enabled = hasPreviousPage && !state.isBusy,
+                    ) {
+                        Text("Previous")
+                    }
+                    Text(
+                        text = "Page ${state.pendingPageNo}",
+                        modifier = Modifier.align(Alignment.CenterVertically),
+                        style = MaterialTheme.typography.labelLarge,
+                    )
+                    OutlinedButton(
+                        onClick = rememberDebouncedClick {
+                            onIntent(SafIntent.NextPendingPage)
+                        },
+                        modifier = Modifier.weight(1f),
+                        enabled = hasNextPage && !state.isBusy,
+                    ) {
+                        Text("Next")
+                    }
                 }
             }
         }
@@ -643,21 +658,20 @@ private fun TransactionHistoryCard(
             onClick = { onIntent(SafIntent.QueryTransactions) },
         )
         val history = state.transactionsPage
-        if (history == null) {
-            InlineEmptyState("No history loaded")
-        } else if (history.items.isEmpty()) {
-            InlineEmptyState("No results")
-        } else {
-            Text(
-                "${history.totalCount} result(s)",
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+        if (history != null) {
+            if (history.items.isEmpty()) {
+                InlineEmptyState("No results")
+            } else if (history.items.size < history.totalCount) {
+                Text(
+                    "Showing ${history.items.size} of ${history.totalCount}",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
             history.items.forEach {
                 SafTransactionRow(
                     item = it,
                     restaurantOrder = state.restaurantOrders[it.transactionRequestId],
-                    actionLabel = "Details",
                     onAction = { onNavigateToDetail(it.transactionRequestId) },
                 )
             }
@@ -824,26 +838,6 @@ private fun SafSectionCard(
 }
 
 @Composable
-private fun SettingRow(
-    title: String,
-    action: @Composable () -> Unit
-) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        Text(
-            title,
-            modifier = Modifier.weight(1f),
-            style = MaterialTheme.typography.bodyLarge,
-            fontWeight = FontWeight.Medium
-        )
-        action()
-    }
-}
-
-@Composable
 private fun SafNumberField(
     value: String,
     onValueChange: (String) -> Unit,
@@ -864,9 +858,8 @@ private fun SafNumberField(
 @Composable
 private fun SafTransactionRow(
     item: SafUploadSummary,
-    restaurantOrder: RestaurantOrderRecord? = null,
-    actionLabel: String? = null,
-    onAction: () -> Unit = {}
+    restaurantOrder: RestaurantOrderRecord?,
+    onAction: () -> Unit,
 ) {
     Column(
         modifier = Modifier
@@ -875,7 +868,15 @@ private fun SafTransactionRow(
         verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(
+                    role = Role.Button,
+                    onClickLabel = "View transaction details",
+                    onClick = rememberDebouncedClick(onClick = onAction),
+                )
+                .heightIn(min = 48.dp)
+                .padding(vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
@@ -912,14 +913,7 @@ private fun SafTransactionRow(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
-            actionLabel?.let {
-                OutlinedButton(
-                    onClick = rememberDebouncedClick(onClick = onAction),
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
-                ) {
-                    Text(it)
-                }
-            }
+            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
         }
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
     }
@@ -944,9 +938,7 @@ private fun SummaryValue(
             Text(
                 value,
                 style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+                fontWeight = FontWeight.Bold
             )
             Text(
                 label,

@@ -13,37 +13,24 @@
     <string name="connection_settings_title">Connection Settings</string>
 
     <!-- Connection Modes -->
-    <string name="connection_mode_app_to_app">App-to-App Mode (Same device integration)</string>
-    <string name="connection_mode_cable">Cable Mode (Cross-device via cable)</string>
-    <string name="connection_mode_lan">LAN Mode (Local Area Network)</string>
-    <string name="connection_mode_cloud">Cloud Mode (Cloud-based)</string>
+    <string name="connection_mode_app_to_app">App-to-App (same device)</string>
+    <string name="connection_mode_cable">Cable (USB or serial)</string>
+    <string name="connection_mode_lan">LAN</string>
+    <string name="connection_mode_cloud">Cloud</string>
     
-    <!-- App-to-App Configuration -->
-    <string name="app_to_app_config_title">App-to-App Configuration</string>
-    <string name="app_to_app_config_description">POS app and Tapro run on the same Android device, communicating via IPC. No additional configuration needed.</string>
-    
-    <!-- Cable Configuration -->
-    <string name="cable_config_title">Cable Configuration</string>
-
     <!-- LAN Configuration -->
-    <string name="lan_config_title">LAN Configuration</string>
     <string name="lan_ip_address_label">IP Address</string>
     <string name="lan_port_label">Port</string>
     <string name="lan_port_hint">8443</string>
 <!--    <string name="lan_tls_label">Enable TLS Encryption</string>-->
     
     <!-- Cloud Configuration -->
-    <string name="cloud_config_title">Cloud Configuration</string>
     <string name="cloud_api_key_label">API Key</string>
-    <string name="cloud_api_key_hint">Enter API key</string>
     <string name="cloud_base_url_label">Base URL</string>
     <string name="cloud_base_url_hint">https://open.sunbay.us</string>
     <string name="cloud_terminal_sn_label">Terminal SN</string>
-    <string name="cloud_terminal_sn_hint">Enter terminal serial number</string>
     <string name="cloud_merchant_id_label">Merchant ID (Optional)</string>
-    <string name="cloud_merchant_id_hint">Enter merchant ID</string>
     <string name="cloud_app_id_label">App ID (Optional)</string>
-    <string name="cloud_app_id_hint">Enter app ID</string>
     <string name="cloud_notify_url_label">Notify URL</string>
     <string name="cloud_notify_url_hint">http://52.76.178.47:8880/api/notify</string>
     
@@ -52,8 +39,6 @@
     <string name="btn_exit_app">Exit Application</string>
 
     <!-- Print Receipt Configuration -->
-    <string name="print_receipt_config_title">Print Receipt Configuration</string>
-    <string name="print_receipt_config_description">Configure receipt printing options for transactions. This setting applies to SALE, AUTH, REFUND, VOID, POST_AUTH, INCREMENTAL_AUTH, and FORCED_AUTH transactions.</string>
     <string name="print_receipt_label">Print Receipt</string>
     
     <!-- Transaction Detail -->

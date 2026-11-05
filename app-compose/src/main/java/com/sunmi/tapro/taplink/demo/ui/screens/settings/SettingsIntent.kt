@@ -58,6 +58,7 @@ sealed class SettingsIntent {
     data class UpdateCloudAppId(val appId: String) : SettingsIntent()
     data class UpdateCloudNotifyUrl(val notifyUrl: String) : SettingsIntent()
     data class UpdateCloudTerminalEventNotifyUrl(val terminalEventNotifyUrl: String) : SettingsIntent()
+    data class UpdateCloudAllowTipAdjustment(val enabled: Boolean) : SettingsIntent()
     data class UpdateCloudPushToTerminal(val enabled: Boolean) : SettingsIntent()
     /** Add a custom value to a cloud field's dropdown option list */
     data class AddCloudOption(val field: String, val value: String) : SettingsIntent()

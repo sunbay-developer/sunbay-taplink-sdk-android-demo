@@ -96,7 +96,7 @@ fun StatusBadge(
     ) {
         Icon(
             imageVector = icon,
-            contentDescription = text,
+            contentDescription = null,
             tint = textColor,
             modifier = Modifier.size(size.iconSize.dp)
         )

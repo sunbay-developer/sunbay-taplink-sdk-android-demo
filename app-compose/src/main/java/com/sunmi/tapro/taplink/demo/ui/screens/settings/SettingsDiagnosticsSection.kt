@@ -53,14 +53,6 @@ internal fun CheckSectionContent() {
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(
-            text = "Check the versions of key components used by this application.",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-
-        Spacer(modifier = Modifier.height(4.dp))
-
         VersionInfoRow(
             icon = Icons.Default.PhoneAndroid,
             label = "Tapro App",
@@ -72,7 +64,6 @@ internal fun CheckSectionContent() {
         VersionInfoRow(
             icon = Icons.Default.Tune,
             label = "Taplink SDK",
-            subtitle = "Bundled in application",
             version = sdkVersion ?: "Unknown",
             isAvailable = sdkVersion != null
         )
@@ -91,7 +82,7 @@ internal fun CheckSectionContent() {
 private fun VersionInfoRow(
     icon: ImageVector,
     label: String,
-    subtitle: String,
+    subtitle: String? = null,
     version: String,
     isAvailable: Boolean
 ) {
@@ -133,36 +124,16 @@ private fun VersionInfoRow(
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.SemiBold
                 )
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-
-            Column(horizontalAlignment = Alignment.End) {
-                Text(
-                    text = version,
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.Medium,
-                    color = tint
-                )
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(3.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(6.dp)
-                            .background(tint, CircleShape)
-                    )
-                    Text(
-                        text = if (isAvailable) "Available" else "Not found",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = tint
-                    )
+                subtitle?.let {
+                    Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
+            Text(
+                text = version,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.Medium,
+                color = tint
+            )
         }
     }
 }

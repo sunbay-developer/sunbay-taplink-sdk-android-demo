@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -16,6 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -52,6 +54,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -68,7 +71,6 @@ import com.sunmi.tapro.taplink.demo.ui.components.MessageCard
 import com.sunmi.tapro.taplink.demo.ui.utils.rememberDebouncedClick
 import com.sunmi.tapro.taplink.demo.ui.utils.rememberScreenConfig
 import com.sunmi.tapro.taplink.demo.util.SafAmountFormatter
-import java.math.BigDecimal
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -100,16 +102,7 @@ fun SafScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = {
-                    Column {
-                        Text("Store-and-Forward")
-                        Text(
-                            "Offline transaction management",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.75f)
-                        )
-                    }
-                },
+                title = { Text("Store-and-Forward") },
                 navigationIcon = {
                     IconButton(onClick = rememberDebouncedClick(onClick = onNavigateBack)) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
@@ -289,33 +282,28 @@ private fun TerminalStateCard(
 ) {
     SafSectionCard(
         title = "Terminal SAF State",
-        subtitle = "Control offline acceptance and inspect online availability.",
         icon = Icons.Default.Sync
     ) {
-        SettingRow(
-            title = "Offline mode",
-            description = if (state.offlineModeEnabled) {
-                "The terminal may accept eligible offline transactions."
-            } else {
-                "Offline transaction acceptance is disabled."
-            }
+        Row(
+            modifier = Modifier.fillMaxWidth()
+                .toggleable(
+                    value = state.offlineModeEnabled,
+                    enabled = !state.isLoading,
+                    role = Role.Switch,
+                    onValueChange = { onIntent(SafIntent.SetOfflineMode(it)) }
+                )
+                .heightIn(min = 48.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Switch(
-                checked = state.offlineModeEnabled,
-                onCheckedChange = { onIntent(SafIntent.SetOfflineMode(it)) },
-                enabled = !state.isLoading
-            )
+            Text("Accept eligible offline payments", modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+            Switch(checked = state.offlineModeEnabled, enabled = !state.isLoading, onCheckedChange = null)
         }
         HorizontalDivider()
         Text(
-            text = "Sale SAF mode",
+            text = "Home screen Sale mode",
             style = MaterialTheme.typography.titleSmall,
             fontWeight = FontWeight.SemiBold
-        )
-        Text(
-            text = "Applied to Sale requests started from the home screen.",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
         )
         SafModeOption.entries.forEach { mode ->
             FilterChip(
@@ -335,7 +323,7 @@ private fun TerminalStateCard(
         }
         if (state.selectedSaleMode == SafModeOption.OFFLINE_ONLY && !state.offlineModeEnabled) {
             Text(
-                text = "Enable terminal Offline mode before testing OFFLINE ONLY.",
+                text = "Enable offline payments to use OFFLINE ONLY.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.error
             )
@@ -353,11 +341,6 @@ private fun TerminalStateCard(
         onlineStatus?.reason?.takeIf(String::isNotBlank)?.let {
             KeyValueRow(label = "Reason", value = it)
         }
-        HorizontalDivider()
-        KeyValueRow(
-            label = "SAF result callback",
-            value = "Configured for app lifecycle",
-        )
     }
 }
 
@@ -391,19 +374,18 @@ private fun SafConfigurationCard(
     onIntent: (SafIntent) -> Unit
 ) {
     SafSectionCard(
-        title = "SAF Configuration",
-        subtitle = "Amounts are shown in USD (for example, 10.00). They are converted to cents when saved.",
+        title = "Offline limits",
         icon = Icons.Default.Settings
     ) {
         SafNumberField(
             value = singleLimit,
             onValueChange = onSingleLimitChange,
-            label = "Single transaction limit"
+            label = "Single transaction limit (USD)"
         )
         SafNumberField(
             value = cumulativeLimit,
             onValueChange = onCumulativeLimitChange,
-            label = "Cumulative amount limit"
+            label = "Cumulative amount limit (USD)"
         )
         SafNumberField(
             value = cumulativeCount,
@@ -429,7 +411,6 @@ private fun UploadModeCard(
 ) {
     SafSectionCard(
         title = "Upload Mode",
-        subtitle = "Choose whether pending transactions upload automatically or manually.",
         icon = Icons.Default.CloudUpload
     ) {
         Row(
@@ -459,44 +440,34 @@ private fun PendingTransactionsCard(
     var pendingVoidId by remember { mutableStateOf<String?>(null) }
     SafSectionCard(
         title = "Pending Transactions",
-        subtitle = "Review locally accepted transactions and upload an individual record.",
         icon = Icons.Default.Inbox
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            SummaryValue(
-                label = "Pending",
-                value = (pending?.totalCount ?: 0).toString(),
-                modifier = Modifier.weight(1f)
-            )
-            SummaryValue(
-                label = "Amount",
-                value = SafAmountFormatter.centsToUsdCurrency(pending?.totalAmount ?: BigDecimal.ZERO),
-                modifier = Modifier.weight(1f)
-            )
-            SummaryValue(
-                label = "Unknown",
-                value = (pending?.receiveUnknownCount ?: 0).toString(),
-                modifier = Modifier.weight(1f)
-            )
-        }
-        if (pending?.items.isNullOrEmpty()) {
-            InlineEmptyState("No pending SAF transactions.")
+        if (pending == null) {
+            InlineEmptyState(if (state.isLoading) "Loading pending transactions…" else "Pending transactions unavailable.")
         } else {
-            pending?.items.orEmpty().forEach { item ->
-                SafTransactionRow(
-                    item = item,
-                    actionLabel = "Select",
-                    onAction = { onTransactionRequestIdChange(item.transactionRequestId) }
-                )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                SummaryValue("Pending", pending.totalCount.toString(), Modifier.weight(1f))
+                SummaryValue("Amount", SafAmountFormatter.centsToUsdCurrency(pending.totalAmount), Modifier.weight(1f))
+                SummaryValue("Unknown", pending.receiveUnknownCount.toString(), Modifier.weight(1f))
+            }
+            if (pending.items.isEmpty()) {
+                InlineEmptyState("No pending transactions.")
+            } else {
+                pending.items.forEach { item ->
+                    SafTransactionRow(
+                        item = item,
+                        actionLabel = "Select",
+                        onAction = { onTransactionRequestIdChange(item.transactionRequestId) }
+                    )
+                }
             }
         }
         PageControls(
             pageNo = state.pendingPageNo,
-            canGoNext = pending != null &&
-                state.pendingPageNo * pending.pageSize < pending.totalCount,
+            canGoNext = pending != null && state.pendingPageNo * pending.pageSize < pending.totalCount,
             onPrevious = { onIntent(SafIntent.PreviousPendingPage) },
             onNext = { onIntent(SafIntent.NextPendingPage) },
         )
@@ -559,7 +530,6 @@ private fun TransactionHistoryCard(
 ) {
     SafSectionCard(
         title = "Transaction History",
-        subtitle = "Filter uploaded SAF transactions by final processing status.",
         icon = Icons.Default.History
     ) {
         Row(
@@ -614,9 +584,9 @@ private fun TransactionHistoryCard(
         }
         val history = state.transactionsPage
         if (history == null) {
-            InlineEmptyState("Select statuses and query SAF history.")
+            InlineEmptyState("History has not been queried.")
         } else if (history.items.isEmpty()) {
-            InlineEmptyState("No SAF transactions match the selected statuses.")
+            InlineEmptyState("No matching transactions.")
         } else {
             Text(
                 "${history.totalCount} result(s)",
@@ -646,7 +616,6 @@ private fun UploadTaskCard(
 ) {
     SafSectionCard(
         title = "Batch Upload Task",
-        subtitle = "Start an idempotent upload operation or query an existing task.",
         icon = Icons.Default.CloudUpload
     ) {
         OutlinedTextField(
@@ -654,7 +623,7 @@ private fun UploadTaskCard(
             onValueChange = onOperationIdChange,
             modifier = Modifier.fillMaxWidth(),
             label = { Text("Operation ID") },
-            supportingText = { Text("Use a globally unique value for each new upload operation.") },
+            supportingText = { Text("Use a globally unique ID for each new upload.") },
             singleLine = true
         )
         LoadingButton(
@@ -670,7 +639,7 @@ private fun UploadTaskCard(
             onValueChange = onTaskIdChange,
             modifier = Modifier.fillMaxWidth(),
             label = { Text("Upload task ID") },
-            supportingText = { Text("Enter a task ID, or leave it empty to query by operation ID.") },
+            supportingText = { Text("Leave blank to query by operation ID.") },
             singleLine = true
         )
         LoadingButton(
@@ -721,6 +690,7 @@ private fun PageControls(
     onPrevious: () -> Unit,
     onNext: () -> Unit,
 ) {
+    if (pageNo == 1 && !canGoNext) return
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -748,7 +718,6 @@ private fun PageControls(
 private fun LastResultCard(result: SafUploadSummary) {
     SafSectionCard(
         title = "Latest SAF Notification",
-        subtitle = "Most recent uploaded or final-result callback from the terminal.",
         icon = Icons.Default.Sync
     ) {
         KeyValueRow(label = "Status", value = result.safStatus.name)
@@ -763,7 +732,6 @@ private fun LastResultCard(result: SafUploadSummary) {
 @Composable
 private fun SafSectionCard(
     title: String,
-    subtitle: String,
     icon: ImageVector,
     content: @Composable ColumnScope.() -> Unit
 ) {
@@ -788,45 +756,15 @@ private fun SafSectionCard(
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.primary
                 )
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        title,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    Text(
-                        subtitle,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
+                Text(
+                    title,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold
+                )
             }
             HorizontalDivider()
             content()
         }
-    }
-}
-
-@Composable
-private fun SettingRow(
-    title: String,
-    description: String,
-    action: @Composable () -> Unit
-) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
-            Text(
-                description,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-        action()
     }
 }
 

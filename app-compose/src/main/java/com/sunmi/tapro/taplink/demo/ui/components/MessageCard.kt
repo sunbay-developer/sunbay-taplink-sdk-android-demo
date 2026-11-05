@@ -1,9 +1,9 @@
 package com.sunmi.tapro.taplink.demo.ui.components
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
@@ -11,12 +11,10 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.sunmi.tapro.taplink.demo.model.Message
@@ -30,8 +28,7 @@ import com.sunmi.tapro.taplink.demo.ui.utils.rememberDebouncedClick
  * errors, warnings, and success notifications.
  *
  * Design features:
- * - Colored left accent strip indicating message type
- * - Circular icon with type-specific color background
+ * - Type-specific status icon
  * - Compact layout with clear visual hierarchy
  * - Action buttons aligned to the right
  * - Elevated card with rounded corners
@@ -42,6 +39,7 @@ import com.sunmi.tapro.taplink.demo.ui.utils.rememberDebouncedClick
  * @param onAction Callback when an action button is clicked
  * @param modifier Optional modifier for the card
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun MessageCard(
     message: Message,
@@ -61,103 +59,56 @@ fun MessageCard(
             containerColor = dialogSurface
         )
     ) {
-        Box(modifier = Modifier.fillMaxWidth()) {
-            // Left accent strip (drawn behind content)
-            Box(
-                modifier = Modifier
-                    .width(5.dp)
-                    .matchParentSize()
-                    .background(
-                        typeConfig.accentColor,
-                        RoundedCornerShape(topStart = 16.dp, bottomStart = 16.dp)
-                    )
-            )
-
-            // Main content with left padding for accent strip
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = 5.dp)
-                    .padding(16.dp)
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(max = 560.dp)
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                // Header row: icon + title + dismiss
-                Row(
+                Icon(
+                    imageVector = typeConfig.icon,
+                    contentDescription = message.type.name,
+                    tint = typeConfig.accentColor
+                )
+                Text(
+                    text = message.title,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.weight(1f)
+                )
+                if (MessageAction.DISMISS !in message.actions) {
+                    IconButton(onClick = rememberDebouncedClick(onClick = onDismiss)) {
+                        Icon(Icons.Default.Close, contentDescription = "Dismiss")
+                    }
+                }
+            }
+            if (message.content.isNotBlank() && message.content != message.title) {
+                Text(
+                    text = message.content,
+                    style = MaterialTheme.typography.bodyLarge,
+                    modifier = Modifier
+                        .weight(1f, fill = false)
+                        .verticalScroll(rememberScrollState())
+                )
+            }
+            if (message.actions.isNotEmpty()) {
+                FlowRow(
                     modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
+                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)
                 ) {
-                    // Type icon with colored circle background
-                    Box(
-                        modifier = Modifier
-                            .size(36.dp)
-                            .clip(CircleShape)
-                            .background(typeConfig.iconBackground),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = typeConfig.icon,
-                            contentDescription = message.type.name,
-                            tint = typeConfig.accentColor,
-                            modifier = Modifier.size(20.dp)
+                    message.actions.forEach { action ->
+                        MessageActionButton(
+                            action = action,
+                            typeConfig = typeConfig,
+                            onDismiss = onDismiss,
+                            onAction = onAction
                         )
-                    }
-
-                    Spacer(modifier = Modifier.width(12.dp))
-
-                    // Title
-                    Text(
-                        text = message.title,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f)
-                    )
-
-                    // Dismiss button
-                    IconButton(
-                        onClick = rememberDebouncedClick(onClick = onDismiss),
-                        modifier = Modifier.size(32.dp)
-                    ) {
-                        Icon(
-                            Icons.Default.Close,
-                            contentDescription = "Dismiss",
-                            modifier = Modifier.size(18.dp),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-
-                // Content text
-                if (message.content.isNotBlank()) {
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Text(
-                        text = message.content,
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 8,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(start = 48.dp)
-                    )
-                }
-
-                // Action buttons
-                if (message.actions.isNotEmpty()) {
-                    Spacer(modifier = Modifier.height(12.dp))
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(start = 48.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)
-                    ) {
-                        message.actions.forEach { action ->
-                            MessageActionButton(
-                                action = action,
-                                typeConfig = typeConfig,
-                                onDismiss = onDismiss,
-                                onAction = onAction
-                            )
-                        }
                     }
                 }
             }
@@ -247,8 +198,7 @@ private fun MessageActionButton(
  */
 private data class MessageTypeConfig(
     val icon: ImageVector,
-    val accentColor: Color,
-    val iconBackground: Color
+    val accentColor: Color
 )
 
 /**
@@ -259,23 +209,19 @@ private fun getMessageTypeConfig(type: MessageType): MessageTypeConfig {
     return when (type) {
         MessageType.SUCCESS -> MessageTypeConfig(
             icon = Icons.Default.CheckCircle,
-            accentColor = MaterialTheme.colorScheme.tertiary,
-            iconBackground = MaterialTheme.colorScheme.tertiaryContainer
+            accentColor = MaterialTheme.colorScheme.tertiary
         )
         MessageType.ERROR -> MessageTypeConfig(
             icon = Icons.Default.Error,
-            accentColor = MaterialTheme.colorScheme.error,
-            iconBackground = MaterialTheme.colorScheme.errorContainer
+            accentColor = MaterialTheme.colorScheme.error
         )
         MessageType.WARNING -> MessageTypeConfig(
             icon = Icons.Default.Warning,
-            accentColor = if (isSystemInDarkTheme()) Color(0xFFFFB74D) else Color(0xFFE65100),
-            iconBackground = if (isSystemInDarkTheme()) Color(0xFF3A3A3A) else Color(0xFFF1F3F4)
+            accentColor = if (isSystemInDarkTheme()) Color(0xFFFFB74D) else Color(0xFFE65100)
         )
         MessageType.INFO -> MessageTypeConfig(
             icon = Icons.Default.Info,
-            accentColor = MaterialTheme.colorScheme.primary,
-            iconBackground = MaterialTheme.colorScheme.primaryContainer
+            accentColor = MaterialTheme.colorScheme.primary
         )
     }
 }

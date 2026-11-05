@@ -24,7 +24,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.sunmi.tapro.taplink.demo.model.OrderItem
 import com.sunmi.tapro.taplink.demo.model.Product
-import com.sunmi.tapro.taplink.demo.ui.screens.main.EnhancedOrderSummary
+import com.sunmi.tapro.taplink.demo.ui.components.OrderSummary
 import com.sunmi.tapro.taplink.demo.ui.components.ProductGrid
 import com.sunmi.tapro.taplink.demo.util.AmountFormatter
 import com.sunmi.tapro.taplink.demo.ui.utils.rememberDebouncedClick
@@ -98,7 +98,7 @@ fun MainTableScreen(
                         .fillMaxWidth()
                         .weight(1f)
                 ) {
-                    EnhancedOrderSummary(
+                    OrderSummary(
                         orderItems = orderItems,
                         subtotalAmount = subtotalAmount,
                         totalAmount = totalAmount,

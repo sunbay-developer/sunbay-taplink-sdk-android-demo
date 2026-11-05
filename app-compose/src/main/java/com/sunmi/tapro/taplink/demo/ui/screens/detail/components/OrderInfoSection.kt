@@ -26,7 +26,7 @@ import com.sunmi.tapro.taplink.demo.util.AmountFormatter
  * Order Info Section Component - POS style
  *
  * Displays order content (what was ordered) and order/transaction metadata
- * in receipt-like format. When orderItems is non-empty, shows "Order content" first.
+ * in receipt-like format. Ordered items appear before the transaction identifiers.
  */
 @Composable
 fun OrderInfoSection(
@@ -49,14 +49,6 @@ fun OrderInfoSection(
         ) {
             // Order content (POS: what was ordered) - show first when available
             if (orderItems.isNotEmpty()) {
-                Text(
-                    text = "Order content",
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 12.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Spacer(modifier = Modifier.height(8.dp))
                 orderItems.forEach { item ->
                     OrderItemRow(item = item)
                     Spacer(modifier = Modifier.height(4.dp))
@@ -69,17 +61,6 @@ fun OrderInfoSection(
                 Spacer(modifier = Modifier.height(12.dp))
             }
 
-            // Section title - transaction/order details
-            Text(
-                text = "Order Details",
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.SemiBold,
-                fontSize = 12.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            
-            Spacer(modifier = Modifier.height(12.dp))
-            
             // Request ID - full
             DetailRow(
                 label = "Request ID",

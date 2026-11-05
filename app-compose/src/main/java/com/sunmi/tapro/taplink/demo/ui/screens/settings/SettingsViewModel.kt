@@ -133,6 +133,7 @@ class SettingsViewModel(
             is SettingsIntent.UpdateCloudNotifyUrl -> updateCloudNotifyUrl(intent.notifyUrl)
             is SettingsIntent.UpdateCloudTerminalEventNotifyUrl ->
                 updateCloudTerminalEventNotifyUrl(intent.terminalEventNotifyUrl)
+            is SettingsIntent.UpdateCloudAllowTipAdjustment -> _state.update { it.copy(cloudAllowTipAdjustment = intent.enabled) }
             is SettingsIntent.UpdateCloudPushToTerminal -> updateCloudPushToTerminal(intent.enabled)
             is SettingsIntent.AddCloudOption -> addCloudOption(intent.field, intent.value)
             is SettingsIntent.UpdateTipConfigEnabled -> updateTipConfigEnabled(intent.enabled)
@@ -235,6 +236,7 @@ class SettingsViewModel(
                 com.sunmi.tapro.taplink.demo.di.DependencyProvider.cloudPaymentService.setNotifyUrl(cloudConfig.notifyUrl)
                 com.sunmi.tapro.taplink.demo.di.DependencyProvider.cloudPaymentService
                     .setTerminalEventNotifyUrl(cloudConfig.terminalEventNotifyUrl)
+                com.sunmi.tapro.taplink.demo.di.DependencyProvider.cloudPaymentService.setAllowTipAdjustment(cloudConfig.allowTipAdjustment)
                 com.sunmi.tapro.taplink.demo.di.DependencyProvider.cloudPaymentService.setPushToTerminal(cloudConfig.pushToTerminal)
 
                 // Load dropdown options for Cloud fields
@@ -291,6 +293,7 @@ class SettingsViewModel(
                         cloudNotifyUrl = cloudConfig.notifyUrl,
                         cloudTerminalEventNotifyUrl = cloudConfig.terminalEventNotifyUrl,
                         cloudPushToTerminal = cloudConfig.pushToTerminal,
+                        cloudAllowTipAdjustment = cloudConfig.allowTipAdjustment,
                         cloudApiKeyOptions = apiKeyOptions,
                         cloudBaseUrlOptions = baseUrlOptions,
                         cloudTerminalSnOptions = terminalSnOptions,
@@ -612,7 +615,8 @@ class SettingsViewModel(
                     appId = current.cloudAppId.trim(),
                     notifyUrl = current.cloudNotifyUrl.trim(),
                     terminalEventNotifyUrl = current.cloudTerminalEventNotifyUrl.trim(),
-                    pushToTerminal = current.cloudPushToTerminal
+                    pushToTerminal = current.cloudPushToTerminal,
+                    allowTipAdjustment = current.cloudAllowTipAdjustment
                 )
             )
             com.sunmi.tapro.taplink.demo.di.DependencyProvider.cloudPaymentService
@@ -621,6 +625,8 @@ class SettingsViewModel(
                 .setTerminalEventNotifyUrl(current.cloudTerminalEventNotifyUrl.trim())
             com.sunmi.tapro.taplink.demo.di.DependencyProvider.cloudPaymentService
                 .setPushToTerminal(current.cloudPushToTerminal)
+            com.sunmi.tapro.taplink.demo.di.DependencyProvider.cloudPaymentService
+                .setAllowTipAdjustment(current.cloudAllowTipAdjustment)
         }
     }
 
@@ -1753,13 +1759,15 @@ class SettingsViewModel(
                             appId = currentState.cloudAppId.trim(),
                             notifyUrl = currentState.cloudNotifyUrl.trim(),
                             terminalEventNotifyUrl = currentState.cloudTerminalEventNotifyUrl.trim(),
-                            pushToTerminal = currentState.cloudPushToTerminal
+                            pushToTerminal = currentState.cloudPushToTerminal,
+                            allowTipAdjustment = currentState.cloudAllowTipAdjustment
                         )
                     )
                     // Sync callback URLs and pushToTerminal to cloud payment service
                     com.sunmi.tapro.taplink.demo.di.DependencyProvider.cloudPaymentService.setNotifyUrl(currentState.cloudNotifyUrl.trim())
                     com.sunmi.tapro.taplink.demo.di.DependencyProvider.cloudPaymentService
                         .setTerminalEventNotifyUrl(currentState.cloudTerminalEventNotifyUrl.trim())
+                    com.sunmi.tapro.taplink.demo.di.DependencyProvider.cloudPaymentService.setAllowTipAdjustment(currentState.cloudAllowTipAdjustment)
                     com.sunmi.tapro.taplink.demo.di.DependencyProvider.cloudPaymentService.setPushToTerminal(currentState.cloudPushToTerminal)
                     com.sunmi.tapro.taplink.demo.di.DependencyProvider.cloudPaymentService.setTipModeFieldEnabled(currentState.tipIncludeModeField)
                 }

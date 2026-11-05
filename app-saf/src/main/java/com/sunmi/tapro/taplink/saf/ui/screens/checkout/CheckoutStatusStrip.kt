@@ -27,29 +27,20 @@ import com.sunmi.tapro.taplink.saf.model.RestaurantSaleMode
 fun CheckoutStatusStrip(
     connectionState: ConnectionState,
 ) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        StatusItem(
-            icon = if (connectionState is ConnectionState.Connected) {
-                Icons.Default.Link
-            } else {
-                Icons.Default.LinkOff
-            },
-            text = when (connectionState) {
-                is ConnectionState.Connected -> "Connected"
-                is ConnectionState.Connecting -> "Connecting"
-                is ConnectionState.Error -> "Connection error"
-                ConnectionState.Disconnected -> "Disconnected"
-            },
-            color = if (connectionState is ConnectionState.Connected) {
-                MaterialTheme.colorScheme.primary
-            } else {
-                MaterialTheme.colorScheme.error
-            },
-        )
-    }
+    StatusItem(
+        icon = if (connectionState is ConnectionState.Connected) Icons.Default.Link else Icons.Default.LinkOff,
+        text = when (connectionState) {
+            is ConnectionState.Connected -> "Connected"
+            is ConnectionState.Connecting -> "Connecting"
+            is ConnectionState.Error -> "Connection error"
+            ConnectionState.Disconnected -> "Disconnected"
+        },
+        color = if (connectionState is ConnectionState.Connected) {
+            MaterialTheme.colorScheme.primary
+        } else {
+            MaterialTheme.colorScheme.error
+        },
+    )
 }
 
 @Composable
@@ -101,7 +92,7 @@ private fun StatusItem(
     ) {
         Icon(
             imageVector = icon,
-            contentDescription = text,
+            contentDescription = null,
             modifier = Modifier.size(14.dp),
             tint = color,
         )

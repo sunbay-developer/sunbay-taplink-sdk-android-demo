@@ -25,6 +25,11 @@ object CloudResponseMapper {
         // Normalize cloud API success code to the local Taplink success code.
         val normalizedCode = if (response.code == "0" || response.code == "100") "100" else response.code
 
+        // Tip Adjust returns the final adjusted amount directly, without transactionStatus.
+        val status = data?.str("transactionStatus") ?: if (
+            transactionType == "TIP_ADJUST" && normalizedCode == "100" && data?.get("tipAmount")?.isIntegralNumber == true
+        ) "SUCCESS" else null
+
         return PaymentResult(
             code = normalizedCode,
             message = response.msg,
@@ -32,7 +37,7 @@ object CloudResponseMapper {
             transactionId = data?.str("transactionId"),
             referenceOrderId = data?.str("referenceOrderId"),
             transactionRequestId = data?.str("transactionRequestId"),
-            transactionStatus = data?.str("transactionStatus"),
+            transactionStatus = status,
             transactionBatchStatus = data?.str("transactionBatchStatus"),
             relatedTransactionStatus = data?.str("relatedTransactionStatus"),
             transactionType = data?.str("transactionType") ?: transactionType,

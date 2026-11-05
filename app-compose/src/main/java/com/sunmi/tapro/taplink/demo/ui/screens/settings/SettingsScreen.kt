@@ -103,24 +103,7 @@ fun SettingsScreen(
         topBar = {
             TopAppBar(
                 title = {
-                    Column {
-                        Text(
-                            if (isPortraitDetail) {
-                                getSectionName(requireNotNull(portraitSelectedSection))
-                            } else {
-                                "Settings"
-                            }
-                        )
-                        Text(
-                            text = if (isPortraitDetail && portraitSelectedSection != SettingsSection.CONNECTION) {
-                                "Settings"
-                            } else {
-                                getModeName(state.selectedMode) + " Mode"
-                            },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.75f)
-                        )
-                    }
+                    Text(if (isPortraitDetail) getSectionName(requireNotNull(portraitSelectedSection)) else "Settings")
                 },
                 navigationIcon = {
                     IconButton(onClick = rememberDebouncedClick(onClick = onNavigateUp)) {
@@ -147,6 +130,7 @@ fun SettingsScreen(
                     sectionTitle = getSectionName(selectedSection),
                     sidebar = {
                         SettingsCategorySidebar(
+                            modeName = getModeName(state.selectedMode),
                             connectLabel = if (state.usesLan) "Connect all" else "Connect",
                             selectedSection = selectedSection,
                             onSectionSelect = selectSection,
@@ -190,6 +174,7 @@ fun SettingsScreen(
                 val section = portraitSelectedSection
                 if (section == null) {
                     PortraitSettingsList(
+                        modeName = getModeName(state.selectedMode),
                         onSectionSelect = selectPortraitSection,
                         onExit = { onIntent(SettingsIntent.ExitApplication) }
                     )
@@ -227,12 +212,12 @@ fun SettingsScreen(
 // ─── Helper functions ──────────────────────────────────────────────────────────
 
 private fun getSectionName(section: SettingsSection): String = when (section) {
-    SettingsSection.CONNECTION -> "Connection Mode"
-    SettingsSection.PROFILE -> "Profile"
-    SettingsSection.TRANSACTION_AMOUNT -> "Transaction Amount"
-    SettingsSection.PARAMETERS -> "Parameter Configuration"
+    SettingsSection.CONNECTION -> "Connection"
+    SettingsSection.PROFILE -> "Terminal Profile"
+    SettingsSection.TRANSACTION_AMOUNT -> "Tips and Tax"
+    SettingsSection.PARAMETERS -> "Receipts, Signature and Staff"
     SettingsSection.DIAGNOSTICS -> "Diagnostics"
-    SettingsSection.SAF -> "SAF Management"
+    SettingsSection.SAF -> "Store-and-Forward"
 }
 
 private fun getSectionIcon(section: SettingsSection): ImageVector = when (section) {
@@ -251,6 +236,7 @@ private fun getSectionIcon(section: SettingsSection): ImageVector = when (sectio
  */
 @Composable
 private fun SettingsCategorySidebar(
+    modeName: String,
     connectLabel: String,
     selectedSection: SettingsSection,
     onSectionSelect: (SettingsSection) -> Unit,
@@ -265,15 +251,17 @@ private fun SettingsCategorySidebar(
             .fillMaxHeight()
             .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
     ) {
-        SettingsSection.values().forEach { section ->
-            SettingsCategoryItem(
-                section = section,
-                isSelected = selectedSection == section,
-                onClick = { onSectionSelect(section) }
-            )
+        Column(modifier = Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+            SettingsSection.values().forEach { section ->
+                SettingsCategoryItem(
+                    section = section,
+                    modeName = modeName,
+                    isSelected = selectedSection == section,
+                    onClick = { onSectionSelect(section) }
+                )
+            }
         }
 
-        Spacer(modifier = Modifier.weight(1f))
         HorizontalDivider(modifier = Modifier.padding(horizontal = 12.dp))
 
         Column(modifier = Modifier.padding(12.dp)) {
@@ -312,6 +300,7 @@ private fun SettingsCategorySidebar(
 @Composable
 private fun SettingsCategoryItem(
     section: SettingsSection,
+    modeName: String,
     isSelected: Boolean,
     onClick: () -> Unit
 ) {
@@ -350,29 +339,26 @@ private fun SettingsCategoryItem(
                 tint = contentColor
             )
             Spacer(modifier = Modifier.width(10.dp))
-            Text(
-                text = getSectionName(section),
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-                color = contentColor
-            )
+            Column {
+                Text(
+                    text = getSectionName(section),
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                    color = contentColor
+                )
+                if (section == SettingsSection.CONNECTION && !isSelected) {
+                    Text(modeName, style = MaterialTheme.typography.bodySmall, color = contentColor)
+                }
+            }
         }
     }
 }
 
 // ─── Layout: Portrait list and detail ────────────────────────────────────────
 
-private fun getSectionDescription(section: SettingsSection): String = when (section) {
-    SettingsSection.CONNECTION -> "Choose a connection mode and configure its transport"
-    SettingsSection.PROFILE -> "View the current terminal profile"
-    SettingsSection.TRANSACTION_AMOUNT -> "Configure transaction amount and receipt options"
-    SettingsSection.PARAMETERS -> "Configure SDK, tax, tip, and staff parameters"
-    SettingsSection.DIAGNOSTICS -> "View component versions"
-    SettingsSection.SAF -> "Configure Store-and-Forward and manage offline transactions"
-}
-
 @Composable
 private fun PortraitSettingsList(
+    modeName: String,
     onSectionSelect: (SettingsSection) -> Unit,
     onExit: () -> Unit
 ) {
@@ -387,6 +373,7 @@ private fun PortraitSettingsList(
             SettingsSection.values().forEach { section ->
                 PortraitSettingsListItem(
                     section = section,
+                    modeName = modeName,
                     onClick = { onSectionSelect(section) }
                 )
             }
@@ -410,6 +397,7 @@ private fun PortraitSettingsList(
 @Composable
 private fun PortraitSettingsListItem(
     section: SettingsSection,
+    modeName: String,
     onClick: () -> Unit
 ) {
     Card(
@@ -436,16 +424,13 @@ private fun PortraitSettingsListItem(
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold
                 )
-                Spacer(modifier = Modifier.height(3.dp))
-                Text(
-                    text = getSectionDescription(section),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                if (section == SettingsSection.CONNECTION) {
+                    Text(modeName, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
             }
             Icon(
                 imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                contentDescription = "Open ${getSectionName(section)}",
+                contentDescription = null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
@@ -516,18 +501,12 @@ fun SettingsScreenPreview() {
 
 @Composable
 private fun SafManagementShortcut(onNavigateToSaf: () -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(
-            "SAF terminal settings and upload management are available in the dedicated SAF screen.",
-            style = MaterialTheme.typography.bodyMedium
-        )
-        Button(
-            onClick = rememberDebouncedClick(onClick = onNavigateToSaf),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Icon(Icons.Default.CloudUpload, contentDescription = null)
-            Spacer(Modifier.width(8.dp))
-            Text("Open SAF Management")
-        }
+    Button(
+        onClick = rememberDebouncedClick(onClick = onNavigateToSaf),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Icon(Icons.Default.CloudUpload, contentDescription = null)
+        Spacer(Modifier.width(8.dp))
+        Text("Open Store-and-Forward")
     }
 }

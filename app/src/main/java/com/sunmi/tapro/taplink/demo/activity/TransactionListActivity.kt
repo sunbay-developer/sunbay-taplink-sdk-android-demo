@@ -241,12 +241,11 @@ class TransactionListActivity : AppCompatActivity() {
             currentAlertDialog?.dismiss()
 
             val input = android.widget.EditText(this)
-            input.hint = "Enter Transaction Request ID"
+            input.hint = "Transaction request ID"
             input.inputType = android.text.InputType.TYPE_CLASS_TEXT
 
             currentAlertDialog = AlertDialog.Builder(this)
                 .setTitle("Query")
-                .setMessage("Please enter the Transaction Request ID to query")
                 .setView(input)
                 .setPositiveButton("Query") { dialog, _ ->
                     val transactionRequestId = input.text.toString().trim()
@@ -429,9 +428,9 @@ class TransactionListActivity : AppCompatActivity() {
         
         try {
             AlertDialog.Builder(this)
-                .setTitle("Batch Close")
-                .setMessage("Are you sure you want to close the current batch? This will settle all transactions of the day.")
-                .setPositiveButton("OK") { _, _ ->
+                .setTitle("Close current batch?")
+                .setMessage("This settles the transactions in the current batch.")
+                .setPositiveButton("Close batch") { _, _ ->
                     executeBatchClose()
                 }
                 .setNegativeButton("Cancel", null)
@@ -453,12 +452,11 @@ class TransactionListActivity : AppCompatActivity() {
         
         try {
             val input = android.widget.EditText(this)
-            input.hint = "Enter Refund Amount"
+            input.hint = "Refund amount (USD)"
             input.inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL
 
             AlertDialog.Builder(this)
                 .setTitle("Refund Transaction")
-                .setMessage("Please enter the refund amount")
                 .setView(input)
                 .setPositiveButton("Refund") { _, _ ->
                     val amountStr = input.text.toString().trim()
@@ -536,8 +534,6 @@ class TransactionListActivity : AppCompatActivity() {
      */
     private fun showBatchCloseSuccessDialog(result: PaymentResult) {
         val message = buildString {
-            append("Batch closed successfully!\n\n")
-            
             result.batchCloseInfo?.let { info ->
                 append("Total Count: ${info.totalCount}\n")
                 append("Total Amount: $${String.format("%.2f", info.totalAmount)}\n")

@@ -234,19 +234,20 @@ class TransactionDetailActivity : AppCompatActivity() {
 //        }
         
         // Set order ID with truncation for long IDs
-        val orderId = txn.referenceOrderId ?: "N/A"
-        orderIdText.text = if (orderId != "N/A" && orderId.length > 30) {
-            "${orderId.take(15)}...${orderId.takeLast(10)}"
-        } else {
-            orderId
+        val orderId = txn.referenceOrderId
+        findViewById<View>(R.id.layout_order_reference).visibility = if (orderId.isNullOrBlank()) View.GONE else View.VISIBLE
+        orderIdText.text = orderId?.let {
+            if (it.length > 30) "${it.take(15)}...${it.takeLast(10)}" else it
         }
-        
-        // Set transaction ID with truncation for long IDs
-        val transactionId = txn.transactionId ?: txn.transactionRequestId
-        transactionIdText.text = if (transactionId.length > 30) {
-            "${transactionId.take(15)}...${transactionId.takeLast(10)}"
+
+        val transactionId = txn.transactionId?.takeIf(String::isNotBlank)
+        findViewById<TextView>(R.id.tv_transaction_reference_label).text =
+            if (transactionId == null) "Request ID:" else "Transaction ID:"
+        val reference = transactionId ?: txn.transactionRequestId
+        transactionIdText.text = if (reference.length > 30) {
+            "${reference.take(15)}...${reference.takeLast(10)}"
         } else {
-            transactionId
+            reference
         }
         transactionTimeText.text = dateFormat.format(Date(txn.timestamp))
 
@@ -288,9 +289,9 @@ class TransactionDetailActivity : AppCompatActivity() {
         }
 
         // Original Transaction ID (only shown for REFUND, VOID, POST_AUTH)
-        if (shouldShowOriginalTransactionId(txn)) {
+        if (shouldShowOriginalTransactionId(txn) && !txn.originalTransactionId.isNullOrBlank()) {
             originalTransactionIdLayout.visibility = View.VISIBLE
-            originalTransactionIdText.text = txn.originalTransactionId ?: "N/A"
+            originalTransactionIdText.text = txn.originalTransactionId
         } else {
             originalTransactionIdLayout.visibility = View.GONE
         }
@@ -509,7 +510,7 @@ class TransactionDetailActivity : AppCompatActivity() {
         val txn = transaction ?: return
 
         val input = EditText(this)
-        input.hint = "Enter refund amount"
+        input.hint = "Refund amount"
         input.setText(String.format("%.2f", txn.amount))
         input.inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL
 
@@ -547,9 +548,9 @@ class TransactionDetailActivity : AppCompatActivity() {
         val txn = transaction ?: return
 
         AlertDialog.Builder(this)
-            .setTitle("Void Transaction")
-            .setMessage("Are you sure you want to void this transaction?\n\nAmount: $${String.format("%.2f", txn.totalAmount ?: txn.amount)}\nOrder: ${txn.referenceOrderId}")
-            .setPositiveButton("OK") { _, _ ->
+            .setTitle("Void this transaction?")
+            .setMessage("Amount: $${String.format("%.2f", txn.totalAmount ?: txn.amount)}\nOrder: ${txn.referenceOrderId}")
+            .setPositiveButton("Void") { _, _ ->
                 executeVoid()
             }
             .setNegativeButton("Cancel", null)
@@ -561,12 +562,11 @@ class TransactionDetailActivity : AppCompatActivity() {
      */
     private fun showTipAdjustDialog() {
         val input = EditText(this)
-        input.hint = "Enter tip amount"
+        input.hint = "Tip amount"
         input.inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL
 
         AlertDialog.Builder(this)
             .setTitle("Tip Adjust")
-            .setMessage("Please enter tip amount to adjust")
             .setView(input)
             .setPositiveButton("OK") { _, _ ->
                 val amountStr = input.text.toString().trim()
@@ -595,12 +595,11 @@ class TransactionDetailActivity : AppCompatActivity() {
      */
     private fun showIncrementalAuthDialog() {
         val input = EditText(this)
-        input.hint = "Enter incremental amount"
+        input.hint = "Amount to add"
         input.inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL
 
         AlertDialog.Builder(this)
             .setTitle("Incremental Auth")
-            .setMessage("Please enter incremental amount to add to the authorization")
             .setView(input)
             .setPositiveButton("OK") { _, _ ->
                 val amountStr = input.text.toString().trim()
@@ -631,7 +630,7 @@ class TransactionDetailActivity : AppCompatActivity() {
         val txn = transaction ?: return
 
         val input = EditText(this)
-        input.hint = "Enter completion amount"
+        input.hint = "Completion amount"
         input.setText(String.format("%.2f", txn.amount))
         input.inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL
 
@@ -670,31 +669,22 @@ class TransactionDetailActivity : AppCompatActivity() {
         val etTipAmount = dialogView.findViewById<EditText>(R.id.et_tip_amount)
         val etTaxAmount = dialogView.findViewById<EditText>(R.id.et_tax_amount)
         val etCashbackAmount = dialogView.findViewById<EditText>(R.id.et_cashback_amount)
-        val etServiceFee = dialogView.findViewById<EditText>(R.id.et_service_fee)
+        val etSurcharge = dialogView.findViewById<EditText>(R.id.et_surcharge_amount)
 
-        
-        // Get the corresponding title TextView
-        val tvOrderAmount = dialogView.findViewById<TextView>(R.id.tv_base_amount_t)
-        val tvCashbackAmount = dialogView.findViewById<TextView>(R.id.tv_cashback_amount)
-        val tvServiceFee = dialogView.findViewById<TextView>(R.id.tv_service_fee)
-
-        // Hide order amount label and cashback (not supported for POST_AUTH)
-        tvOrderAmount.visibility = View.GONE
+        dialogView.findViewById<TextView>(R.id.tv_base_amount_t).text = "Completion amount"
+        dialogView.findViewById<TextView>(R.id.tv_base_amount).text = String.format("$%.2f", completionAmount)
         etCashbackAmount.visibility = View.GONE
-        tvCashbackAmount.visibility = View.GONE
-
-        // Show surcharge field with updated label
-        tvServiceFee.text = "Surcharge"
-        etServiceFee.hint = "Enter surcharge"
+        dialogView.findViewById<View>(R.id.tv_cashback_amount).visibility = View.GONE
+        dialogView.findViewById<View>(R.id.tv_service_fee).visibility = View.GONE
+        dialogView.findViewById<View>(R.id.et_service_fee).visibility = View.GONE
 
         AlertDialog.Builder(this)
-            .setTitle("Additional Amounts (Optional)")
-            .setMessage("Completion Amount: ${String.format("%.2f", completionAmount)}")
+            .setTitle("Additional amounts (optional)")
             .setView(dialogView)
             .setPositiveButton("Proceed") { _, _ ->
                 val tipAmount = etTipAmount.text.toString().let { if (it.isBlank()) null else BigDecimal(it) }
                 val taxAmount = etTaxAmount.text.toString().let { if (it.isBlank()) null else BigDecimal(it) }
-                val surchargeAmount = etServiceFee.text.toString().let { if (it.isBlank()) null else BigDecimal(it) }
+                val surchargeAmount = etSurcharge.text.toString().let { if (it.isBlank()) null else BigDecimal(it) }
 
                 executePostAuth(completionAmount, tipAmount, taxAmount, null, surchargeAmount)
             }

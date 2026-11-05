@@ -23,7 +23,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowDropDown
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Refresh
@@ -41,8 +40,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -76,6 +73,7 @@ import com.sunmi.tapro.taplink.demo.model.OrderItem
 import com.sunmi.tapro.taplink.demo.model.Transaction
 import com.sunmi.tapro.taplink.demo.model.TransactionStatus
 import com.sunmi.tapro.taplink.demo.model.TransactionType
+import com.sunmi.tapro.taplink.demo.ui.components.PaymentOptionMenu
 import com.sunmi.tapro.taplink.demo.ui.components.MessageCard
 import com.sunmi.tapro.taplink.demo.ui.components.CardReadAnimation
 import com.sunmi.tapro.taplink.demo.ui.screens.main.PaymentOption
@@ -358,8 +356,7 @@ fun TransactionProgressScreen(
                         viewModel.handleIntent(TransactionProgressIntent.CancelSecondaryMemberInput)
                         secondaryDisplayManager.dismiss()
                     },
-                    title = { Text("Waiting for Member ID") },
-                    text = { Text("Please enter the member ID on the customer display.") },
+                    title = { Text("Waiting for member ID on customer display") },
                     confirmButton = {},
                     dismissButton = {
                         TextButton(
@@ -380,8 +377,7 @@ fun TransactionProgressScreen(
                         viewModel.handleIntent(TransactionProgressIntent.CancelSecondaryTipSelection)
                         secondaryDisplayManager.dismiss()
                     },
-                    title = { Text("Waiting for Tip Selection") },
-                    text = { Text("Please select a tip on the customer display.") },
+                    title = { Text("Waiting for tip on customer display") },
                     confirmButton = {},
                     dismissButton = {
                         TextButton(
@@ -511,11 +507,6 @@ internal fun SettleLeftPanel(
     modifier: Modifier = Modifier
 ) {
     val goodsAmount = resolveGoodsAmount(state)
-    val tipAmount = state.transaction?.tipAmount ?: BigDecimal.ZERO
-    val taxAmount = state.transaction?.taxAmount ?: BigDecimal.ZERO
-    val surchargeAmount = state.transaction?.surchargeAmount ?: BigDecimal.ZERO
-    val valueAddedFee = state.transaction?.serviceFee ?: BigDecimal.ZERO
-    val cashbackAmount = state.transaction?.cashbackAmount ?: BigDecimal.ZERO
     val receivableAmount = state.transaction?.totalAmount ?: state.amount
     val paidAmount = if (state.isSuccess()) receivableAmount else BigDecimal.ZERO
     val remainingAmount = when {
@@ -534,23 +525,7 @@ internal fun SettleLeftPanel(
             .verticalScroll(rememberScrollState())
             .padding(14.dp)
     ) {
-        Text(
-            text = "Product Details",
-            style = MaterialTheme.typography.titleLarge,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onSurface
-        )
-        Spacer(modifier = Modifier.height(12.dp))
-        Text(
-            text = "Item Details",
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = 6.dp)
-        ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
             if (state.orderItems.isEmpty()) {
                 Text(
                     text = state.transactionType,
@@ -566,22 +541,16 @@ internal fun SettleLeftPanel(
         }
 
         HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
-        Spacer(modifier = Modifier.height(6.dp))
-        AmountLine("Total Price of Goods", goodsAmount)
-        AmountLine("Tip", tipAmount)
-        AmountLine("Tax", taxAmount)
-        AmountLine("Surcharge", surchargeAmount)
-        AmountLine("Cashback", cashbackAmount)
-        AmountLine("Value-added fee", valueAddedFee)
+        AmountLine("Subtotal", goodsAmount)
+        state.transaction?.tipAmount?.let { AmountLine("Tip", it) }
+        state.transaction?.taxAmount?.let { AmountLine("Tax", it) }
+        state.transaction?.surchargeAmount?.let { AmountLine("Surcharge", it) }
+        state.transaction?.cashbackAmount?.let { AmountLine("Cashback", it) }
+        state.transaction?.serviceFee?.let { AmountLine("Value-added fee", it) }
         AmountLine("Receivable", receivableAmount, emphasize = true)
 
         HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
-        Text(
-            text = "Payment Records",
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        AmountLine(paymentLabel, paidAmount)
+        AmountLine("Paid · $paymentLabel", paidAmount)
 
         if (state.memberInput.isNotBlank()) {
             Spacer(modifier = Modifier.height(12.dp))
@@ -770,7 +739,6 @@ private fun SettlePaymentSelectionContent(
     onStartPayment: () -> Unit,
     onCancelOrder: () -> Unit,
 ) {
-    val groupedOptions = PaymentOption.entries.groupBy { it.group }
     var paymentOptionsExpanded by rememberSaveable { mutableStateOf(false) }
 
     Column(
@@ -811,55 +779,12 @@ private fun SettlePaymentSelectionContent(
                         tint = MaterialTheme.colorScheme.primary
                     )
                 }
-                DropdownMenu(
+                PaymentOptionMenu(
                     expanded = paymentOptionsExpanded,
-                    onDismissRequest = { paymentOptionsExpanded = false }
-                ) {
-                    var isFirstGroup = true
-                    groupedOptions.forEach { (group, options) ->
-                        if (!isFirstGroup) {
-                            HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
-                        }
-                        isFirstGroup = false
-
-                        Text(
-                            text = group,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
-                        )
-
-                        options.forEach { option ->
-                            DropdownMenuItem(
-                                text = {
-                                    Text(
-                                        text = option.label,
-                                        fontWeight = if (option == state.selectedPaymentOption) {
-                                            FontWeight.Bold
-                                        } else {
-                                            FontWeight.Normal
-                                        }
-                                    )
-                                },
-                                onClick = rememberDebouncedClick {
-                                    paymentOptionsExpanded = false
-                                    onSelectPaymentOption(option)
-                                },
-                                leadingIcon = if (option == state.selectedPaymentOption) {
-                                    {
-                                        Icon(
-                                            imageVector = Icons.Default.Check,
-                                            contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.primary
-                                        )
-                                    }
-                                } else {
-                                    null
-                                }
-                            )
-                        }
-                    }
-                }
+                    selectedOption = state.selectedPaymentOption,
+                    onDismiss = { paymentOptionsExpanded = false },
+                    onSelect = onSelectPaymentOption
+                )
             }
 
             val allSplitPaid = useTableSplitUi && state.isSplitMode &&
@@ -936,7 +861,7 @@ private fun ColumnScope.SettleSplitModeContent(
                     )
                 }
                 Text(
-                    text = "${state.splitCount}",
+                    text = if (state.splitCount == 1) "1 payment" else "${state.splitCount} payments",
                     style = MaterialTheme.typography.headlineMedium,
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier.padding(horizontal = 16.dp)
@@ -952,12 +877,6 @@ private fun ColumnScope.SettleSplitModeContent(
                     )
                 }
             }
-            Text(
-                text = "Pay",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.align(Alignment.CenterHorizontally)
-            )
 
             Spacer(modifier = Modifier.height(8.dp))
 
@@ -1139,7 +1058,7 @@ private fun SettleTransactionStatusContent(state: TransactionProgressState) {
         state.isSuccess() -> {
             Icon(
                 imageVector = Icons.Filled.CheckCircle,
-                contentDescription = "Success",
+                contentDescription = null,
                 tint = successColor,
                 modifier = Modifier.size(70.dp)
             )
@@ -1154,7 +1073,7 @@ private fun SettleTransactionStatusContent(state: TransactionProgressState) {
         else -> {
             Icon(
                 imageVector = Icons.Filled.Warning,
-                contentDescription = "Failed",
+                contentDescription = null,
                 tint = MaterialTheme.colorScheme.error,
                 modifier = Modifier.size(70.dp)
             )
@@ -1344,7 +1263,6 @@ private fun SplitLineRow(
     onAmountChange: (String) -> Unit,
     onCharge: () -> Unit
 ) {
-    val groupedOptions = PaymentOption.entries.groupBy { it.group }
     var expanded by rememberSaveable { mutableStateOf(false) }
 
     Row(
@@ -1379,47 +1297,12 @@ private fun SplitLineRow(
                     fontWeight = FontWeight.Medium
                 )
             }
-            DropdownMenu(
+            PaymentOptionMenu(
                 expanded = expanded,
-                onDismissRequest = { expanded = false }
-            ) {
-                var isFirstGroup = true
-                groupedOptions.forEach { (group, options) ->
-                    if (!isFirstGroup) {
-                        HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
-                    }
-                    isFirstGroup = false
-                    Text(
-                        text = group,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
-                    )
-                    options.forEach { option ->
-                        DropdownMenuItem(
-                            text = {
-                                Text(
-                                    text = option.label,
-                                    fontWeight = if (option == line.paymentOption) FontWeight.Bold else FontWeight.Normal
-                                )
-                            },
-                            onClick = rememberDebouncedClick {
-                                expanded = false
-                                onPaymentOptionChange(option)
-                            },
-                            leadingIcon = if (option == line.paymentOption) {
-                                {
-                                    Icon(
-                                        imageVector = Icons.Default.Check,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary
-                                    )
-                                }
-                            } else null
-                        )
-                    }
-                }
-            }
+                selectedOption = line.paymentOption,
+                onDismiss = { expanded = false },
+                onSelect = onPaymentOptionChange
+            )
         }
 
         // Amount input
@@ -1683,7 +1566,7 @@ private fun TransactionProgressScreenPreview(
                     previewState.isSuccess() -> {
                         Icon(
                             imageVector = Icons.Filled.CheckCircle,
-                            contentDescription = "Success",
+                            contentDescription = null,
                             tint = Color(0xFF4CAF50),
                             modifier = Modifier.size(80.dp)
                         )
@@ -1700,7 +1583,7 @@ private fun TransactionProgressScreenPreview(
                     previewState.isFailed() -> {
                         Icon(
                             imageVector = Icons.Filled.Warning,
-                            contentDescription = "Failed",
+                            contentDescription = null,
                             tint = MaterialTheme.colorScheme.error,
                             modifier = Modifier.size(80.dp)
                         )

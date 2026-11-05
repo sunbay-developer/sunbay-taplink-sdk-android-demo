@@ -20,7 +20,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
@@ -86,7 +85,6 @@ fun UsbDeviceScreen(
             state.devices.isEmpty() -> UsbDeviceMessage(
                 message = "No USB devices found",
                 modifier = Modifier.padding(contentPadding),
-                onRefresh = { viewModel.handleIntent(UsbDeviceIntent.Refresh) },
             )
 
             else -> LazyColumn(
@@ -96,13 +94,6 @@ fun UsbDeviceScreen(
                 contentPadding = PaddingValues(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                item {
-                    Text(
-                        text = "Product Name is read directly from UsbDevice.productName.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
                 items(state.devices, key = UsbDeviceInfo::deviceId) { device ->
                     UsbDeviceCard(device)
                 }
@@ -115,7 +106,6 @@ fun UsbDeviceScreen(
 private fun UsbDeviceMessage(
     message: String,
     modifier: Modifier = Modifier,
-    onRefresh: (() -> Unit)? = null,
 ) {
     Column(
         modifier = modifier
@@ -134,12 +124,6 @@ private fun UsbDeviceMessage(
             modifier = Modifier.padding(top = 12.dp),
             style = MaterialTheme.typography.bodyLarge,
         )
-        onRefresh?.let {
-            OutlinedButton(onClick = it, modifier = Modifier.padding(top = 12.dp)) {
-                Icon(Icons.Default.Refresh, contentDescription = null)
-                Text("Refresh", modifier = Modifier.padding(start = 8.dp))
-            }
-        }
     }
 }
 
@@ -156,7 +140,7 @@ private fun UsbDeviceCard(device: UsbDeviceInfo) {
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Text(
-                text = device.productName ?: "<ProductName unavailable>",
+                text = device.productName ?: "Product name unavailable",
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
             )

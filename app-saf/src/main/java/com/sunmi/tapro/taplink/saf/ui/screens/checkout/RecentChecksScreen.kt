@@ -18,11 +18,15 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.DeleteSweep
@@ -55,6 +59,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -104,14 +109,8 @@ fun RecentChecksScreen(
         topBar = {
             TopAppBar(
                 title = {
-                    Column {
-                        Text("Recent Checks")
-                        Text(
-                            "${state.recentOrders.size} local transaction(s)",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
+                    val count = state.recentOrders.size
+                    Text(if (count > 0) "Recent Checks ($count)" else "Recent Checks")
                 },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
@@ -126,7 +125,7 @@ fun RecentChecksScreen(
                         ) {
                             Icon(Icons.Default.DoneAll, contentDescription = null, Modifier.size(18.dp))
                             Spacer(Modifier.size(4.dp))
-                            Text("Batch")
+                            Text("Batch close")
                         }
                         TextButton(
                             enabled = canRunOperation,
@@ -577,9 +576,9 @@ private fun RecentCheckCard(
                 }
                 Text(
                     buildList {
-                        if (refundCount > 0) add("$refundCount refund")
-                        if (voidCount > 0) add("$voidCount void")
-                    }.joinToString(" · ") + " linked to this order",
+                        if (refundCount > 0) add(if (refundCount == 1) "1 refund" else "$refundCount refunds")
+                        if (voidCount > 0) add(if (voidCount == 1) "1 void" else "$voidCount voids")
+                    }.joinToString(" · "),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.secondary,
                 )
@@ -606,22 +605,30 @@ private fun BatchCloseConfirmationDialog(
         onDismissRequest = onDismiss,
         title = { Text("Batch Close") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
                 Text(
                     "Pending SAF transactions may need to upload first.",
                     style = MaterialTheme.typography.bodyMedium,
                 )
                 Spacer(Modifier.height(6.dp))
                 receiptOptions.forEach { (receipt, label) ->
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        RadioButton(
-                            selected = selectedReceipt == receipt,
-                            onClick = { onReceiptSelected(receipt) },
-                        )
-                        Text(
-                            "${receipt.name} · $label",
-                            style = MaterialTheme.typography.bodySmall,
-                        )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .selectable(
+                                selected = selectedReceipt == receipt,
+                                role = Role.RadioButton,
+                                onClick = { onReceiptSelected(receipt) },
+                            )
+                            .heightIn(min = 48.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        RadioButton(selected = selectedReceipt == receipt, onClick = null)
+                        Text(label)
                     }
                 }
             }
@@ -657,29 +664,24 @@ private fun BatchCloseResultDialog(
             )
         },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                 when {
                     inProgress -> {
                         CircularProgressIndicator(
                             modifier = Modifier.align(Alignment.CenterHorizontally),
                         )
-                        Text(
-                            progressMessage ?: "Settling transactions. Please wait.",
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+                        progressMessage?.takeIf(String::isNotBlank)?.let {
+                            Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
                     }
                     error != null -> Text(error)
-                    progressMessage != null -> Text(
-                        progressMessage ?: "The batch close is still processing."
-                    )
-                    result == null -> Text(
-                        "Settlement completed. The terminal did not return a batch summary."
-                    )
-                    result.totalCount == 0 -> Text(
-                        "Settlement completed. No transactions were settled in this batch."
-                    )
+                    progressMessage != null -> Text(progressMessage)
+                    result == null -> Text("The terminal did not return a batch summary.")
+                    result.totalCount == 0 -> Text("No transactions were settled in this batch.")
                     else -> {
-                        Text("Settlement completed successfully.")
                         batchNo?.takeIf(String::isNotBlank)?.let {
                             BatchCloseSummaryRow("Batch No.", it)
                         }

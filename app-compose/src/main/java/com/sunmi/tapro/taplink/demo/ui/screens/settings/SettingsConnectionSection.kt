@@ -2,8 +2,8 @@ package com.sunmi.tapro.taplink.demo.ui.screens.settings
 
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.sunmi.tapro.taplink.demo.model.LanEndpoint
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -17,7 +17,6 @@ import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.PhoneAndroid
 import androidx.compose.material.icons.filled.Print
 import androidx.compose.material.icons.filled.QrCodeScanner
-import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.filled.Wifi
@@ -25,6 +24,9 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
@@ -49,16 +51,6 @@ internal fun getModeName(mode: ConnectionMode): String = when (mode) {
     ConnectionMode.LAN -> "LAN (legacy)"
 }
 
-internal fun getModeDescription(mode: ConnectionMode): String = when (mode) {
-    ConnectionMode.ON_DEVICE -> "Merchant app + Tapro run on the same terminal (recommended)"
-    ConnectionMode.CROSS_DEVICE -> "Tapro acts as a standalone payment terminal over LAN or Cable"
-    ConnectionMode.SUB_SCREEN -> "VSP connection with sub-screen"
-    ConnectionMode.CLOUD -> "Cloud API connection"
-    ConnectionMode.APP_TO_APP -> "Direct connection via Tapro app (use On-Device instead)"
-    ConnectionMode.CABLE -> "Direct USB/serial connection (use Cross-Device instead)"
-    ConnectionMode.LAN -> "Network connection (use Cross-Device instead)"
-}
-
 internal fun getModeIcon(mode: ConnectionMode): ImageVector = when (mode) {
     ConnectionMode.ON_DEVICE -> Icons.Default.PhoneAndroid
     ConnectionMode.CROSS_DEVICE -> Icons.Default.Cable
@@ -69,27 +61,10 @@ internal fun getModeIcon(mode: ConnectionMode): ImageVector = when (mode) {
     ConnectionMode.LAN -> Icons.Default.Wifi
 }
 
-private fun getCrossDeviceStrategyLabel(strategy: ConnectionPreferences.CrossDeviceStrategy): String = when (strategy) {
-    ConnectionPreferences.CrossDeviceStrategy.LAN -> "LAN"
-    ConnectionPreferences.CrossDeviceStrategy.CABLE -> "CABLE"
-}
-
-private fun getCrossDeviceStrategyDescription(strategy: ConnectionPreferences.CrossDeviceStrategy): String = when (strategy) {
-    ConnectionPreferences.CrossDeviceStrategy.LAN -> "Connect over local area network"
-    ConnectionPreferences.CrossDeviceStrategy.CABLE -> "Connect over USB/serial cable"
-}
-
-
 private fun getCableProtocolLabel(protocol: ConnectionPreferences.CableProtocol): String = when (protocol) {
-    ConnectionPreferences.CableProtocol.USB_AOA -> "USB_AOA (USB Android Open Accessory)"
-    ConnectionPreferences.CableProtocol.USB_VSP -> "USB_VSP (USB Virtual Serial Port)"
-    ConnectionPreferences.CableProtocol.RS232 -> "RS232 (Serial)"
-}
-
-private fun getCableProtocolDescription(protocol: ConnectionPreferences.CableProtocol): String = when (protocol) {
-    ConnectionPreferences.CableProtocol.USB_AOA -> "USB Android Open Accessory 2.0"
-    ConnectionPreferences.CableProtocol.USB_VSP -> "USB Virtual Serial Port"
-    ConnectionPreferences.CableProtocol.RS232 -> "Standard RS232 serial"
+    ConnectionPreferences.CableProtocol.USB_AOA -> "USB AOA · Android Open Accessory"
+    ConnectionPreferences.CableProtocol.USB_VSP -> "USB VSP · Virtual Serial Port"
+    ConnectionPreferences.CableProtocol.RS232 -> "RS232 · Serial"
 }
 
 private fun maskValue(value: String): String =
@@ -107,14 +82,6 @@ internal fun ConnectionSectionContent(
     onIntent: (SettingsIntent) -> Unit
 ) {
     var modeDropdownExpanded by remember { mutableStateOf(false) }
-
-    Text(
-        text = "Connection Mode",
-        style = MaterialTheme.typography.labelLarge,
-        fontWeight = FontWeight.SemiBold,
-        color = MaterialTheme.colorScheme.onSurface
-    )
-    Spacer(modifier = Modifier.height(8.dp))
 
     ExposedDropdownMenuBox(
         expanded = modeDropdownExpanded,
@@ -165,18 +132,11 @@ internal fun ConnectionSectionContent(
                                     MaterialTheme.colorScheme.onSurfaceVariant
                                 }
                             )
-                            Column {
-                                Text(
-                                    text = getModeName(mode),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    fontWeight = if (state.selectedMode == mode) FontWeight.SemiBold else FontWeight.Normal
-                                )
-                                Text(
-                                    text = getModeDescription(mode),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
+                            Text(
+                                text = getModeName(mode),
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = if (state.selectedMode == mode) FontWeight.SemiBold else FontWeight.Normal
+                            )
                         }
                     },
                     onClick = {
@@ -246,7 +206,8 @@ internal fun ConnectionSectionContent(
                 intent?.let { onIntent(it) }
             },
             onAddOption = { field, value -> onIntent(SettingsIntent.AddCloudOption(field, value)) },
-            onPushToTerminalChange = { onIntent(SettingsIntent.UpdateCloudPushToTerminal(it)) }
+            onPushToTerminalChange = { onIntent(SettingsIntent.UpdateCloudPushToTerminal(it)) },
+            onAllowTipAdjustmentChange = { enabled -> onIntent(SettingsIntent.UpdateCloudAllowTipAdjustment(enabled)) }
         )
         ConnectionMode.SUB_SCREEN -> SubScreenModeConfiguration(
             state = state,
@@ -268,38 +229,65 @@ internal fun SecondaryDisplaySectionContent(
     state: SettingsState,
     onIntent: (SettingsIntent) -> Unit
 ) {
-    Text(
-        text = "Secondary Display",
-        style = MaterialTheme.typography.labelLarge,
-        fontWeight = FontWeight.SemiBold,
-        color = MaterialTheme.colorScheme.onSurface
+    SettingsSwitchRow(
+        label = "Show ads and order details on secondary display",
+        checked = state.secondaryDisplayAdEnabled,
+        onCheckedChange = { onIntent(SettingsIntent.UpdateSecondaryDisplayAdEnabled(it)) }
     )
-    Spacer(modifier = Modifier.height(4.dp))
-    Text(
-        text = "When enabled, advertisement images and tip selection are pushed to the secondary display (USB screen player).",
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant
-    )
-    Spacer(modifier = Modifier.height(10.dp))
+}
 
+@Composable
+internal fun SettingsSwitchRow(
+    label: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    description: String? = null
+) {
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
+        modifier = Modifier.fillMaxWidth()
+            .toggleable(value = checked, role = Role.Switch, onValueChange = onCheckedChange)
+            .heightIn(min = 48.dp)
             .padding(vertical = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(modifier = Modifier.weight(1f)) {
-            Text("Enable Secondary Display Ad", style = MaterialTheme.typography.bodyLarge)
-            Text(
-                "Show ad carousel and order info on the secondary screen",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            Text(label, style = MaterialTheme.typography.bodyLarge)
+            description?.let {
+                Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
         }
-        Switch(
-            checked = state.secondaryDisplayAdEnabled,
-            onCheckedChange = { onIntent(SettingsIntent.UpdateSecondaryDisplayAdEnabled(it)) }
-        )
+        Switch(checked = checked, onCheckedChange = null)
+    }
+}
+
+@Composable
+internal fun SettingsRadioRow(label: String, selected: Boolean, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth()
+            .selectable(selected = selected, role = Role.RadioButton, onClick = rememberDebouncedClick(onClick = onClick))
+            .heightIn(min = 48.dp)
+            .padding(horizontal = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        RadioButton(selected = selected, onClick = null)
+        Text(label, style = MaterialTheme.typography.bodyLarge)
+    }
+}
+
+@Composable
+private fun TransportOptions(
+    selected: ConnectionPreferences.CrossDeviceStrategy,
+    onChange: (ConnectionPreferences.CrossDeviceStrategy) -> Unit
+) {
+    Text("Connection type", style = MaterialTheme.typography.labelLarge)
+    ConnectionPreferences.CrossDeviceStrategy.values().forEach { strategy ->
+        val label = when (strategy) {
+            ConnectionPreferences.CrossDeviceStrategy.LAN -> "LAN"
+            ConnectionPreferences.CrossDeviceStrategy.CABLE -> "Cable"
+        }
+        SettingsRadioRow(label, selected == strategy) { onChange(strategy) }
     }
 }
 
@@ -309,101 +297,16 @@ fun CrossDeviceConfiguration(
     onIntent: (SettingsIntent) -> Unit
 ) {
     Column {
-        Text(
-            "Cross-Device Configuration",
-            style = MaterialTheme.typography.titleSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
+        TransportOptions(state.crossDeviceStrategy) { onIntent(SettingsIntent.UpdateCrossDeviceStrategy(it)) }
         Spacer(modifier = Modifier.height(8.dp))
-        Text(
-            "Connection Strategy",
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        Spacer(modifier = Modifier.height(4.dp))
-
-        ConnectionPreferences.CrossDeviceStrategy.values().forEach { strategy ->
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable(onClick = rememberDebouncedClick { onIntent(SettingsIntent.UpdateCrossDeviceStrategy(strategy)) })
-                    .padding(vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                RadioButton(
-                    selected = state.crossDeviceStrategy == strategy,
-                    onClick = { onIntent(SettingsIntent.UpdateCrossDeviceStrategy(strategy)) }
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(getCrossDeviceStrategyLabel(strategy), style = MaterialTheme.typography.bodyLarge)
-                    Text(
-                        getCrossDeviceStrategyDescription(strategy),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-        }
-
         if (state.crossDeviceStrategy == ConnectionPreferences.CrossDeviceStrategy.LAN) {
-            Spacer(modifier = Modifier.height(8.dp))
             LanAddressList(state, onIntent)
             LanAutoReconnectSetting(
                 enabled = state.lanAutoReconnect,
                 onEnabledChange = { onIntent(SettingsIntent.UpdateLanAutoReconnect(it)) }
             )
         } else {
-            Spacer(modifier = Modifier.height(8.dp))
-            Text(
-                "Cable Protocol",
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Spacer(modifier = Modifier.height(4.dp))
-            ConnectionPreferences.CableProtocol.values().forEach { protocol ->
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable(onClick = rememberDebouncedClick { onIntent(SettingsIntent.UpdateCrossDeviceCableProtocol(protocol)) })
-                        .padding(vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    RadioButton(
-                        selected = state.crossDeviceCableProtocol == protocol,
-                        onClick = { onIntent(SettingsIntent.UpdateCrossDeviceCableProtocol(protocol)) }
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Column {
-                        Text(getCableProtocolLabel(protocol), style = MaterialTheme.typography.bodyLarge)
-                        Text(
-                            getCableProtocolDescription(protocol),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-            }
-        }
-
-        Spacer(modifier = Modifier.height(8.dp))
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
-        ) {
-            Column(modifier = Modifier.padding(12.dp)) {
-                Text(
-                    "ℹ️ Cross-Device Mode",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    "Select how the payment terminal is reached. This mode is the modern replacement for legacy LAN/CABLE settings.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
+            CableConfiguration(state.crossDeviceCableProtocol) { onIntent(SettingsIntent.UpdateCrossDeviceCableProtocol(it)) }
         }
     }
 }
@@ -413,73 +316,12 @@ fun SubScreenModeConfiguration(
     state: SettingsState,
     onIntent: (SettingsIntent) -> Unit
 ) {
-    Column {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(
-            "Sub-Screen Configuration",
-            style = MaterialTheme.typography.titleSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
+            "Connect a terminal with a secondary display over USB and enable its VSP driver.",
+            style = MaterialTheme.typography.bodyMedium
         )
-        Spacer(modifier = Modifier.height(8.dp))
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
-        ) {
-            Column(modifier = Modifier.padding(16.dp)) {
-                Text(
-                    "✓ VSP + Sub-Screen",
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer,
-                    fontWeight = FontWeight.Bold
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-                Text(
-                    "This mode connects via USB Virtual Serial Port (VSP) and automatically " +
-                        "opens the sub-screen on the payment terminal. No additional " +
-                        "configuration is required.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer
-                )
-                Spacer(modifier = Modifier.height(12.dp))
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            "Enable Secondary Display Ad",
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer
-                        )
-                        Text(
-                            "Show ad carousel and order info on the secondary screen",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
-                        )
-                    }
-                    Switch(
-                        checked = state.secondaryDisplayAdEnabled,
-                        onCheckedChange = { onIntent(SettingsIntent.UpdateSecondaryDisplayAdEnabled(it)) }
-                    )
-                }
-                Spacer(modifier = Modifier.height(8.dp))
-                Text(
-                    "Requirements:",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer,
-                    fontWeight = FontWeight.Bold
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    "• Payment terminal must support secondary display\n" +
-                        "• USB cable must be connected between devices\n" +
-                        "• Terminal must have VSP driver enabled",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer
-                )
-            }
-        }
+        SecondaryDisplaySectionContent(state, onIntent)
     }
 }
 
@@ -499,12 +341,10 @@ fun SdkCredentialsCard(
     Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
         Column(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
             Text("Taplink SDK Parameters", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.Bold)
-            Spacer(modifier = Modifier.height(6.dp))
-            Text("These parameters are used to initialize TaplinkSDK.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f))
             Spacer(modifier = Modifier.height(12.dp))
-            OutlinedTextField(value = appId, onValueChange = onAppIdChange, label = { Text("App ID") }, modifier = Modifier.fillMaxWidth(), singleLine = true, supportingText = { Text("Required") })
+            OutlinedTextField(value = appId, onValueChange = onAppIdChange, label = { Text("App ID (required)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
             Spacer(modifier = Modifier.height(8.dp))
-            OutlinedTextField(value = merchantId, onValueChange = onMerchantIdChange, label = { Text("Merchant ID") }, modifier = Modifier.fillMaxWidth(), singleLine = true, supportingText = { Text("Optional — validated only when provided") })
+            OutlinedTextField(value = merchantId, onValueChange = onMerchantIdChange, label = { Text("Merchant ID (optional)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
             Spacer(modifier = Modifier.height(8.dp))
             OutlinedTextField(value = secretKey, onValueChange = onSecretKeyChange, label = { Text("Secret Key") }, placeholder = { if (hasExistingSecretKey && secretKey.isEmpty()) Text("••••••••") }, modifier = Modifier.fillMaxWidth(), singleLine = true, visualTransformation = PasswordVisualTransformation(), supportingText = { Text(if (hasExistingSecretKey && secretKey.isEmpty()) "Existing key hidden." else "Can be empty for some environments") })
             Spacer(modifier = Modifier.height(12.dp))
@@ -513,7 +353,6 @@ fun SdkCredentialsCard(
                 Text("Save & Apply SDK Params")
             }
         }
-
     }
 }
 
@@ -523,55 +362,16 @@ fun AppToAppConfiguration(
     onAppToAppModeChange: (ConnectionPreferences.AppToAppMode) -> Unit,
     legacy: Boolean = false
 ) {
-    Column {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(
-            if (legacy) "App-to-App Configuration (legacy)" else "On-Device Configuration",
-            style = MaterialTheme.typography.titleSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
+            if (legacy) "Install Tapro on this device. Choose On-Device for new integrations."
+            else "Install Tapro on this device.",
+            style = MaterialTheme.typography.bodyMedium
         )
-        Spacer(modifier = Modifier.height(8.dp))
-        Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) {
-            Column(modifier = Modifier.padding(16.dp)) {
-                Text("✓ Direct Connection", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onPrimaryContainer, fontWeight = FontWeight.Bold)
-                Spacer(modifier = Modifier.height(8.dp))
-                Text(
-                    if (legacy) {
-                        "App-to-App mode provides direct communication with the Tapro payment app via Android IPC. " +
-                            "This is the classic name for the current On-Device integration mode; prefer the " +
-                            "\"On-Device\" mode entry for new integrations. No additional configuration is required."
-                    } else {
-                        "On-Device mode connects directly to the Tapro payment app running on the SAME terminal " +
-                            "via Android IPC (internally implemented as App-to-App). No additional configuration is required."
-                    },
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-                Text("Transaction Mode:", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onPrimaryContainer, fontWeight = FontWeight.Bold)
-                Spacer(modifier = Modifier.height(4.dp))
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable(onClick = rememberDebouncedClick { onAppToAppModeChange(ConnectionPreferences.AppToAppMode.CUSTOM) })
-                        .padding(vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    RadioButton(
-                        selected = appToAppMode == ConnectionPreferences.AppToAppMode.CUSTOM,
-                        onClick = { onAppToAppModeChange(ConnectionPreferences.AppToAppMode.CUSTOM) }
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Column {
-                        Text("CUSTOM (Default)", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onPrimaryContainer, fontWeight = FontWeight.Medium)
-                        Text("Tapro shows full foreground payment UI.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onPrimaryContainer)
-                    }
-                }
-                Spacer(modifier = Modifier.height(8.dp))
-                Text("Requirements:", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onPrimaryContainer, fontWeight = FontWeight.Bold)
-                Spacer(modifier = Modifier.height(4.dp))
-                Text("• Tapro app must be installed on this device\n• Both apps must be running on the same device\n• No network or cable connection needed", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onPrimaryContainer)
-            }
-        }
+        SettingsRadioRow(
+            label = "CUSTOM · Tapro foreground payment screen",
+            selected = appToAppMode == ConnectionPreferences.AppToAppMode.CUSTOM
+        ) { onAppToAppModeChange(ConnectionPreferences.AppToAppMode.CUSTOM) }
     }
 }
 
@@ -581,26 +381,10 @@ fun CableConfiguration(
     onCableProtocolChange: (ConnectionPreferences.CableProtocol) -> Unit
 ) {
     Column {
-        Text("Cable Configuration", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Spacer(modifier = Modifier.height(8.dp))
-        Text("Connection Type", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Spacer(modifier = Modifier.height(4.dp))
+        Text("Cable protocol", style = MaterialTheme.typography.labelLarge)
         ConnectionPreferences.CableProtocol.values().forEach { protocol ->
-            Row(modifier = Modifier.fillMaxWidth().clickable(onClick = rememberDebouncedClick { onCableProtocolChange(protocol) }).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                RadioButton(selected = cableProtocol == protocol, onClick = { onCableProtocolChange(protocol) })
-                Spacer(modifier = Modifier.width(8.dp))
-                Column {
-                    Text(getCableProtocolLabel(protocol), style = MaterialTheme.typography.bodyLarge)
-                    Text(getCableProtocolDescription(protocol), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            }
-        }
-        Spacer(modifier = Modifier.height(8.dp))
-        Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
-            Column(modifier = Modifier.padding(12.dp)) {
-                Text("ℹ️ Cable Mode", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Spacer(modifier = Modifier.height(4.dp))
-                Text("Select the connection type provided by the SDK. No device path is required — ensure the cable is properly connected.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            SettingsRadioRow(getCableProtocolLabel(protocol), cableProtocol == protocol) {
+                onCableProtocolChange(protocol)
             }
         }
     }
@@ -625,6 +409,7 @@ private fun LanAddressList(state: SettingsState, onIntent: (SettingsIntent) -> U
         }
     }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("Use the same LAN as the payment terminal.", style = MaterialTheme.typography.bodySmall)
         rows.forEachIndexed { index, endpoint ->
             val key = endpoint.normalized()
             val terminal = directory.terminalAt(endpoint)
@@ -694,8 +479,6 @@ private fun LanConfiguration(
     addressList: @Composable () -> Unit
 ) {
     Column {
-        Text("LAN Configuration", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Spacer(modifier = Modifier.height(8.dp))
         addressList()
         LanAutoReconnectSetting(
             enabled = autoReconnect,
@@ -705,8 +488,6 @@ private fun LanConfiguration(
 
         // ── New SDK features: auto-discover & QR scan connect ──────────────────
         val actionInProgress = isAutoDiscovering || isQrScanning
-        Text("Quick Connect", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Spacer(modifier = Modifier.height(8.dp))
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(
                 onClick = rememberDebouncedClick(onClick = onAutoDiscover),
@@ -732,18 +513,7 @@ private fun LanConfiguration(
                     Icon(Icons.Default.QrCodeScanner, contentDescription = null, modifier = Modifier.size(18.dp))
                 }
                 Spacer(modifier = Modifier.width(8.dp))
-                Text("Scan QR")
-            }
-        }
-
-        Spacer(modifier = Modifier.height(8.dp))
-        Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
-            Column(modifier = Modifier.padding(12.dp)) {
-                Text("ℹ️ LAN Mode", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Spacer(modifier = Modifier.height(4.dp))
-                Text("This mode connects to the payment terminal over a local area network. Ensure both devices are on the same network.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Spacer(modifier = Modifier.height(6.dp))
-                Text("• Auto Discover: finds Taplink services on the LAN and connects automatically.\n• Scan QR: scans the QR code shown on the terminal's LAN screen to connect.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("Scan terminal QR")
             }
         }
     }
@@ -754,27 +524,12 @@ private fun LanAutoReconnectSetting(
     enabled: Boolean,
     onEnabledChange: (Boolean) -> Unit
 ) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text("Auto Reconnect", style = MaterialTheme.typography.bodyLarge)
-            Text(
-                if (enabled) {
-                    "Enabled: direct-connect fallback, LAN monitoring, and service-change reconnect are active. Reconnect to apply."
-                } else {
-                    "Disabled: SDK automatic LAN discovery fallback, monitoring, and reconnect are off. Reconnect to apply."
-                },
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-        Switch(
-            checked = enabled,
-            onCheckedChange = onEnabledChange
-        )
-    }
+    SettingsSwitchRow(
+        label = "Auto reconnect",
+        description = "Controls LAN discovery fallback, monitoring and reconnection. Reconnect to apply.",
+        checked = enabled,
+        onCheckedChange = onEnabledChange
+    )
 }
 
 @Composable
@@ -790,40 +545,18 @@ fun CrossDeviceConfiguration(
     onCableProtocolChange: (ConnectionPreferences.CableProtocol) -> Unit
 ) {
     Column {
-        Text("Cross-Device Configuration", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Spacer(modifier = Modifier.height(8.dp))
-        Text("Connection Strategy", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Spacer(modifier = Modifier.height(4.dp))
-        ConnectionPreferences.CrossDeviceStrategy.values().forEach { candidate ->
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable(onClick = rememberDebouncedClick { onStrategyChange(candidate) })
-                    .padding(vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                RadioButton(selected = strategy == candidate, onClick = { onStrategyChange(candidate) })
-                Spacer(modifier = Modifier.width(8.dp))
-                Column {
-                    Text(getCrossDeviceStrategyLabel(candidate), style = MaterialTheme.typography.bodyLarge)
-                    Text(getCrossDeviceStrategyDescription(candidate), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            }
-        }
+        TransportOptions(strategy, onStrategyChange)
         Spacer(modifier = Modifier.height(12.dp))
 
         // LAN host/port required for LAN strategy.
         if (strategy == ConnectionPreferences.CrossDeviceStrategy.LAN) {
-            Text("LAN Transport", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Spacer(modifier = Modifier.height(4.dp))
             OutlinedTextField(
                 value = ipAddress,
                 onValueChange = onIpAddressChange,
-                label = { Text("IP Address") },
+                label = { Text("Terminal IP address") },
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                supportingText = { Text("IP address of the payment terminal") }
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
             )
             Spacer(modifier = Modifier.height(8.dp))
             OutlinedTextField(
@@ -841,39 +574,7 @@ fun CrossDeviceConfiguration(
 
         // Cable protocol is required for CABLE strategy.
         if (strategy == ConnectionPreferences.CrossDeviceStrategy.CABLE) {
-            Text("Cable Protocol", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Spacer(modifier = Modifier.height(4.dp))
-            ConnectionPreferences.CableProtocol.values().forEach { protocol ->
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable(onClick = rememberDebouncedClick { onCableProtocolChange(protocol) })
-                        .padding(vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    RadioButton(selected = cableProtocol == protocol, onClick = { onCableProtocolChange(protocol) })
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Column {
-                        Text(getCableProtocolLabel(protocol), style = MaterialTheme.typography.bodyLarge)
-                        Text(getCableProtocolDescription(protocol), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                }
-            }
-            Spacer(modifier = Modifier.height(12.dp))
-        }
-
-        Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
-            Column(modifier = Modifier.padding(12.dp)) {
-                Text("ℹ️ Cross-Device Mode", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    "Tapro acts as a standalone payment terminal driven by this app over the selected " +
-                        "LAN or cable transport. Choose the cable protocol explicitly when using " +
-                        "a cable connection.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
+            CableConfiguration(cableProtocol, onCableProtocolChange)
         }
     }
 }
@@ -884,40 +585,34 @@ fun CloudConfiguration(
     state: SettingsState,
     onValueChange: (String, String) -> Unit,
     onAddOption: (String, String) -> Unit,
-    onPushToTerminalChange: (Boolean) -> Unit
+    onPushToTerminalChange: (Boolean) -> Unit,
+    onAllowTipAdjustmentChange: (Boolean) -> Unit
 ) {
-    Column {
-        Text("Cloud Configuration", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Spacer(modifier = Modifier.height(8.dp))
-        CloudDropdownField(label = "API Key", value = state.cloudApiKey, options = state.cloudApiKeyOptions, fieldName = "apiKey", onValueChange = onValueChange, onAddOption = onAddOption, isMasked = true, supportingText = "Required")
-        Spacer(modifier = Modifier.height(8.dp))
-        CloudDropdownField(label = "Base URL", value = state.cloudBaseUrl, options = state.cloudBaseUrlOptions, fieldName = "baseUrl", onValueChange = onValueChange, onAddOption = onAddOption, supportingText = "Required")
-        Spacer(modifier = Modifier.height(8.dp))
-        CloudDropdownField(label = "App ID", value = state.cloudAppId, options = state.cloudAppIdOptions, fieldName = "appId", onValueChange = onValueChange, onAddOption = onAddOption, supportingText = "Required — Cloud-specific App ID")
-        Spacer(modifier = Modifier.height(8.dp))
-        CloudDropdownField(label = "Terminal SN", value = state.cloudTerminalSn, options = state.cloudTerminalSnOptions, fieldName = "terminalSn", onValueChange = onValueChange, onAddOption = onAddOption, supportingText = "Optional — device serial number")
-        Spacer(modifier = Modifier.height(8.dp))
-        CloudDropdownField(label = "Merchant ID", value = state.cloudMerchantId, options = state.cloudMerchantIdOptions, fieldName = "merchantId", onValueChange = onValueChange, onAddOption = onAddOption, supportingText = "Optional — overrides SDK Merchant ID")
-        Spacer(modifier = Modifier.height(8.dp))
-        CloudDropdownField(label = "Notify URL", value = state.cloudNotifyUrl, options = state.cloudNotifyUrlOptions, fieldName = "notifyUrl", onValueChange = onValueChange, onAddOption = onAddOption, supportingText = "Notification callback URL")
-        Spacer(modifier = Modifier.height(8.dp))
-        CloudDropdownField(label = "Terminal Event Notify URL", value = state.cloudTerminalEventNotifyUrl, options = state.cloudTerminalEventNotifyUrlOptions, fieldName = "terminalEventNotifyUrl", onValueChange = onValueChange, onAddOption = onAddOption, supportingText = "Terminal event callback URL")
-        Spacer(modifier = Modifier.height(12.dp))
-        Row(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text("Push to Terminal", style = MaterialTheme.typography.bodyLarge)
-                Text("Send pushToTerminal field for supported transactions", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            Switch(checked = state.cloudPushToTerminal, onCheckedChange = onPushToTerminalChange)
-        }
-        Spacer(modifier = Modifier.height(8.dp))
-        Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
-            Column(modifier = Modifier.padding(12.dp)) {
-                Text("☁️ Cloud Mode", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Spacer(modifier = Modifier.height(4.dp))
-                Text("This mode connects directly to the Sunbay cloud API via HTTP. No local Tapro app is required. Ensure you have a valid API Key.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        CloudDropdownField("API Key", state.cloudApiKey, state.cloudApiKeyOptions,
+            "apiKey", onValueChange, onAddOption, isMasked = true, required = true)
+        CloudDropdownField("Base URL", state.cloudBaseUrl, state.cloudBaseUrlOptions,
+            "baseUrl", onValueChange, onAddOption, required = true)
+        CloudDropdownField("Cloud App ID", state.cloudAppId, state.cloudAppIdOptions,
+            "appId", onValueChange, onAddOption, required = true)
+        CloudDropdownField("Terminal SN", state.cloudTerminalSn, state.cloudTerminalSnOptions,
+            "terminalSn", onValueChange, onAddOption)
+        CloudDropdownField("Merchant ID", state.cloudMerchantId, state.cloudMerchantIdOptions,
+            "merchantId", onValueChange, onAddOption, supportingText = "Leave blank to use the SDK Merchant ID.")
+        CloudDropdownField("Transaction notify URL", state.cloudNotifyUrl, state.cloudNotifyUrlOptions,
+            "notifyUrl", onValueChange, onAddOption)
+        CloudDropdownField("Terminal event notify URL", state.cloudTerminalEventNotifyUrl, state.cloudTerminalEventNotifyUrlOptions,
+            "terminalEventNotifyUrl", onValueChange, onAddOption)
+        SettingsSwitchRow(
+            label = "Push to Terminal",
+            checked = state.cloudPushToTerminal,
+            onCheckedChange = onPushToTerminalChange
+        )
+        SettingsSwitchRow(
+            label = "Allow tip adjustment on Sale",
+            checked = state.cloudAllowTipAdjustment,
+            onCheckedChange = onAllowTipAdjustmentChange
+        )
     }
 }
 
@@ -931,6 +626,7 @@ private fun CloudDropdownField(
     onValueChange: (String, String) -> Unit,
     onAddOption: (String, String) -> Unit,
     isMasked: Boolean = false,
+    required: Boolean = false,
     supportingText: String = ""
 ) {
     var expanded by remember { mutableStateOf(false) }
@@ -941,7 +637,7 @@ private fun CloudDropdownField(
         OutlinedTextField(
             value = value,
             onValueChange = { onValueChange(fieldName, it) },
-            label = { Text(label) },
+            label = { Text(if (required) "$label (required)" else label) },
             modifier = Modifier.fillMaxWidth().menuAnchor(MenuAnchorType.PrimaryEditable),
             singleLine = true,
             readOnly = false,
@@ -950,7 +646,7 @@ private fun CloudDropdownField(
                 Row {
                     if (isMasked) {
                         IconButton(onClick = { fieldVisible = !fieldVisible }) {
-                            Icon(imageVector = if (fieldVisible) Icons.Filled.Visibility else Icons.Filled.VisibilityOff, contentDescription = null)
+                            Icon(imageVector = if (fieldVisible) Icons.Filled.Visibility else Icons.Filled.VisibilityOff, contentDescription = if (fieldVisible) "Hide API key" else "Show API key")
                         }
                     }
                     ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded)
@@ -984,6 +680,7 @@ private fun CloudDropdownField(
     if (showAddDialog) {
         AddCloudOptionDialog(
             fieldLabel = label,
+            isMasked = isMasked,
             onConfirm = { newValue -> onAddOption(fieldName, newValue); showAddDialog = false },
             onDismiss = { showAddDialog = false }
         )
@@ -994,9 +691,11 @@ private fun CloudDropdownField(
 fun AddCloudOptionDialog(
     fieldLabel: String,
     onConfirm: (String) -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    isMasked: Boolean = false
 ) {
     var inputValue by remember { mutableStateOf("") }
+    var showValue by remember { mutableStateOf(false) }
     val dialogSurface = if (isSystemInDarkTheme()) Color(0xFF202124) else Color.White
     val dialogText = if (isSystemInDarkTheme()) Color(0xFFF1F3F4) else Color(0xFF202124)
     AlertDialog(
@@ -1012,8 +711,18 @@ fun AddCloudOptionDialog(
             OutlinedTextField(
                 value = inputValue,
                 onValueChange = { inputValue = it },
-                label = { Text(fieldLabel) },
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().semantics { contentDescription = fieldLabel },
+                visualTransformation = if (isMasked && !showValue) PasswordVisualTransformation() else VisualTransformation.None,
+                trailingIcon = if (isMasked) {
+                    {
+                        IconButton(onClick = { showValue = !showValue }) {
+                            Icon(
+                                imageVector = if (showValue) Icons.Filled.Visibility else Icons.Filled.VisibilityOff,
+                                contentDescription = if (showValue) "Hide API key" else "Show API key"
+                            )
+                        }
+                    }
+                } else null,
                 singleLine = true
             )
         },
@@ -1052,55 +761,32 @@ private fun SdkSectionContent(
 ) {
     var secretKeyVisible by remember { mutableStateOf(false) }
 
-    Text("SDK Initialization Parameters", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
-    Spacer(modifier = Modifier.height(4.dp))
-    Text(
-        "Used to initialize TaplinkSDK. Changes take effect after tapping \"Save & Apply\".",
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant
-    )
-    Spacer(modifier = Modifier.height(12.dp))
-    Text("Environment", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+    Text("SDK environment", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
     Spacer(modifier = Modifier.height(8.dp))
     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        val selectedContainer = MaterialTheme.colorScheme.primary
-        val selectedContent = MaterialTheme.colorScheme.onPrimary
-        val normalContainer = MaterialTheme.colorScheme.surfaceVariant
-        val normalContent = MaterialTheme.colorScheme.onSurfaceVariant
-        Button(
-            onClick = rememberDebouncedClick { onIntent(SettingsIntent.SwitchSdkEnvironment(SdkEnvironment.UAT)) },
-            modifier = Modifier.weight(1f).height(52.dp),
-            colors = ButtonDefaults.buttonColors(
-                containerColor = if (state.sdkEnvironment == SdkEnvironment.UAT) selectedContainer else normalContainer,
-                contentColor = if (state.sdkEnvironment == SdkEnvironment.UAT) selectedContent else normalContent
+        SdkEnvironment.entries.forEach { environment ->
+            FilterChip(
+                selected = state.sdkEnvironment == environment,
+                onClick = rememberDebouncedClick { onIntent(SettingsIntent.SwitchSdkEnvironment(environment)) },
+                label = { Text(environment.name) }
             )
-        ) { Text("UAT", fontWeight = FontWeight.Bold) }
-        Button(
-            onClick = rememberDebouncedClick { onIntent(SettingsIntent.SwitchSdkEnvironment(SdkEnvironment.PROD)) },
-            modifier = Modifier.weight(1f).height(52.dp),
-            colors = ButtonDefaults.buttonColors(
-                containerColor = if (state.sdkEnvironment == SdkEnvironment.PROD) selectedContainer else normalContainer,
-                contentColor = if (state.sdkEnvironment == SdkEnvironment.PROD) selectedContent else normalContent
-            )
-        ) { Text("PROD", fontWeight = FontWeight.Bold) }
+        }
     }
     Spacer(modifier = Modifier.height(12.dp))
     OutlinedTextField(
         value = state.sdkAppId,
         onValueChange = { onIntent(SettingsIntent.UpdateSdkAppId(it)) },
-        label = { Text("App ID") },
+        label = { Text("App ID (required)") },
         modifier = Modifier.fillMaxWidth(),
-        singleLine = true,
-        supportingText = { Text("Required") }
+        singleLine = true
     )
     Spacer(modifier = Modifier.height(8.dp))
     OutlinedTextField(
         value = state.sdkMerchantId,
         onValueChange = { onIntent(SettingsIntent.UpdateSdkMerchantId(it)) },
-        label = { Text("Merchant ID") },
+        label = { Text("Merchant ID (optional)") },
         modifier = Modifier.fillMaxWidth(),
-        singleLine = true,
-        supportingText = { Text("Optional — validated only when provided") }
+        singleLine = true
     )
     Spacer(modifier = Modifier.height(8.dp))
     OutlinedTextField(
@@ -1115,7 +801,7 @@ private fun SdkSectionContent(
             IconButton(onClick = { secretKeyVisible = !secretKeyVisible }) {
                 Icon(
                     imageVector = if (secretKeyVisible) Icons.Default.Visibility else Icons.Default.VisibilityOff,
-                    contentDescription = if (secretKeyVisible) "Hide" else "Show"
+                    contentDescription = if (secretKeyVisible) "Hide secret key" else "Show secret key"
                 )
             }
         },
@@ -1139,30 +825,16 @@ private fun SdkSectionContent(
         singleLine = true,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
         supportingText = {
-            Text("Optional. Leave empty to use the SDK default (180 seconds).")
+            Text("Default: 180 seconds.")
         }
     )
     Spacer(modifier = Modifier.height(8.dp))
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text("Skip Host Result Page", style = MaterialTheme.typography.bodyLarge)
-            Text(
-                "Set TaplinkConfig.resultDisplay = SKIP so the Tapro host skips its " +
-                    "transaction result page. Off = AUTO (SDK default).",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-        Switch(
-            checked = state.sdkResultDisplaySkip,
-            onCheckedChange = { onIntent(SettingsIntent.UpdateSdkResultDisplaySkip(it)) }
-        )
-    }
+    SettingsSwitchRow(
+        label = "Skip Tapro result page",
+        description = "Off uses the SDK default (AUTO).",
+        checked = state.sdkResultDisplaySkip,
+        onCheckedChange = { onIntent(SettingsIntent.UpdateSdkResultDisplaySkip(it)) }
+    )
     Spacer(modifier = Modifier.height(8.dp))
     OutlinedTextField(
         value = state.sdkRequestTimeoutMillis,
@@ -1173,7 +845,7 @@ private fun SdkSectionContent(
         singleLine = true,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
         supportingText = {
-            Text("Optional. Leave empty to test TaplinkConfig timeout or the SDK default.")
+            Text("Leave blank to use the SDK configuration timeout.")
         }
     )
     Spacer(modifier = Modifier.height(16.dp))

@@ -220,11 +220,10 @@ object Constants {
         const val ERROR_FAILED_TO_CONNECT = "Failed to connect: %s\n\nError Code: %s"
         
         // Payment result messages
-        const val RESULT_TRANSACTION_COMPLETED = "Transaction Completed\nTotalAmount: %s\nTransaction ID: %s\nAuth Code: %s\nStatus: %s"
-        const val RESULT_TRANSACTION_FAILED = "Transaction Failed\nAmount: %s\nTransaction ID: %s\nStatus: %s\nError Code: %s\nError Message: %s"
-        const val RESULT_TRANSACTION_PROCESSING = "Transaction Processing\nAmount: %s\nTransaction ID: %s\nStatus: %s\nPlease check transaction result later"
-        const val RESULT_UNKNOWN_STATUS = "Unknown Transaction Status\nAmount: %s\nTransaction ID: %s\nStatus: %s\nPlease contact support or check transaction history"
-        const val RESULT_BASE_AMOUNT = "Base Amount: %s"
+        const val RESULT_TRANSACTION_COMPLETED = "Total amount: %s\nTransaction ID: %s\nAuth Code: %s\nStatus: %s"
+        const val RESULT_TRANSACTION_FAILED = "Amount: %s\nTransaction ID: %s\nStatus: %s\nError Code: %s\nError Message: %s"
+        const val RESULT_TRANSACTION_PROCESSING = "Amount: %s\nTransaction ID: %s\nStatus: %s\nPlease check transaction result later"
+        const val RESULT_UNKNOWN_STATUS = "Amount: %s\nTransaction ID: %s\nStatus: %s\nPlease contact support or check transaction history"
         
         // Placeholder values
         const val PLACEHOLDER_NA = "N/A"

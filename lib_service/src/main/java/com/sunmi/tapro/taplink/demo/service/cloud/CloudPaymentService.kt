@@ -20,6 +20,7 @@ import com.sunmi.tapro.taplink.sdk.model.common.TipConfig
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
 import java.math.BigDecimal
 import java.text.SimpleDateFormat
@@ -32,7 +33,9 @@ import java.util.Locale
  * Builds request JSON manually using Jackson ObjectNode instead of Nexus SDK Lombok POJOs,
  * which cannot be properly serialized on Android.
  */
-class CloudPaymentService : PaymentService {
+class CloudPaymentService(
+    private val onMain: (() -> Unit) -> Unit = { action -> Handler(Looper.getMainLooper()).post { action() } }
+) : PaymentService {
 
     companion object {
         private const val TAG = "CloudPaymentService"
@@ -62,7 +65,6 @@ class CloudPaymentService : PaymentService {
     private var configured: Boolean = false
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val mainHandler = Handler(Looper.getMainLooper())
     private val objectMapper = ObjectMapper().registerKotlinModule()
 
     fun initialize(apiKey: String, baseUrl: String, appId: String, merchantId: String, terminalSn: String) {
@@ -101,16 +103,16 @@ class CloudPaymentService : PaymentService {
     override fun connect(connectionConfig: ConnectionConfig, listener: ConnectionListener) {
         this.connectionListener = listener
         if (!configured) {
-            mainHandler.post { listener.onError("CLOUD_NOT_INITIALIZED", "Cloud service not configured") }
+            onMain { listener.onError("CLOUD_NOT_INITIALIZED", "Cloud service not configured") }
             return
         }
-        mainHandler.post { listener.onConnected(terminalSn, "Cloud") }
+        onMain { listener.onConnected(terminalSn, "Cloud") }
     }
 
     override fun disconnect() {
         try { httpClient?.close() } catch (e: Exception) { Log.e(TAG, "Error during disconnect", e) }
         httpClient = null
-        mainHandler.post { connectionListener?.onDisconnected("User initiated disconnection") }
+        onMain { connectionListener?.onDisconnected("User initiated disconnection") }
     }
 
     override fun getConnectedDeviceId(): String? = terminalSn.takeIf { it.isNotEmpty() }
@@ -125,9 +127,12 @@ class CloudPaymentService : PaymentService {
 
     // --- Helper: build base JSON with common fields ---
 
-    private fun baseJson(): ObjectNode = objectMapper.createObjectNode().apply {
+    private fun merchantJson(): ObjectNode = objectMapper.createObjectNode().apply {
         put("appId", appId)
         put("merchantId", merchantId)
+    }
+
+    private fun baseJson(): ObjectNode = merchantJson().apply {
         put("terminalSn", terminalSn)
     }
 
@@ -192,6 +197,13 @@ class CloudPaymentService : PaymentService {
     /** Whether to include tipMode field under tipConfig in Cloud requests. */
     private var includeTipModeField: Boolean = true
 
+    // The Compose demo configures this flag. Other callers may omit it.
+    private var saleTipAdjustment: Boolean? = null
+
+    fun setAllowTipAdjustment(enabled: Boolean) {
+        saleTipAdjustment = enabled
+    }
+
     fun setPrintReceipt(receipt: String) {
         this.printReceipt = receipt
         Log.d(TAG, "Print receipt mode set to: $receipt")
@@ -230,20 +242,34 @@ class CloudPaymentService : PaymentService {
         }
     }
 
-    /**
-     * Apply pushToTerminal flag to a request body when enabled.
-     * Supported for: VOID, TIP_ADJUST, INCREMENTAL_AUTH, POST_AUTH,
-     * and REFUND with originalTransactionId.
-     */
-    private fun ObjectNode.applyPushToTerminal() {
-        put("pushToTerminal", pushToTerminal)
+    private fun executeRoutedCloud(
+        action: String, path: String, body: ObjectNode, callback: PaymentCallback
+    ) {
+        val push = pushToTerminal
+        val sn = terminalSn
+        if (push && sn.isBlank()) {
+            onMain { callback.onFailure("CLOUD_CONFIG_ERROR", "Terminal SN is required when Push to Terminal is on.") }
+            return
+        }
+        body.put("pushToTerminal", push)
+        if (push) body.put("terminalSn", sn)
+        executeCloud(action, callback) { it.post(path, body) }
+    }
+
+    suspend fun queryList(request: CloudQueryRequest, nextToken: String?): CloudQueryPage {
+        val params = request.parameters(merchantJson(), nextToken)
+        val client = ensureClient()
+        return withContext(Dispatchers.IO) {
+            val response = client.get(request.type.path, params)
+            request.type.readPage(response)
+        }
     }
 
     // --- Execute cloud transaction with error handling ---
 
     private fun executeCloud(action: String, callback: PaymentCallback, block: (CloudHttpClient) -> CloudResponse) {
         if (!configured) {
-            mainHandler.post { callback.onFailure("CLOUD_NOT_INITIALIZED", "Cloud service not configured") }
+            onMain { callback.onFailure("CLOUD_NOT_INITIALIZED", "Cloud service not configured") }
             return
         }
         scope.launch {
@@ -252,16 +278,16 @@ class CloudPaymentService : PaymentService {
                 val response = block(client)
                 Log.d(TAG, "SDK_RESULT [$action]: $response")
                 val result = CloudResponseMapper.mapToPaymentResult(response, action)
-                mainHandler.post { callback.onSuccess(result) }
+                onMain { callback.onSuccess(result) }
             } catch (e: CloudNetworkException) {
                 Log.e(TAG, "Network error during $action", e)
-                mainHandler.post { callback.onFailure("NETWORK_ERROR", e.message ?: "Network error") }
+                onMain { callback.onFailure("NETWORK_ERROR", e.message ?: "Network error") }
             } catch (e: CloudBusinessException) {
                 Log.e(TAG, "Business error during $action: code=${e.code}, message=${e.message}", e)
-                mainHandler.post { callback.onFailure(e.code, e.message ?: "Business error") }
+                onMain { callback.onFailure(e.code, e.message ?: "Business error") }
             } catch (e: Exception) {
                 Log.e(TAG, "Unexpected error during $action", e)
-                mainHandler.post { callback.onFailure("CLOUD_ERROR", e.message ?: "Unknown error") }
+                onMain { callback.onFailure("CLOUD_ERROR", e.message ?: "Unknown error") }
             }
         }
     }
@@ -342,12 +368,9 @@ class CloudPaymentService : PaymentService {
                 serviceFee?.let { put("serviceFee", AmountConverter.toCents(it)) }
                 surchargeAmount?.let { put("surchargeAmount", AmountConverter.toCents(it)) }
             })
-            tipConfig?.let { tc -> set<ObjectNode>("tipConfig", buildTipConfigJson(tc)) }
-        }
-        if (tipConfig != null) {
-            Log.d(TAG, "TIP_CONFIG [SALE]: applied tipConfig=${buildTipConfigJson(tipConfig)}")
-        } else {
-            Log.d(TAG, "TIP_CONFIG [SALE]: tipConfig disabled, not included in request")
+            val tips = tipConfig?.let(::buildTipConfigJson) ?: objectMapper.createObjectNode()
+            saleTipAdjustment?.let { tips.put("allowTipAdjustment", it) }
+            if (!tips.isEmpty) set<ObjectNode>("tipConfig", tips)
         }
         Log.d(TAG, "SDK_REQ [SALE]: $body")
         executeCloud("SALE", callback) { it.post(PATH_SALE, body) }
@@ -440,7 +463,7 @@ class CloudPaymentService : PaymentService {
         //   referenceOrderId is NOT passed — server auto-associates the original order.
         // Unreferenced refund: both original IDs empty, referenceOrderId is REQUIRED.
         val isReferenced = originalTransactionId.isNotBlank() || originalTransactionRequestId.isNotBlank()
-        val body = baseJson().apply {
+        val body = merchantJson().apply {
             put("transactionRequestId", transactionRequestId)
             if (originalTransactionId.isNotBlank()) {
                 put("originalTransactionId", originalTransactionId)
@@ -465,9 +488,6 @@ class CloudPaymentService : PaymentService {
                     }
                 })
             }
-            if (isReferenced) {
-                applyPushToTerminal()
-            }
             cardNetworkType?.let { put("cardNetworkType", it) }
             staffInfo?.let { set<ObjectNode>("staffInfo", buildStaffInfoJson(it)) }
             // Only an unreferenced refund can capture a signature.
@@ -478,8 +498,7 @@ class CloudPaymentService : PaymentService {
             }
             set<ObjectNode>("amount", amountJson(AmountConverter.toCents(amount), currency))
         }
-        Log.d(TAG, "SDK_REQ [REFUND]: $body")
-        executeCloud("REFUND", callback) { it.post(PATH_REFUND, body) }
+        executeRoutedCloud("REFUND", PATH_REFUND, body, callback)
     }
 
     override fun executeVoid(
@@ -488,7 +507,7 @@ class CloudPaymentService : PaymentService {
         description: String,
         reason: String?, callback: PaymentCallback
     ) {
-        val body = baseJson().apply {
+        val body = merchantJson().apply {
             put("transactionRequestId", transactionRequestId)
             originalTransactionId.takeIf { it.isNotBlank() }
                 ?.let { put("originalTransactionId", it) }
@@ -496,11 +515,9 @@ class CloudPaymentService : PaymentService {
                 ?.let { put("originalTransactionRequestId", it) }
             put("description", description)
             put("printReceipt", printReceipt)
-            applyPushToTerminal()
             applyNotifyUrl()
         }
-        Log.d(TAG, "SDK_REQ [VOID]: $body")
-        executeCloud("VOID", callback) { it.post(PATH_VOID, body) }
+        executeRoutedCloud("VOID", PATH_VOID, body, callback)
     }
 
     override fun executePostAuth(
@@ -513,14 +530,13 @@ class CloudPaymentService : PaymentService {
         surchargeAmount: BigDecimal?,
         callback: PaymentCallback
     ) {
-        val body = baseJson().apply {
+        val body = merchantJson().apply {
             put("transactionRequestId", transactionRequestId)
             put("originalTransactionId", originalTransactionId)
             put("description", description)
             staffInfo?.let { set<ObjectNode>("staffInfo", buildStaffInfoJson(it)) }
             put("printReceipt", printReceipt)
             applyNotifyUrl()
-            applyPushToTerminal()
             set<ObjectNode>("amount", amountJson(AmountConverter.toCents(amount), currency).apply {
                 tipAmount?.let { put("tipAmount", AmountConverter.toCents(it)) }
                 taxAmount?.let { put("taxAmount", AmountConverter.toCents(it)) }
@@ -534,8 +550,7 @@ class CloudPaymentService : PaymentService {
         } else {
             Log.d(TAG, "TIP_CONFIG [POST_AUTH]: tipConfig disabled, not included in request")
         }
-        Log.d(TAG, "SDK_REQ [POST_AUTH]: $body")
-        executeCloud("POST_AUTH", callback) { it.post(PATH_POST_AUTH, body) }
+        executeRoutedCloud("POST_AUTH", PATH_POST_AUTH, body, callback)
     }
 
     override fun executeIncrementalAuth(
@@ -543,18 +558,16 @@ class CloudPaymentService : PaymentService {
         originalTransactionId: String, amount: BigDecimal, currency: String,
         description: String, staffInfo: StaffInfo?, callback: PaymentCallback
     ) {
-        val body = baseJson().apply {
+        val body = merchantJson().apply {
             put("transactionRequestId", transactionRequestId)
             put("originalTransactionId", originalTransactionId)
             put("description", description)
             staffInfo?.let { set<ObjectNode>("staffInfo", buildStaffInfoJson(it)) }
             put("printReceipt", printReceipt)
             applyNotifyUrl()
-            applyPushToTerminal()
             set<ObjectNode>("amount", amountJson(AmountConverter.toCents(amount), currency))
         }
-        Log.d(TAG, "SDK_REQ [INCREMENTAL_AUTH]: $body")
-        executeCloud("INCREMENTAL_AUTH", callback) { it.post(PATH_INCREMENTAL_AUTH, body) }
+        executeRoutedCloud("INCREMENTAL_AUTH", PATH_INCREMENTAL_AUTH, body, callback)
     }
 
     override fun executeTipAdjust(
@@ -562,10 +575,13 @@ class CloudPaymentService : PaymentService {
         originalTransactionId: String, originalTransactionRequestId: String,
         tipAmount: BigDecimal, description: String, callback: PaymentCallback
     ) {
-        val body = baseJson().apply {
-            put("originalTransactionId", originalTransactionId)
+        val body = merchantJson().apply {
+            if (originalTransactionId.isNotBlank()) {
+                put("originalTransactionId", originalTransactionId)
+            } else {
+                put("originalTransactionRequestId", originalTransactionRequestId)
+            }
             put("tipAmount", AmountConverter.toCents(tipAmount))
-            applyPushToTerminal()
         }
         Log.d(TAG, "SDK_REQ [TIP_ADJUST]: $body")
         executeCloud("TIP_ADJUST", callback) { it.post(PATH_TIP_ADJUST, body) }
@@ -598,7 +614,7 @@ class CloudPaymentService : PaymentService {
         callback: PaymentCallback
     ) {
         if (!configured) {
-            mainHandler.post { callback.onFailure("CLOUD_NOT_INITIALIZED", "Cloud service not configured") }
+            onMain { callback.onFailure("CLOUD_NOT_INITIALIZED", "Cloud service not configured") }
             return
         }
         scope.launch {
@@ -612,7 +628,7 @@ class CloudPaymentService : PaymentService {
                     put("terminalSn", terminalSn)
                 }
                 Log.d(TAG, "SDK_REQ [BATCH_QUERY]: $queryParams")
-                mainHandler.post { callback.onProgress("PROCESSING", "Querying batch summary...") }
+                onMain { callback.onProgress("PROCESSING", "Querying batch summary...") }
 
                 val queryResponse = client.get(PATH_BATCH_QUERY, queryParams)
                 Log.d(TAG, "SDK_RESULT [BATCH_QUERY]: $queryResponse")
@@ -621,7 +637,7 @@ class CloudPaymentService : PaymentService {
                 val channelList = data?.get("batchList")
                 if (channelList == null || channelList.size() == 0) {
                     Log.w(TAG, "Batch query returned empty list, no channels to close")
-                    mainHandler.post { callback.onFailure("BATCH_EMPTY", "No batch data found. There may be no transactions to settle.") }
+                    onMain { callback.onFailure("BATCH_EMPTY", "No batch data found. There may be no transactions to settle.") }
                     return@launch
                 }
 
@@ -637,7 +653,7 @@ class CloudPaymentService : PaymentService {
                 Log.d(TAG, "Batch query found ${channelCodes.size} channel(s): $channelCodes")
 
                 if (channelCodes.isEmpty()) {
-                    mainHandler.post { callback.onFailure("BATCH_NO_CHANNEL", "No channel codes found in batch query result.") }
+                    onMain { callback.onFailure("BATCH_NO_CHANNEL", "No channel codes found in batch query result.") }
                     return@launch
                 }
 
@@ -660,7 +676,7 @@ class CloudPaymentService : PaymentService {
                         put("printReceipt", printReceipt.name)
                     }
                     Log.d(TAG, "SDK_REQ [BATCH_CLOSE ${index + 1}/${channelCodes.size}] channelCode=$channelCode: $body")
-                    mainHandler.post {
+                    onMain {
                         callback.onProgress("PROCESSING", "Closing batch for channel $channelCode (${index + 1}/${channelCodes.size})...")
                     }
 
@@ -678,27 +694,27 @@ class CloudPaymentService : PaymentService {
                 if (lastSuccessResponse != null && failedChannels.isEmpty()) {
                     // All channels closed successfully — return last response as result
                     val result = CloudResponseMapper.mapToPaymentResult(lastSuccessResponse, "BATCH_CLOSE")
-                    mainHandler.post { callback.onSuccess(result) }
+                    onMain { callback.onSuccess(result) }
                 } else if (lastSuccessResponse != null && failedChannels.isNotEmpty()) {
                     // Partial success
                     val result = CloudResponseMapper.mapToPaymentResult(lastSuccessResponse, "BATCH_CLOSE")
-                    mainHandler.post { callback.onSuccess(result) }
+                    onMain { callback.onSuccess(result) }
                     Log.w(TAG, "Batch close partially failed. Failed channels: $failedChannels")
                 } else {
                     // All failed
-                    mainHandler.post {
+                    onMain {
                         callback.onFailure("BATCH_CLOSE_FAILED", "All batch close requests failed: $failedChannels")
                     }
                 }
             } catch (e: CloudNetworkException) {
                 Log.e(TAG, "Network error during BATCH_CLOSE", e)
-                mainHandler.post { callback.onFailure("NETWORK_ERROR", e.message ?: "Network error") }
+                onMain { callback.onFailure("NETWORK_ERROR", e.message ?: "Network error") }
             } catch (e: CloudBusinessException) {
                 Log.e(TAG, "Business error during BATCH_CLOSE: code=${e.code}, message=${e.message}", e)
-                mainHandler.post { callback.onFailure(e.code, e.message ?: "Business error") }
+                onMain { callback.onFailure(e.code, e.message ?: "Business error") }
             } catch (e: Exception) {
                 Log.e(TAG, "Unexpected error during BATCH_CLOSE", e)
-                mainHandler.post { callback.onFailure("CLOUD_ERROR", e.message ?: "Unknown error") }
+                onMain { callback.onFailure("CLOUD_ERROR", e.message ?: "Unknown error") }
             }
         }
     }

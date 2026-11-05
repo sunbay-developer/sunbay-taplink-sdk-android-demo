@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.DeserializationFeature
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.fasterxml.jackson.databind.node.ObjectNode
 import com.fasterxml.jackson.module.kotlin.registerKotlinModule
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.Interceptor
 import okhttp3.MediaType
 import okhttp3.MediaType.Companion.toMediaType
@@ -69,20 +70,16 @@ class CloudHttpClient(
     }
 
     fun get(path: String, params: ObjectNode): CloudResponse {
-        val sb = StringBuilder(baseUrl + path)
-        var first = true
-        val fields = params.fieldNames()
-        while (fields.hasNext()) {
-            val key = fields.next()
-            val v = params.get(key)
-            if (v != null && !v.isNull) {
-                sb.append(if (first) "?" else "&")
-                sb.append(key).append("=").append(v.asText())
-                first = false
+        val url = (baseUrl.trimEnd('/') + path).toHttpUrl().newBuilder()
+        params.fields().forEach { (key, value) ->
+            when {
+                value.isArray -> value.forEach { url.addQueryParameter(key, it.asText()) }
+                !value.isNull -> url.addQueryParameter(key, value.asText())
             }
         }
-        return executeWithRetry(sb.toString(), "GET", null, true)
+        return executeWithRetry(url.build().toString(), "GET", null, true)
     }
+
     private fun executeWithRetry(url: String, method: String, body: String?, retryable: Boolean): CloudResponse {
         var last: Exception? = null
         val n = if (retryable) maxRetries else 1

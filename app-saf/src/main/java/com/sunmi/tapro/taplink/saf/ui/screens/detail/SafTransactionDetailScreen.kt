@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -64,9 +63,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.sunmi.tapro.taplink.demo.service.PaymentResult
 import com.sunmi.tapro.taplink.demo.service.SafStatusOption
-import com.sunmi.tapro.taplink.demo.service.SafUploadSummary
 import com.sunmi.tapro.taplink.saf.model.MessageAction
 import com.sunmi.tapro.taplink.saf.model.RestaurantPaymentStatus
 import com.sunmi.tapro.taplink.saf.model.RestaurantRelatedTransaction
@@ -141,12 +138,13 @@ fun RestaurantPaymentResultScreen(
             offlineApproved = order?.offlineApproved == true,
         )
     }
+    val hasAmountBreakdown = orderAmountCents != null ||
+        (taxAmountCents ?: 0L) > 0L || (tipAmountCents ?: 0L) > 0L
     val amountCard: @Composable () -> Unit = {
         AmountBreakdownCard(
             orderAmountCents = orderAmountCents,
             taxAmountCents = taxAmountCents,
             tipAmountCents = tipAmountCents,
-            transactionAmountCents = transactionAmountCents,
         )
     }
     val orderCard: @Composable () -> Unit = {
@@ -154,9 +152,21 @@ fun RestaurantPaymentResultScreen(
             OrderDetailsCard(lineSummary = it.lineSummary, saleMode = it.saleMode.displayName)
         }
     }
+    val card = latestResult?.cardInfo
+    val paymentDetails = listOfNotNull(
+        latestResult?.transactionType?.let { "Transaction type" to it },
+        (transaction?.maskedPan ?: card?.maskedPan)?.let { "Card" to it },
+        card?.cardNetworkType?.let { "Payment type" to it },
+        card?.entryMode?.let { "Entry mode" to it },
+        transaction?.authCode?.let { "Authorization code" to it },
+        transaction?.rrn?.let { "RRN" to it },
+        transaction?.batchNo?.let { "Batch" to it.toString() },
+        transaction?.statusDescription?.let { "Status detail" to it },
+        transaction?.lastError?.let { "Last error" to it },
+    ).filter { (_, value) -> value.isNotBlank() }
     val paymentCard: @Composable () -> Unit = {
-        if (transaction != null || latestResult != null) {
-            PaymentDetailsCard(transaction = transaction, result = latestResult)
+        DetailCard("Payment", Icons.Default.CreditCard) {
+            paymentDetails.forEach { (label, value) -> KeyValueRow(label, value) }
         }
     }
     val referenceCard: @Composable () -> Unit = {
@@ -191,7 +201,6 @@ fun RestaurantPaymentResultScreen(
         )
     }
     val hasRelated = !order?.relatedTransactions.isNullOrEmpty()
-    val hasPayment = transaction != null || latestResult != null
 
     val body: @Composable (Modifier) -> Unit = { bodyModifier ->
         Box(modifier = bodyModifier) {
@@ -211,7 +220,7 @@ fun RestaurantPaymentResultScreen(
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         statusCard()
-                        amountCard()
+                        if (hasAmountBreakdown) amountCard()
                         operationCard()
                     }
                     VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -224,7 +233,7 @@ fun RestaurantPaymentResultScreen(
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         orderCard()
-                        paymentCard()
+                        if (paymentDetails.isNotEmpty()) paymentCard()
                         referenceCard()
                         relatedCard()
                     }
@@ -236,9 +245,9 @@ fun RestaurantPaymentResultScreen(
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     item { statusCard() }
-                    item { amountCard() }
+                    if (hasAmountBreakdown) item { amountCard() }
                     if (order != null) item { orderCard() }
-                    if (hasPayment) item { paymentCard() }
+                    if (paymentDetails.isNotEmpty()) item { paymentCard() }
                     item { referenceCard() }
                     if (hasRelated) item { relatedCard() }
                     item { operationCard() }
@@ -365,12 +374,14 @@ private fun TransactionStatusCard(
                 color = presentation.color,
                 textAlign = TextAlign.Center,
             )
-            Text(
-                presentation.description,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            safStatus?.let {
+            presentation.guidance?.let {
+                Text(
+                    it,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            safStatus?.takeIf { orderStatus != null }?.let {
                 // SAF-specific emphasis: offline/pending state shown as a chip.
                 Surface(
                     color = presentation.color.copy(alpha = 0.16f),
@@ -395,22 +406,20 @@ private fun TransactionStatusCard(
                     }
                 }
             }
-            totalAmountCents?.let {
-                Text(
-                    RestaurantAmount.formatCents(it),
-                    style = if (compact) {
-                        MaterialTheme.typography.headlineMedium
-                    } else {
-                        MaterialTheme.typography.displaySmall
-                    },
-                    fontWeight = FontWeight.Bold,
-                )
-                Text(
-                    "Transaction total",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
+            Text(
+                totalAmountCents?.let(RestaurantAmount::formatCents) ?: "Unavailable",
+                style = if (compact) {
+                    MaterialTheme.typography.headlineMedium
+                } else {
+                    MaterialTheme.typography.displaySmall
+                },
+                fontWeight = FontWeight.Bold,
+            )
+            Text(
+                "Transaction total",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
             updatedAt?.let {
                 Text(
                     DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT)
@@ -428,9 +437,8 @@ private fun AmountBreakdownCard(
     orderAmountCents: Long?,
     taxAmountCents: Long?,
     tipAmountCents: Long?,
-    transactionAmountCents: Long?,
 ) {
-    DetailCard("Amount", Icons.Default.Payments) {
+    DetailCard("Amount breakdown", Icons.Default.Payments) {
         orderAmountCents?.let { KeyValueRow("Order amount", RestaurantAmount.formatCents(it)) }
         taxAmountCents?.takeIf { it > 0L }?.let {
             KeyValueRow("Tax", RestaurantAmount.formatCents(it))
@@ -438,12 +446,6 @@ private fun AmountBreakdownCard(
         tipAmountCents?.takeIf { it > 0L }?.let {
             KeyValueRow("Tip", RestaurantAmount.formatCents(it))
         }
-        HorizontalDivider()
-        KeyValueRow(
-            "Total",
-            transactionAmountCents?.let(RestaurantAmount::formatCents) ?: "Unavailable",
-            emphasized = true,
-        )
     }
 }
 
@@ -453,28 +455,8 @@ private fun OrderDetailsCard(
     saleMode: String,
 ) {
     DetailCard("Order", Icons.Default.ReceiptLong) {
-        KeyValueRow("Items", lineSummary.ifBlank { "No item summary" })
+        if (lineSummary.isNotBlank()) KeyValueRow("Items", lineSummary)
         KeyValueRow("Processing route", saleMode)
-    }
-}
-
-@Composable
-private fun PaymentDetailsCard(
-    transaction: SafUploadSummary?,
-    result: PaymentResult?,
-) {
-    val card = result?.cardInfo
-    DetailCard("Payment", Icons.Default.CreditCard) {
-        result?.transactionType?.let { KeyValueRow("Transaction type", it) }
-        (transaction?.maskedPan ?: card?.maskedPan)?.let { KeyValueRow("Card", it) }
-        card?.cardNetworkType?.let { KeyValueRow("Payment type", it) }
-        card?.entryMode?.let { KeyValueRow("Entry mode", it) }
-        transaction?.safStatus?.let { KeyValueRow("SAF status", it.name) }
-        transaction?.authCode?.let { KeyValueRow("Authorization code", it) }
-        transaction?.rrn?.let { KeyValueRow("RRN", it) }
-        transaction?.batchNo?.let { KeyValueRow("Batch", it.toString()) }
-        transaction?.statusDescription?.let { KeyValueRow("Status detail", it) }
-        transaction?.lastError?.let { KeyValueRow("Last error", it) }
     }
 }
 
@@ -535,7 +517,7 @@ private fun OperationCard(
     val isApproved = safStatus == SafStatusOption.APPROVED ||
         (safStatus == null && order?.status == RestaurantPaymentStatus.APPROVED)
     val busy = state.activeOperation != null
-    DetailCard("Available actions", Icons.Default.CloudQueue) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         OperationButton(
             label = "Query",
             operation = SafDetailOperation.QUERY,
@@ -608,7 +590,7 @@ private fun RefundDialog(
             OutlinedTextField(
                 value = amount,
                 onValueChange = { amount = it },
-                label = { Text("Refund amount (USD)") },
+                label = { Text("Amount (USD)") },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                 singleLine = true,
             )
@@ -687,7 +669,6 @@ private fun DetailCard(
 private fun KeyValueRow(
     label: String,
     value: String,
-    emphasized: Boolean = false,
 ) {
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -702,19 +683,15 @@ private fun KeyValueRow(
         Text(
             value,
             modifier = Modifier.weight(0.6f),
-            style = if (emphasized) {
-                MaterialTheme.typography.titleMedium
-            } else {
-                MaterialTheme.typography.bodySmall
-            },
-            fontWeight = if (emphasized) FontWeight.Bold else FontWeight.Medium,
+            style = MaterialTheme.typography.bodySmall,
+            fontWeight = FontWeight.Medium,
         )
     }
 }
 
 private data class TransactionStatusPresentation(
     val title: String,
-    val description: String,
+    val guidance: String?,
     val icon: ImageVector,
     val color: Color,
 )
@@ -727,8 +704,14 @@ private fun transactionStatusPresentation(
 ): TransactionStatusPresentation {
     val normalizedTransactionStatus = transactionStatus?.uppercase()
     val resolved = orderStatus?.displayText()
-        ?: safStatus?.name?.lowercase()?.replaceFirstChar(Char::uppercase)
-        ?: transactionStatus
+        ?: safStatus?.let { "SAF ${it.name}" }
+        ?: when (normalizedTransactionStatus) {
+            "S" -> "Success (S)"
+            "F" -> "Failed (F)"
+            "P", "I" -> "Processing ($normalizedTransactionStatus)"
+            "C" -> "Cancelled (C)"
+            else -> transactionStatus
+        }
         ?: "Status unavailable"
     return when {
         orderStatus == RestaurantPaymentStatus.APPROVED ||
@@ -736,7 +719,7 @@ private fun transactionStatusPresentation(
             normalizedTransactionStatus in setOf("SUCCESS", "S") ->
             TransactionStatusPresentation(
                 resolved,
-                "Payment completed successfully.",
+                null,
                 Icons.Default.CheckCircle,
                 MaterialTheme.colorScheme.primary,
             )
@@ -745,7 +728,7 @@ private fun transactionStatusPresentation(
             normalizedTransactionStatus in setOf("FAILED", "F") ->
             TransactionStatusPresentation(
                 resolved,
-                "The payment was not approved.",
+                null,
                 Icons.Default.Error,
                 MaterialTheme.colorScheme.error,
             )
@@ -759,12 +742,12 @@ private fun transactionStatusPresentation(
         else ->
             TransactionStatusPresentation(
                 resolved,
-                if (orderStatus == RestaurantPaymentStatus.LOCALLY_ACCEPTED ||
-                    safStatus == SafStatusOption.PENDING
+                if (safStatus == SafStatusOption.PENDING &&
+                    orderStatus != RestaurantPaymentStatus.LOCALLY_ACCEPTED
                 ) {
-                    "Locally accepted. Final approval is still pending."
+                    "Final approval is pending."
                 } else {
-                    "The transaction is still being processed."
+                    null
                 },
                 Icons.Default.HourglassTop,
                 MaterialTheme.colorScheme.tertiary,

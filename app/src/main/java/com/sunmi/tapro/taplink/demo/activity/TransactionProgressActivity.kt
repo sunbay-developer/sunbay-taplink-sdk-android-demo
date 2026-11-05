@@ -430,25 +430,18 @@ class TransactionProgressActivity : AppCompatActivity() {
         // Set amount with currency symbol (combined format like "$8.99")
         amountText.text = formatAmountWithCurrency(transaction.amount, transaction.currency)
         
-        // Hide Order ID for Batch Close transactions
-        if (transaction.type == TransactionType.BATCH_CLOSE) {
+        val orderId = transaction.referenceOrderId
+        if (transaction.type == TransactionType.BATCH_CLOSE || orderId.isNullOrBlank()) {
             orderIdLayout.visibility = View.GONE
         } else {
             orderIdLayout.visibility = View.VISIBLE
-            
-            // Set order ID (show "N/A" if empty, truncate if too long)
-            orderIdText.text = if (transaction.referenceOrderId.isNullOrEmpty()) {
-                "N/A"
+            orderIdText.text = if (orderId.length > 25) {
+                "${orderId.take(12)}...${orderId.takeLast(8)}"
             } else {
-                val orderId = transaction.referenceOrderId
-                if (orderId?.length ?: 0 > 25) {
-                    "${orderId?.take(12)}...${orderId?.takeLast(8)}"
-                } else {
-                    orderId ?: "N/A"
-                }
+                orderId
             }
         }
-        
+
         // Set request ID - truncate long IDs for better display
         val requestId = transaction.transactionRequestId
         requestIdText.text = if (requestId.length > 25) {
@@ -609,7 +602,7 @@ class TransactionProgressActivity : AppCompatActivity() {
         progressCard.visibility = View.VISIBLE
         progressIndicator.visibility = View.VISIBLE
         progressStatusText.text = "Initializing"
-        progressMessageText.text = "Preparing transaction..."
+        progressMessageText.visibility = View.GONE
         
         // Hide result card initially
         resultCard.visibility = View.GONE
@@ -876,25 +869,16 @@ class TransactionProgressActivity : AppCompatActivity() {
             // Update status text
             progressStatusText.text = status
             
-            // Update message text (use SDK's eventMsg if available, fallback to status)
-            val displayMessage = if (message.isNotBlank()) {
-                message
-            } else {
-                // Fallback to default messages based on status
-                when (status.uppercase()) {
-                    "PROCESSING" -> "Processing ${transaction.type.name.lowercase()} transaction..."
-                    "WAITING_CARD" -> "Please tap/swipe/insert card, or switch to manual entry."
-                    "WAITING_MANUAL_ENTRY" -> "Please input card number manually on terminal."
-                    "MANUAL_ENTRY_COMPLETED" -> "Manual entry completed, continue processing..."
-                    "WAITING" -> "Waiting for user action..."
-                    "CONNECTING" -> "Connecting to payment terminal..."
-                    "ABORTING" -> "Aborting transaction..."
-                    else -> status
+            val displayMessage = message.takeIf { it.isNotBlank() && !it.equals(status, ignoreCase = true) }
+                ?: when (status.uppercase()) {
+                    "WAITING_CARD" -> "Tap, swipe or insert a card, or switch to manual entry."
+                    "WAITING_MANUAL_ENTRY" -> "Enter the card number on the terminal."
+                    "WAITING" -> "Waiting for user action."
+                    else -> null
                 }
-            }
-
             progressMessageText.text = displayMessage
-            
+            progressMessageText.visibility = if (displayMessage == null) View.GONE else View.VISIBLE
+
             // Update button states based on status
             updateButtonStates(status)
             
@@ -1281,9 +1265,8 @@ class TransactionProgressActivity : AppCompatActivity() {
             val batchInfo = result.batchCloseInfo!!
             
             // Show Batch No in Transaction ID field
-            transactionIdLayout.visibility = View.VISIBLE
             labelTransactionIdText.text = "Batch No"
-            detailTransactionIdText.text = result.batchNo?.toString() ?: "--"
+            showResultField(transactionIdLayout, detailTransactionIdText, result.batchNo?.toString())
             
             // Show Total Count in Auth Code field
             authCodeLayout.visibility = View.VISIBLE
@@ -1291,9 +1274,8 @@ class TransactionProgressActivity : AppCompatActivity() {
             detailAuthCodeText.text = batchInfo.totalCount.toString()
             
             // Show Close Time in Completed field
-            completedTimeLayout.visibility = View.VISIBLE
             labelCompletedTimeText.text = "Close Time"
-            detailCompletedTimeText.text = batchInfo.closeTime ?: "--"
+            showResultField(completedTimeLayout, detailCompletedTimeText, batchInfo.closeTime)
             
             // Show Total Amount
             resultAmountLayout.visibility = View.VISIBLE
@@ -1338,35 +1320,25 @@ class TransactionProgressActivity : AppCompatActivity() {
             return
         }
         
-        // Standard handling for non-Batch Close transactions
-        
-        // Show and populate Transaction ID if available, otherwise show "--"
-        transactionIdLayout.visibility = View.VISIBLE
-        detailTransactionIdText.text = result.transactionId ?: "--"
-        
-        // Show and populate Auth Code if available, otherwise show "--"
-        authCodeLayout.visibility = View.VISIBLE
-        detailAuthCodeText.text = result.authCode ?: "--"
-        
-        // Show and populate Completed Time if available, otherwise show "--"
-        completedTimeLayout.visibility = View.VISIBLE
-        detailCompletedTimeText.text = result.completeTime ?: "--"
-        
-        // Add amount information for relevant transaction types (exclude QUERY)
-        if (transaction.type != TransactionType.QUERY) {
-            resultAmountLayout.visibility = View.VISIBLE
-            result.amount?.transAmount?.let { amount ->
-                detailAmountText.text = formatAmountWithCurrency(amount, transaction.currency)
-            } ?: run {
-                detailAmountText.text = "--"
-            }
-        }
-        
-        // Show and populate Message if available, otherwise show "--"
-        resultMessageLayout.visibility = View.VISIBLE
-        detailMessageText.text = result.message ?: "--"
+        showTransactionResultFields(result, showAmount = transaction.type != TransactionType.QUERY)
     }
-    
+
+    private fun showTransactionResultFields(result: PaymentResult, showAmount: Boolean) {
+        showResultField(transactionIdLayout, detailTransactionIdText, result.transactionId)
+        showResultField(authCodeLayout, detailAuthCodeText, result.authCode)
+        showResultField(completedTimeLayout, detailCompletedTimeText, result.completeTime)
+        val amount = if (showAmount) result.amount?.transAmount else null
+        showResultField(resultAmountLayout, detailAmountText, amount?.let { formatAmountWithCurrency(it, transaction.currency) })
+        showResultField(resultMessageLayout, detailMessageText, result.message)
+        val fields = listOf(transactionIdLayout, authCodeLayout, completedTimeLayout, resultAmountLayout, resultMessageLayout)
+        resultDetailsLayout.visibility = if (fields.any { it.visibility == View.VISIBLE }) View.VISIBLE else View.GONE
+    }
+
+    private fun showResultField(row: View, field: TextView, value: String?) {
+        row.visibility = if (value.isNullOrBlank()) View.GONE else View.VISIBLE
+        field.text = value
+    }
+
     /**
      * Create formatted error details with key-value pairs for failure results
      */
@@ -1374,32 +1346,15 @@ class TransactionProgressActivity : AppCompatActivity() {
         // Show the details container
         resultDetailsLayout.visibility = View.VISIBLE
         
-        // Reset labels to default values
-        labelTransactionIdText.text = "Transaction ID"
-        labelAuthCodeText.text = "Auth Code"
-        labelCompletedTimeText.text = "Completed"
-        labelAmountText.text = "Amount"
-        labelMessageText.text = "Message"
-        
-        // Hide all detail rows initially
         transactionIdLayout.visibility = View.GONE
-        authCodeLayout.visibility = View.GONE
         completedTimeLayout.visibility = View.GONE
         resultAmountLayout.visibility = View.GONE
-        resultMessageLayout.visibility = View.VISIBLE
-        
-        // Show error message
-        detailMessageText.text = errorMessage
-        
-        // Show transaction ID as "--" since it's null for failed transactions
-        transactionIdLayout.visibility = View.VISIBLE
-        detailTransactionIdText.text = "--"
-        
-        // Show auth code as "--" since it's null for failed transactions
-        authCodeLayout.visibility = View.VISIBLE
-        detailAuthCodeText.text = "--"
+        labelAuthCodeText.text = "Error Code"
+        labelMessageText.text = "Message"
+        showResultField(authCodeLayout, detailAuthCodeText, errorCode)
+        showResultField(resultMessageLayout, detailMessageText, errorMessage)
     }
-    
+
     /**
      * Create formatted transaction failure details (code=0 but transactionStatus != SUCCESS)
      */
@@ -1414,33 +1369,9 @@ class TransactionProgressActivity : AppCompatActivity() {
         labelAmountText.text = "Amount"
         labelMessageText.text = "Message"
         
-        // Show all detail rows
-        transactionIdLayout.visibility = View.VISIBLE
-        authCodeLayout.visibility = View.VISIBLE
-        completedTimeLayout.visibility = View.VISIBLE
-        resultAmountLayout.visibility = View.VISIBLE
-        resultMessageLayout.visibility = View.VISIBLE
-        
-        // Show transaction ID (should be null for failed transactions)
-        detailTransactionIdText.text = result.transactionId ?: "--"
-        
-        // Show auth code (should be null for failed transactions)
-        detailAuthCodeText.text = result.authCode ?: "--"
-        
-        // Show completed time (should be null for failed transactions)
-        detailCompletedTimeText.text = result.completeTime ?: "--"
-        
-        // Show amount
-        result.amount?.transAmount?.let { amount ->
-            detailAmountText.text = formatAmountWithCurrency(amount, transaction.currency)
-        } ?: run {
-            detailAmountText.text = "--"
-        }
-        
-        // Show transaction result message (this is the important part for transaction failures)
-        detailMessageText.text = result.message ?: "--"
+        showTransactionResultFields(result, showAmount = true)
     }
-    
+
     /**
      * Create formatted request failure details (code != "100")
      */
@@ -1448,23 +1379,16 @@ class TransactionProgressActivity : AppCompatActivity() {
         // Show the details container
         resultDetailsLayout.visibility = View.VISIBLE
         
-        // Show relevant detail rows
-        transactionIdLayout.visibility = View.VISIBLE
-        authCodeLayout.visibility = View.VISIBLE
         completedTimeLayout.visibility = View.GONE
         resultAmountLayout.visibility = View.GONE
-        resultMessageLayout.visibility = View.VISIBLE
-        
-        // Show code in transaction ID field for request failures
-        detailTransactionIdText.text = "Code: ${result.code}"
-        
-        // Show trace ID in auth code field if available
-        detailAuthCodeText.text = result.traceId ?: "--"
-        
-        // Show error message
-        detailMessageText.text = result.message ?: "--"
+        labelTransactionIdText.text = "Error Code"
+        labelAuthCodeText.text = "Trace ID"
+        labelMessageText.text = "Message"
+        showResultField(transactionIdLayout, detailTransactionIdText, result.code)
+        showResultField(authCodeLayout, detailAuthCodeText, result.traceId)
+        showResultField(resultMessageLayout, detailMessageText, result.message)
     }
-    
+
     /**
      * Create formatted payment error details (SDK PaymentError)
      */
@@ -1472,28 +1396,16 @@ class TransactionProgressActivity : AppCompatActivity() {
         // Show the details container
         resultDetailsLayout.visibility = View.VISIBLE
         
-        // Only show Transaction ID, Error Code, and Message for PaymentError
-        transactionIdLayout.visibility = View.VISIBLE
-        authCodeLayout.visibility = View.VISIBLE
         completedTimeLayout.visibility = View.GONE
         resultAmountLayout.visibility = View.GONE
-        resultMessageLayout.visibility = View.VISIBLE
-        
-        // Set custom labels for PaymentError
         labelTransactionIdText.text = "Transaction ID"
         labelAuthCodeText.text = "Error Code"
         labelMessageText.text = "Message"
-        
-        // Show transaction ID if available, otherwise show "--"
-        detailTransactionIdText.text = transactionId ?: "--"
-        
-        // Show error code
-        detailAuthCodeText.text = errorCode
-        
-        // Show error message
-        detailMessageText.text = errorMessage
+        showResultField(transactionIdLayout, detailTransactionIdText, transactionId)
+        showResultField(authCodeLayout, detailAuthCodeText, errorCode)
+        showResultField(resultMessageLayout, detailMessageText, errorMessage)
     }
-    
+
     /**
      * Append a key-value pair with proper formatting
      */

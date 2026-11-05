@@ -29,6 +29,8 @@ object CloudPreferences {
     private const val KEY_TERMINAL_EVENT_NOTIFY_URL = "terminal_event_notify_url"
     private const val KEY_PUSH_TO_TERMINAL = "push_to_terminal"
 
+    private const val KEY_ALLOW_TIP_ADJUSTMENT = "allow_tip_adjustment"
+
     // --- Dropdown option list keys ---
     private const val KEY_OPTIONS_API_KEY = "options_api_key"
     private const val KEY_OPTIONS_BASE_URL = "options_base_url"
@@ -61,7 +63,8 @@ object CloudPreferences {
         val appId: String = "",
         val notifyUrl: String = DEFAULT_NOTIFY_URL,
         val terminalEventNotifyUrl: String = DEFAULT_TERMINAL_EVENT_NOTIFY_URL,
-        val pushToTerminal: Boolean = true
+        val pushToTerminal: Boolean = true,
+        val allowTipAdjustment: Boolean = true
     )
 
     private fun prefs(context: Context) =
@@ -91,7 +94,8 @@ object CloudPreferences {
             } else {
                 DEFAULT_TERMINAL_EVENT_NOTIFY_URL
             },
-            pushToTerminal = p.getBoolean(KEY_PUSH_TO_TERMINAL, true)
+            pushToTerminal = p.getBoolean(KEY_PUSH_TO_TERMINAL, true),
+            allowTipAdjustment = p.getBoolean(KEY_ALLOW_TIP_ADJUSTMENT, true)
         )
     }
 
@@ -105,6 +109,7 @@ object CloudPreferences {
             putString(KEY_NOTIFY_URL, config.notifyUrl)
             putString(KEY_TERMINAL_EVENT_NOTIFY_URL, config.terminalEventNotifyUrl)
             putBoolean(KEY_PUSH_TO_TERMINAL, config.pushToTerminal)
+            putBoolean(KEY_ALLOW_TIP_ADJUSTMENT, config.allowTipAdjustment)
         }
         // Auto-add current values to their option lists so they appear in dropdowns
         addOptionIfNew(context, KEY_OPTIONS_API_KEY, config.apiKey)

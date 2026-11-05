@@ -7,7 +7,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.ArrowDropDown
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.Warning
@@ -36,7 +35,6 @@ import com.sunmi.tapro.taplink.demo.ui.theme.TaplinkTheme
 import com.sunmi.tapro.taplink.demo.ui.utils.rememberScreenConfig
 import com.sunmi.tapro.taplink.demo.ui.utils.rememberDebouncedClick
 import com.sunmi.tapro.taplink.demo.util.AmountFormatter
-import java.math.BigDecimal
 
 /**
  * MainScreen - Primary screen for the Taplink POS application
@@ -226,7 +224,7 @@ fun MainScreen(
                             .weight(0.4f)
                     ) {
                         Box(modifier = Modifier.weight(1f)) {
-                            EnhancedOrderSummary(
+                            OrderSummary(
                                 orderItems = state.orderItems,
                                 subtotalAmount = state.getItemsSubtotal(),
                                 totalAmount = state.totalAmount,
@@ -247,7 +245,7 @@ fun MainScreen(
                                 onAddCustomAmount = { amount ->
                                     viewModel.handleIntent(MainIntent.AddCustomAmount(amount))
                                 },
-                                modifier = Modifier.fillMaxWidth()
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)
                             )
                         }
                         HorizontalDivider(
@@ -301,7 +299,7 @@ fun MainScreen(
                             modifier = Modifier.fillMaxSize()
                         )
                     }
-                    EnhancedOrderSummary(
+                    OrderSummary(
                         orderItems = state.orderItems,
                         subtotalAmount = state.getItemsSubtotal(),
                         totalAmount = state.totalAmount,
@@ -322,7 +320,7 @@ fun MainScreen(
                         onAddCustomAmount = { amount ->
                             viewModel.handleIntent(MainIntent.AddCustomAmount(amount))
                         },
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)
                     )
                     com.sunmi.tapro.taplink.demo.ui.components.TerminalSelection(
                         enabled = !state.isInitiatingPayment && !state.isAwaitingSecondaryTipSelection
@@ -368,17 +366,10 @@ fun MainScreen(
                                 contentDescription = null,
                                 tint = MaterialTheme.colorScheme.error,
                             )
-                            Column {
-                                Text(
-                                    text = "Offline Transaction Acceptance",
-                                    style = MaterialTheme.typography.headlineSmall,
-                                )
-                                Text(
-                                    text = "Merchant decision required",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
+                            Text(
+                                text = "Accept offline payment?",
+                                style = MaterialTheme.typography.headlineSmall,
+                            )
                         }
                     },
                     text = {
@@ -625,48 +616,6 @@ private fun ModernTopBar(
 }
 
 /**
- * EnhancedOrderSummary - Modern order summary with improved styling
- */
-@Composable
-internal fun EnhancedOrderSummary(
-    orderItems: List<OrderItem>,
-    subtotalAmount: BigDecimal,
-    totalAmount: BigDecimal,
-    additionalAmounts: Map<String, BigDecimal>,
-    isEditingSubtotal: Boolean,
-    onRemoveItem: (OrderItem) -> Unit,
-    onAdditionalAmounts: () -> Unit,
-    onStartEditingSubtotal: () -> Unit,
-    onStopEditingSubtotal: () -> Unit,
-    onAddCustomAmount: (BigDecimal) -> Unit,
-    modifier: Modifier = Modifier
-) {
-    Card(
-        modifier = modifier
-            .padding(horizontal = 12.dp, vertical = 8.dp)
-            .shadow(8.dp, RoundedCornerShape(16.dp)),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surface
-        ),
-        shape = RoundedCornerShape(16.dp)
-    ) {
-        OrderSummary(
-            orderItems = orderItems,
-            subtotalAmount = subtotalAmount,
-            totalAmount = totalAmount,
-            additionalAmounts = additionalAmounts,
-            onRemoveItem = onRemoveItem,
-            onAdditionalAmounts = onAdditionalAmounts,
-            isEditingSubtotal = isEditingSubtotal,
-            onStartEditingSubtotal = onStartEditingSubtotal,
-            onStopEditingSubtotal = onStopEditingSubtotal,
-            onAddCustomAmount = onAddCustomAmount,
-            modifier = Modifier.fillMaxWidth()
-        )
-    }
-}
-
-/**
  * ModernPaymentButton - Single Pay button with dropdown to select payment option.
  * Options are grouped by Card / EBT / QR.
  * In App-to-App Headless mode, QR is hidden and EBT keeps only SNAP/BENEFIT.
@@ -681,8 +630,6 @@ private fun ModernPaymentButton(
     onSelectOption: (PaymentOption) -> Unit
 ) {
     var expanded by remember { mutableStateOf(false) }
-    val groupedOptions = PaymentOption.entries
-        .groupBy { it.group }
 
     Column(
         modifier = Modifier
@@ -751,52 +698,13 @@ private fun ModernPaymentButton(
             }
 
             // Dropdown menu with grouped options
-            DropdownMenu(
+            PaymentOptionMenu(
                 expanded = expanded,
-                onDismissRequest = { expanded = false },
+                selectedOption = selectedOption,
+                onDismiss = { expanded = false },
+                onSelect = onSelectOption,
                 modifier = Modifier.align(Alignment.TopEnd)
-            ) {
-                var isFirstGroup = true
-                groupedOptions.forEach { (group, options) ->
-                    if (!isFirstGroup) {
-                        HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
-                    }
-                    isFirstGroup = false
-
-                    // Group header
-                    Text(
-                        text = group,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
-                    )
-
-                    options.forEach { option ->
-                        DropdownMenuItem(
-                            text = {
-                                Text(
-                                    text = option.label,
-                                    fontWeight = if (option == selectedOption) FontWeight.Bold else FontWeight.Normal
-                                )
-                            },
-                            onClick = rememberDebouncedClick {
-                                onSelectOption(option)
-                                expanded = false
-                            },
-                            leadingIcon = if (option == selectedOption) {
-                                {
-                                    Icon(
-                                        imageVector = Icons.Default.Check,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                }
-                            } else null
-                        )
-                    }
-                }
-            }
+            )
         }
     }
 }

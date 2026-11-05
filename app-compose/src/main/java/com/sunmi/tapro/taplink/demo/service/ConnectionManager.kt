@@ -68,7 +68,8 @@ class ConnectionManager(
      * async SDK callbacks (e.g. LAN WebSocket close arriving after we have already
      * switched to Cloud) from overwriting a newer connection state.
      */
-    private var connectionGeneration = 0
+    internal var connectionGeneration = 0
+        private set
     
     /**
      * Connect to payment terminal
@@ -452,6 +453,7 @@ class ConnectionManager(
             paymentService.setNotifyUrl(cloudConfig.notifyUrl)
             paymentService.setTerminalEventNotifyUrl(cloudConfig.terminalEventNotifyUrl)
             paymentService.setPushToTerminal(cloudConfig.pushToTerminal)
+            paymentService.setAllowTipAdjustment(cloudConfig.allowTipAdjustment)
             val printReceipt = ConnectionPreferences.getPrintReceipt(context)
             paymentService.setPrintReceipt(printReceipt.name)
             val tipConfig = TipConfigPreferences.getConfig(context)

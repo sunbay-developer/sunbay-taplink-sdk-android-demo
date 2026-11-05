@@ -32,7 +32,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -58,6 +57,7 @@ fun MessageCard(
     onAction: (MessageAction) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val actions = message.actions.filterNot { it == MessageAction.DISMISS }
     val typeConfig = getMessageTypeConfig(message.type)
     val dialogSurface = if (isSystemInDarkTheme()) Color(0xFF202124) else Color.White
 
@@ -111,14 +111,11 @@ fun MessageCard(
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f)
                     )
 
                     IconButton(
-                        onClick = rememberDebouncedClick(onClick = onDismiss),
-                        modifier = Modifier.size(32.dp)
+                        onClick = rememberDebouncedClick(onClick = onDismiss)
                     ) {
                         Icon(
                             Icons.Default.Close,
@@ -141,7 +138,7 @@ fun MessageCard(
                     )
                 }
 
-                if (message.actions.isNotEmpty()) {
+                if (actions.isNotEmpty()) {
                     Spacer(modifier = Modifier.height(12.dp))
                     Row(
                         modifier = Modifier
@@ -149,8 +146,8 @@ fun MessageCard(
                             .padding(start = 48.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)
                     ) {
-                        message.actions.forEach { action ->
-                            MessageActionButton(action, typeConfig, onDismiss, onAction)
+                        actions.forEach { action ->
+                            MessageActionButton(action, typeConfig, onAction)
                         }
                     }
                 }
@@ -163,21 +160,10 @@ fun MessageCard(
 private fun MessageActionButton(
     action: MessageAction,
     typeConfig: MessageTypeConfig,
-    onDismiss: () -> Unit,
     onAction: (MessageAction) -> Unit
 ) {
     when (action) {
-        MessageAction.DISMISS -> TextButton(
-            onClick = rememberDebouncedClick(onClick = onDismiss),
-            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
-        ) {
-            Text(
-                "Dismiss",
-                style = MaterialTheme.typography.labelLarge,
-                color = typeConfig.accentColor,
-                fontWeight = FontWeight.SemiBold
-            )
-        }
+        MessageAction.DISMISS -> Unit // The close button dismisses the message.
         MessageAction.RETRY -> Button(
             onClick = rememberDebouncedClick { onAction(action) },
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),

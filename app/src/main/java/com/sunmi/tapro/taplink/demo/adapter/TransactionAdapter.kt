@@ -97,14 +97,12 @@ class TransactionAdapter(
         holder.amountText.text = String.format("$%,.2f", displayAmount)
         
         // Set order ID - truncate long order IDs for better display
-        val orderId = transaction.referenceOrderId ?: "N/A"
-        val displayOrderId = if (orderId != "N/A" && orderId.length > 20) {
-            "Order: ${orderId.take(8)}...${orderId.takeLast(6)}"
-        } else {
-            "Order: $orderId"
+        val orderId = transaction.referenceOrderId
+        holder.orderIdText.visibility = if (orderId.isNullOrBlank()) View.INVISIBLE else View.VISIBLE
+        holder.orderIdText.text = orderId?.let {
+            if (it.length > 20) "Order: ${it.take(8)}...${it.takeLast(6)}" else "Order: $it"
         }
-        holder.orderIdText.text = displayOrderId
-        
+
         // Set transaction time
         holder.transactionTimeText.text = dateFormat.format(Date(transaction.timestamp))
         

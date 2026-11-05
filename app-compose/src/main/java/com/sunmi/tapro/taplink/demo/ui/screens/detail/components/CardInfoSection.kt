@@ -8,12 +8,9 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
@@ -44,125 +41,67 @@ fun CardInfoSection(
     onToggleExpanded: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    // Only render if card info is available
     val cardInfo = transaction.cardInfo ?: return
-    
+    val summary = listOf(
+        "Card Number" to cardInfo.maskedPan,
+        "Card Brand" to cardInfo.paymentMethodId
+    )
+    val details = listOf(
+        "Card Network Type" to cardInfo.cardNetworkType,
+        "Cardholder" to cardInfo.cardholderName,
+        "Expiry" to cardInfo.expiryDate,
+        "Entry Mode" to cardInfo.entryMode,
+        "Auth Method" to cardInfo.authenticationMethod,
+        "Issuer" to cardInfo.issuerBank
+    )
+    val hasDetails = details.any { !it.second.isNullOrBlank() }
+    if (!hasDetails && summary.all { it.second.isNullOrBlank() }) return
+
     Card(
-        modifier = modifier
-            .fillMaxWidth()
-            .clickable { onToggleExpanded() },
+        modifier = modifier.fillMaxWidth().then(
+            if (hasDetails) Modifier.clickable(onClick = onToggleExpanded) else Modifier
+        ),
         shape = MaterialTheme.shapes.medium,
         elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surface
-        )
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp)
+            modifier = Modifier.fillMaxWidth().padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            // Header with expand/collapse icon - Toast POS style
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "Card Details",
+                    text = "Card details",
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.SemiBold,
-                    fontSize = 12.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                
-                Icon(
-                    imageVector = if (isExpanded) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown,
-                    contentDescription = if (isExpanded) "Collapse" else "Expand",
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(20.dp)
-                )
+                if (hasDetails) {
+                    Icon(
+                        imageVector = if (isExpanded) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown,
+                        contentDescription = if (isExpanded) "Collapse" else "Expand",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
             }
-            
-            Spacer(modifier = Modifier.height(12.dp))
-            
-            // Always show: Masked PAN (Card Number)
-            cardInfo.maskedPan?.let {
-                CardDetailRow(
-                    label = "Card Number",
-                    value = it
-                )
-                Spacer(modifier = Modifier.height(6.dp))
+            summary.forEach { (label, value) ->
+                if (!value.isNullOrBlank()) CardDetailRow(label = label, value = value)
             }
-            
-            // Always show: Payment Method ID (Card Brand)
-            cardInfo.paymentMethodId?.let {
-                CardDetailRow(
-                    label = "Card Brand",
-                    value = it
-                )
-            }
-            
-            // Expanded content with animation (200ms)
-            AnimatedVisibility(
-                visible = isExpanded,
-                enter = expandVertically(animationSpec = tween(200)),
-                exit = shrinkVertically(animationSpec = tween(200))
-            ) {
-                Column {
-                    Spacer(modifier = Modifier.height(6.dp))
-                    
-                    // Card Network Type
-                    cardInfo.cardNetworkType?.let {
-                        CardDetailRow(
-                            label = "Card Network Type",
-                            value = it
-                        )
-                        Spacer(modifier = Modifier.height(6.dp))
-                    }
-                    
-                    // Cardholder Name
-                    cardInfo.cardholderName?.let {
-                        CardDetailRow(
-                            label = "Cardholder",
-                            value = it.trim()
-                        )
-                        Spacer(modifier = Modifier.height(6.dp))
-                    }
-                    
-                    // Expiry Date
-                    cardInfo.expiryDate?.let {
-                        CardDetailRow(
-                            label = "Expiry",
-                            value = it
-                        )
-                        Spacer(modifier = Modifier.height(6.dp))
-                    }
-                    
-                    // Entry Mode
-                    cardInfo.entryMode?.let {
-                        CardDetailRow(
-                            label = "Entry Mode",
-                            value = it
-                        )
-                        Spacer(modifier = Modifier.height(6.dp))
-                    }
-                    
-                    // Authentication Method
-                    cardInfo.authenticationMethod?.let {
-                        CardDetailRow(
-                            label = "Auth Method",
-                            value = it
-                        )
-                        Spacer(modifier = Modifier.height(6.dp))
-                    }
-                    
-                    // Issuer Bank
-                    cardInfo.issuerBank?.let {
-                        CardDetailRow(
-                            label = "Issuer",
-                            value = it
-                        )
+            if (hasDetails) {
+                AnimatedVisibility(
+                    visible = isExpanded,
+                    enter = expandVertically(animationSpec = tween(200)),
+                    exit = shrinkVertically(animationSpec = tween(200))
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        details.forEach { (label, value) ->
+                            if (!value.isNullOrBlank()) CardDetailRow(label = label, value = value.trim())
+                        }
                     }
                 }
             }

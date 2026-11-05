@@ -163,17 +163,8 @@ fun OrderCard(
                         color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
                     )
                     
-                    Spacer(modifier = Modifier.height(12.dp))
-                    
-                    Text(
-                        text = "Transactions",
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    
                     Spacer(modifier = Modifier.height(8.dp))
-                    
+
                     // List all transactions
                     orderGroup.transactions.forEachIndexed { index, transaction ->
                         TransactionRow(

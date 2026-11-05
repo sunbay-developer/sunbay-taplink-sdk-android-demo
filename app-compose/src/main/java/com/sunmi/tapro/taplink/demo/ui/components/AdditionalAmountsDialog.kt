@@ -2,8 +2,6 @@ package com.sunmi.tapro.taplink.demo.ui.components
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AttachMoney
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -33,10 +31,6 @@ fun AdditionalAmountsDialog(
     PosDialog(
         onDismissRequest = onDismiss,
         title = "Additional Amounts",
-        subtitle = "Add optional fees to this transaction",
-        icon = Icons.Default.AttachMoney,
-        iconTint = MaterialTheme.colorScheme.primary,
-        iconBackgroundColor = MaterialTheme.colorScheme.primaryContainer,
         confirmText = "Apply",
         onConfirm = {
             val amounts = mutableMapOf<String, BigDecimal>()
