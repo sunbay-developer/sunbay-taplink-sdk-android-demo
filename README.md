@@ -475,7 +475,7 @@ This checkout uses the maintainer-supplied local SDK AAR at
 `lib_taplink_sdk/lib_taplink_sdk-debug.aar`, exported by the `:lib_taplink_sdk`
 wrapper through `:lib_service`. The version catalog's `1.1.1-SNAPSHOT` entry is
 not the dependency selected by this wrapper. Replace the AAR only with the
-maintainer's matching build; the SAF contract is still marked unreleased.
+maintainer's matching build. SAF requires Tapro v1.0.6 or later on the payment terminal.
 
 The integration reference is the paired [English SAF guide](../sunbay-open-docs/src/content/en/sdk/client-side/android/android-saf.mdx)
 and [Chinese SAF guide](../sunbay-open-docs/src/content/zh/sdk/client-side/android/android-saf.mdx).
