@@ -281,8 +281,8 @@ app, not by the TapLink protocol — see
 `DisplayManager` wait sequence, Compose-inside-`Presentation` setup and
 lifecycle rules.
 
-For local connections, **Allow tip adjustment on Sale** is available in the tip settings of
-`app-compose` and `app-saf`, and on the connection page of the legacy `app`.
+For local connections, open **Settings → Tip → Allow tip adjustment on Sale** in
+`app-compose` or `app-saf`. In the legacy `app`, use **Connection → Tip → Allow tip adjustment on Sale**.
 It defaults to off and is saved immediately for the next Sale. Both ordinary and SAF
 Sale requests send the saved boolean in `tipConfig.allowTipAdjustment`. The switch
 works independently of tip collection, including when `amount.tipAmount` is already

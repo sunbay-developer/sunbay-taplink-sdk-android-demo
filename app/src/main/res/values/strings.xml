@@ -12,6 +12,7 @@
     <!-- Connection Settings Page -->
     <string name="connection_settings_title">Connection Settings</string>
 
+    <string name="tip_settings_title">Tip</string>
     <string name="allow_tip_adjustment_on_sale">Allow tip adjustment on Sale</string>
 
     <!-- Connection Modes -->

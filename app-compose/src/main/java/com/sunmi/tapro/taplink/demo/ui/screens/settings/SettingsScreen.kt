@@ -10,6 +10,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Calculate
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Tune
@@ -43,7 +44,8 @@ import com.sunmi.tapro.taplink.demo.ui.utils.rememberScreenConfig
 private enum class SettingsSection {
     CONNECTION,
     PROFILE,
-    TRANSACTION_AMOUNT,
+    TIP,
+    TAX,
     PARAMETERS,
     DIAGNOSTICS,
     SAF
@@ -150,10 +152,11 @@ fun SettingsScreen(
                                 state = state,
                                 onIntent = onIntent
                             )
-                            SettingsSection.TRANSACTION_AMOUNT -> TransactionAmountSectionContent(
+                            SettingsSection.TIP -> TipConfigSectionContent(
                                 state = state,
                                 onIntent = onIntent
                             )
+                            SettingsSection.TAX -> TaxConfigSectionContent(state, onIntent)
                             SettingsSection.PARAMETERS -> ParameterConfigurationSectionContent(
                                 state = state,
                                 onIntent = onIntent
@@ -214,7 +217,8 @@ fun SettingsScreen(
 private fun getSectionName(section: SettingsSection): String = when (section) {
     SettingsSection.CONNECTION -> "Connection"
     SettingsSection.PROFILE -> "Terminal Profile"
-    SettingsSection.TRANSACTION_AMOUNT -> "Tips and Tax"
+    SettingsSection.TIP -> "Tip"
+    SettingsSection.TAX -> "Tax"
     SettingsSection.PARAMETERS -> "Receipts, Signature and Staff"
     SettingsSection.DIAGNOSTICS -> "Diagnostics"
     SettingsSection.SAF -> "Store-and-Forward"
@@ -223,7 +227,8 @@ private fun getSectionName(section: SettingsSection): String = when (section) {
 private fun getSectionIcon(section: SettingsSection): ImageVector = when (section) {
     SettingsSection.CONNECTION -> Icons.Default.Wifi
     SettingsSection.PROFILE -> Icons.Default.Person
-    SettingsSection.TRANSACTION_AMOUNT -> Icons.Default.Add
+    SettingsSection.TIP -> Icons.Default.Add
+    SettingsSection.TAX -> Icons.Default.Calculate
     SettingsSection.PARAMETERS -> Icons.Default.Tune
     SettingsSection.DIAGNOSTICS -> Icons.Default.Info
     SettingsSection.SAF -> Icons.Default.CloudUpload
@@ -454,7 +459,8 @@ private fun PortraitSettingsDetail(
             when (section) {
                 SettingsSection.CONNECTION -> ConnectionSectionContent(state, onIntent)
                 SettingsSection.PROFILE -> ProfileSectionContent(state, onIntent)
-                SettingsSection.TRANSACTION_AMOUNT -> TransactionAmountSectionContent(state, onIntent)
+                SettingsSection.TIP -> TipConfigSectionContent(state, onIntent)
+                SettingsSection.TAX -> TaxConfigSectionContent(state, onIntent)
                 SettingsSection.PARAMETERS -> ParameterConfigurationSectionContent(state, onIntent)
                 SettingsSection.DIAGNOSTICS -> CheckSectionContent()
                 SettingsSection.SAF -> SafManagementShortcut(onNavigateToSaf)

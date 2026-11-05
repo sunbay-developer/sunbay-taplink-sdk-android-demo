@@ -43,18 +43,6 @@ internal fun getSignatureModeLabel(option: SignatureMode): String = when (option
 // ─── Section content composables ──────────────────────────────────────────────
 
 @Composable
-internal fun TransactionAmountSectionContent(
-    state: SettingsState,
-    onIntent: (SettingsIntent) -> Unit
-) {
-    TipConfigSectionContent(state = state, onIntent = onIntent)
-    Spacer(modifier = Modifier.height(16.dp))
-    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-    Spacer(modifier = Modifier.height(16.dp))
-    TaxConfigSectionContent(state = state, onIntent = onIntent)
-}
-
-@Composable
 internal fun ParameterConfigurationSectionContent(
     state: SettingsState,
     onIntent: (SettingsIntent) -> Unit
@@ -214,7 +202,7 @@ private fun SignatureSectionContent(
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun TipConfigSectionContent(
+internal fun TipConfigSectionContent(
     state: SettingsState,
     onIntent: (SettingsIntent) -> Unit
 ) {

@@ -80,6 +80,7 @@ class ConnectionActivity : AppCompatActivity() {
     private lateinit var cloudNotifyUrlInput: EditText
     
     // Print receipt configuration
+    private lateinit var layoutTipConfig: CardView
     private lateinit var allowTipAdjustmentSwitch: Switch
     private lateinit var spinnerPrintReceipt: Spinner
     
@@ -193,6 +194,7 @@ class ConnectionActivity : AppCompatActivity() {
         cloudNotifyUrlInput = findViewById(R.id.et_cloud_notify_url)
         
         // Print receipt configuration
+        layoutTipConfig = findViewById(R.id.layout_tip_config)
         allowTipAdjustmentSwitch = findViewById(R.id.switch_allow_tip_adjustment)
         spinnerPrintReceipt = findViewById(R.id.spinner_print_receipt)
         
@@ -644,7 +646,7 @@ class ConnectionActivity : AppCompatActivity() {
      * Show corresponding configuration area
      */
     private fun showConfigArea(mode: ConnectionPreferences.ConnectionMode) {
-        allowTipAdjustmentSwitch.visibility =
+        layoutTipConfig.visibility =
             if (mode == ConnectionPreferences.ConnectionMode.CLOUD) View.GONE else View.VISIBLE
         layoutCableConfig.visibility = if (mode == ConnectionPreferences.ConnectionMode.CABLE) View.VISIBLE else View.GONE
         layoutLanConfig.visibility = if (mode == ConnectionPreferences.ConnectionMode.LAN) View.VISIBLE else View.GONE
