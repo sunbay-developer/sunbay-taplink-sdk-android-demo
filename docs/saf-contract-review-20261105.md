@@ -31,3 +31,32 @@
 72 JVM tests passed (lib_service 32, app-compose 19, app-saf 21), zero failures/errors/skips. All three Debug APKs assembled against the provided AAR. Tests cover state mapping, persistence/action eligibility, confirmed-state merge and callback-generation cancellation. Read-only peer review checked the affected call sites. Logs: `/tmp/saf-doc-demo-review-20261105/`.
 
 Device checks remain: AUTO final notification while details are open; original-ID query after local deletion; local VOID followed by query; mixed upload outcomes; 317 recovery across disconnect/reconnect; real batch cleanup failure. No device transaction, publication or push was performed.
+
+## Follow-up: final notification status display
+
+A reported `SAF_FINAL_RESULT` had already updated the transaction cache to `SUCCESS`,
+while the UI still rendered the raw `SAF APPROVED` badge and offline icon. Detail rendering
+also preferred an earlier query snapshot, and a delayed pending-list response could write
+its unmerged item back into the detail state.
+
+- Recent Checks, SAF transaction rows and details now share one status presentation rule.
+  Final `SUCCESS` displays **Approved online**; final `FAILED` displays **Declined**.
+  Their active SAF badges/offline icons are hidden. Raw SDK fields remain unchanged.
+- Confirmed local acceptance and local VOID retain their respective SAF badges and actions.
+  Explicit local acceptance takes priority over an earlier unknown/processing order state.
+- Final repository snapshots supply status, amounts and references. Original-query metadata
+  such as transaction type, card network and entry mode remains visible; related-operation
+  metadata is kept separate from the original transaction display.
+- Delayed pending lookups use the merged repository entry, preserving a known final result.
+  Upload and refund/void eligibility use the same resolved status as the visible title.
+- Coordinator logs explicitly name both `transactionStatus` and `safStatus`.
+
+Validation: `:app-saf:testDebugUnitTest` passed **37 tests**, zero failures/errors/skips;
+`:app-saf:assembleDebug` succeeded. Eight new cases cover final success/decline, stale pending
+after restart, old query snapshots, local acceptance/void, recovered local acceptance after
+an unknown callback, retained original-query metadata, and online void after SAF upload.
+Log: `/tmp/saf-final-status-review-20261105.log`. Device UI replay remains pending.
+
+中文说明：收到上传最终成功后，列表和详情显示“Approved online”，隐藏待处理 SAF 标记和离线图标；
+最终失败显示“Declined”。原始接口字段保留。旧 Pending/Query 快照保留已确认结果，
+本地受理与本地撤销仍使用对应 SAF 展示。37 项 JVM 测试与 Debug APK 构建通过，待真机复测。

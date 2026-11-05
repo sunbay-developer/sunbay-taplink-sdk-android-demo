@@ -105,8 +105,11 @@ class SafTransactionDetailViewModel(
             pageSize = PAGE_SIZE,
             callback = safCallback(generation) { page ->
                 transactionRepository.cachePendingTransactions(page.items)
+                val cached = transactionRepository.getSafTransaction(transactionRequestId)
                 val transaction = page.items.firstOrNull {
                     it.transactionRequestId == transactionRequestId
+                }?.let { cached ?: it } ?: cached?.takeIf {
+                    it.isFinal || it.safStatus == SafStatusOption.VOIDED
                 }
                 val hasNextPage = page.pageNo * page.pageSize < page.totalCount
                 if (transaction == null && hasNextPage) {
@@ -431,7 +434,7 @@ class SafTransactionDetailViewModel(
     }
 
     private fun requireTransaction(): SafUploadSummary? =
-        _state.value.transaction.also {
+        transactionRepository.getSafTransaction(transactionRequestId).also {
             if (it == null) {
                 showValidation("Transaction", "The selected SAF transaction is unavailable.")
             }

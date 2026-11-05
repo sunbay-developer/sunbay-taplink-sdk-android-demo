@@ -4,6 +4,9 @@ import com.sunmi.tapro.taplink.demo.service.PaymentResult
 import com.sunmi.tapro.taplink.demo.service.SafUploadSummary
 import com.sunmi.tapro.taplink.saf.model.Message
 import com.sunmi.tapro.taplink.saf.model.RestaurantOrderRecord
+import com.sunmi.tapro.taplink.saf.model.RestaurantPaymentStatus
+import com.sunmi.tapro.taplink.saf.model.RestaurantStatusDisplay
+import com.sunmi.tapro.taplink.saf.model.restaurantStatusDisplay
 
 enum class SafDetailOperation {
     QUERY,
@@ -20,12 +23,26 @@ data class SafTransactionDetailState(
     val message: Message? = null,
 )
 
+/** Keep original-query metadata that the SAF summary does not contain. */
+val SafTransactionDetailState.originalPaymentMetadata: PaymentResult?
+    get() = latestPaymentResult?.takeIf {
+        val originalId = transaction?.transactionRequestId ?: restaurantOrder?.transactionRequestId
+        originalId == null || it.transactionRequestId.isNullOrBlank() || it.transactionRequestId == originalId
+    }
+
+/** Final status, amounts and references come from the merged repository snapshot. */
+val SafTransactionDetailState.displayPaymentResult: PaymentResult?
+    get() = originalPaymentMetadata.takeUnless { transaction?.isFinal == true }
+
+val SafTransactionDetailState.statusDisplay: RestaurantStatusDisplay
+    get() = restaurantStatusDisplay(
+        restaurantOrder?.status,
+        transaction?.safStatus ?: restaurantOrder?.safStatus,
+        transaction?.transactionStatus ?: displayPaymentResult?.transactionStatus,
+    )
+
 val SafTransactionDetailState.isPendingSaf: Boolean
-    get() = transaction?.isPending ?: (restaurantOrder?.status ==
-        com.sunmi.tapro.taplink.saf.model.RestaurantPaymentStatus.LOCALLY_ACCEPTED)
+    get() = statusDisplay.status == RestaurantPaymentStatus.LOCALLY_ACCEPTED
 
 val SafTransactionDetailState.isApprovedTransaction: Boolean
-    get() = transaction?.let {
-        it.safStatus != com.sunmi.tapro.taplink.demo.service.SafStatusOption.VOIDED &&
-            it.transactionStatus in setOf("SUCCESS", "S")
-    } ?: (restaurantOrder?.status == com.sunmi.tapro.taplink.saf.model.RestaurantPaymentStatus.APPROVED)
+    get() = statusDisplay.status == RestaurantPaymentStatus.APPROVED

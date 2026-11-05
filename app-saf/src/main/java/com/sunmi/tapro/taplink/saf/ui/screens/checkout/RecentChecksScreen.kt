@@ -71,7 +71,7 @@ import com.sunmi.tapro.taplink.saf.model.MessageAction
 import com.sunmi.tapro.taplink.saf.model.RestaurantOrderRecord
 import com.sunmi.tapro.taplink.saf.model.RestaurantPaymentStatus
 import com.sunmi.tapro.taplink.saf.model.RestaurantRelatedTransactionType
-import com.sunmi.tapro.taplink.saf.model.displayText
+import com.sunmi.tapro.taplink.saf.model.restaurantStatusDisplay
 import com.sunmi.tapro.taplink.saf.ui.components.MessageCard
 import com.sunmi.tapro.taplink.saf.ui.utils.rememberScreenConfig
 import com.sunmi.tapro.taplink.saf.util.AmountFormatter
@@ -459,7 +459,8 @@ private fun RecentCheckCard(
     onClick: () -> Unit,
 ) {
     val relatedTransactions = order.relatedTransactions.orEmpty()
-    val statusColor = when (order.status) {
+    val display = restaurantStatusDisplay(order.status, order.safStatus)
+    val statusColor = when (display.status) {
         RestaurantPaymentStatus.APPROVED -> MaterialTheme.colorScheme.primary
         RestaurantPaymentStatus.DECLINED,
         RestaurantPaymentStatus.CANCELLED,
@@ -527,7 +528,7 @@ private fun RecentCheckCard(
                     shape = RoundedCornerShape(50),
                 ) {
                     Text(
-                        order.status.displayText(),
+                        display.title,
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.SemiBold,
@@ -553,7 +554,7 @@ private fun RecentCheckCard(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            order.safStatus?.let {
+            display.safBadge?.let {
                 Surface(
                     color = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.14f),
                     contentColor = MaterialTheme.colorScheme.tertiary,

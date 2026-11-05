@@ -47,7 +47,7 @@ class SafResultCoordinator(
         TLog.Log(
             TAG,
             "SAF result received: type=$type, requestId=${result.transactionRequestId}, " +
-                "status=${result.safStatus}",
+                "transactionStatus=${result.transactionStatus}, safStatus=${result.safStatus}",
         )
     }
 

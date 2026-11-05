@@ -67,6 +67,8 @@ import com.sunmi.tapro.taplink.demo.service.SafStatusOption
 import com.sunmi.tapro.taplink.saf.model.MessageAction
 import com.sunmi.tapro.taplink.saf.model.RestaurantPaymentStatus
 import com.sunmi.tapro.taplink.saf.model.RestaurantRelatedTransaction
+import com.sunmi.tapro.taplink.saf.model.RestaurantStatusDisplay
+import com.sunmi.tapro.taplink.saf.model.restaurantStatusDisplay
 import com.sunmi.tapro.taplink.saf.model.displayText
 import com.sunmi.tapro.taplink.saf.model.dollarsToCentsExactOrNull
 import com.sunmi.tapro.taplink.saf.model.resolvedBaseAmount
@@ -104,7 +106,7 @@ fun RestaurantPaymentResultScreen(
     var showVoidConfirmation by remember { mutableStateOf(false) }
     val order = state.restaurantOrder
     val transaction = state.transaction
-    val latestResult = state.latestPaymentResult
+    val latestResult = state.displayPaymentResult
     val latestAmounts = latestResult?.amount?.toRestaurantPaymentAmounts(latestResult.tipAmount)
     val orderAmountCents = latestAmounts?.orderAmountCents
         ?: transaction?.resolvedBaseAmount()?.toLong()
@@ -149,9 +151,10 @@ fun RestaurantPaymentResultScreen(
             OrderDetailsCard(lineSummary = it.lineSummary, saleMode = it.saleMode.displayName)
         }
     }
-    val card = latestResult?.cardInfo
+    val metadata = state.originalPaymentMetadata
+    val card = metadata?.cardInfo
     val paymentDetails = listOfNotNull(
-        latestResult?.transactionType?.let { "Transaction type" to it },
+        metadata?.transactionType?.let { "Transaction type" to it },
         (transaction?.maskedPan ?: card?.maskedPan)?.let { "Card" to it },
         card?.cardNetworkType?.let { "Payment type" to it },
         card?.entryMode?.let { "Entry mode" to it },
@@ -342,7 +345,8 @@ private fun TransactionStatusCard(
     compact: Boolean = false,
     offlineApproved: Boolean = false,
 ) {
-    val presentation = transactionStatusPresentation(orderStatus, safStatus, transactionStatus)
+    val display = restaurantStatusDisplay(orderStatus, safStatus, transactionStatus)
+    val presentation = transactionStatusPresentation(display)
     Card(
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(
@@ -377,7 +381,7 @@ private fun TransactionStatusCard(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            safStatus?.takeIf { orderStatus != null }?.let {
+            display.safBadge?.let {
                 // SAF-specific emphasis: offline/pending state shown as a chip.
                 Surface(
                     color = presentation.color.copy(alpha = 0.16f),
@@ -452,7 +456,7 @@ private fun OrderDetailsCard(
 ) {
     DetailCard("Order", Icons.Default.ReceiptLong) {
         if (lineSummary.isNotBlank()) KeyValueRow("Items", lineSummary)
-        KeyValueRow("Processing route", saleMode)
+        KeyValueRow("Requested route", saleMode)
     }
 }
 
@@ -692,58 +696,14 @@ private data class TransactionStatusPresentation(
 )
 
 @Composable
-private fun transactionStatusPresentation(
-    orderStatus: RestaurantPaymentStatus?,
-    safStatus: SafStatusOption?,
-    transactionStatus: String?,
-): TransactionStatusPresentation {
-    val normalizedTransactionStatus = transactionStatus?.uppercase()
-    val resolved = orderStatus?.displayText()
-        ?: safStatus?.let { "SAF ${it.name}" }
-        ?: when (normalizedTransactionStatus) {
-            "S" -> "Success (S)"
-            "F" -> "Failed (F)"
-            "P", "I" -> "Processing ($normalizedTransactionStatus)"
-            "C" -> "Cancelled (C)"
-            else -> transactionStatus
-        }
-        ?: "Status unavailable"
-    return when {
-        orderStatus == RestaurantPaymentStatus.APPROVED ||
-            normalizedTransactionStatus in setOf("SUCCESS", "S") ->
-            TransactionStatusPresentation(
-                resolved,
-                null,
-                Icons.Default.CheckCircle,
-                MaterialTheme.colorScheme.primary,
-            )
-        orderStatus == RestaurantPaymentStatus.DECLINED ||
-            normalizedTransactionStatus in setOf("FAILED", "F") ->
-            TransactionStatusPresentation(
-                resolved,
-                null,
-                Icons.Default.Error,
-                MaterialTheme.colorScheme.error,
-            )
-        orderStatus == RestaurantPaymentStatus.NEEDS_REVIEW ->
-            TransactionStatusPresentation(
-                resolved,
-                "Query this request before attempting another payment.",
-                Icons.Default.Error,
-                MaterialTheme.colorScheme.error,
-            )
-        else ->
-            TransactionStatusPresentation(
-                resolved,
-                if (safStatus == SafStatusOption.APPROVED &&
-                    orderStatus != RestaurantPaymentStatus.LOCALLY_ACCEPTED
-                ) {
-                    "Final approval is pending."
-                } else {
-                    null
-                },
-                Icons.Default.HourglassTop,
-                MaterialTheme.colorScheme.tertiary,
-            )
+private fun transactionStatusPresentation(display: RestaurantStatusDisplay): TransactionStatusPresentation {
+    val (icon, color) = when (display.status) {
+        RestaurantPaymentStatus.APPROVED -> Icons.Default.CheckCircle to MaterialTheme.colorScheme.primary
+        RestaurantPaymentStatus.DECLINED,
+        RestaurantPaymentStatus.CANCELLED,
+        RestaurantPaymentStatus.VOIDED,
+        RestaurantPaymentStatus.NEEDS_REVIEW -> Icons.Default.Error to MaterialTheme.colorScheme.error
+        else -> Icons.Default.HourglassTop to MaterialTheme.colorScheme.tertiary
     }
+    return TransactionStatusPresentation(display.title, display.guidance, icon, color)
 }

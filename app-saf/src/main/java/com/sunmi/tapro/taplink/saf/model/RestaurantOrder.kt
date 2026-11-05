@@ -64,7 +64,7 @@ fun RestaurantPaymentStatus.displayText(): String = when (this) {
     RestaurantPaymentStatus.READY -> "Ready"
     RestaurantPaymentStatus.PROCESSING -> "Processing"
     RestaurantPaymentStatus.LOCALLY_ACCEPTED -> "Locally accepted — pending final approval"
-    RestaurantPaymentStatus.APPROVED -> "Approved"
+    RestaurantPaymentStatus.APPROVED -> "Approved online"
     RestaurantPaymentStatus.DECLINED -> "Declined"
     RestaurantPaymentStatus.CANCELLED -> "Cancelled"
     RestaurantPaymentStatus.NEEDS_REVIEW -> "Status unknown — query required"

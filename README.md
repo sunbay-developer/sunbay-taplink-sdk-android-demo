@@ -372,6 +372,13 @@ is `APPROVED` for local acceptance or `VOIDED` for confirmed local void; a later
 results may omit the SAF marker. The Demo preserves those returned fields and
 updates the locally known transaction by its original ID.
 
+After a final notification, Recent Checks, transaction rows and details show
+**Approved online** for `SUCCESS` or **Declined** for `FAILED`. The active SAF
+badge and offline icon are hidden for those final outcomes, while the raw SDK
+fields remain available in the cached response/notification diagnostics.
+Late pending snapshots keep the confirmed outcome. Final amounts and references
+take priority over an earlier query snapshot; original-query card metadata is retained.
+
 Turning Offline mode off stops new offline acceptance. Existing records can still
 be queried, uploaded, and voided, and the final-result listener remains active.
 Tapro removes the local transaction after a definitive upload success or failure;

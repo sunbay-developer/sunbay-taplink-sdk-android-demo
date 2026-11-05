@@ -70,6 +70,7 @@ import com.sunmi.tapro.taplink.demo.service.SafUploadModeOption
 import com.sunmi.tapro.taplink.demo.service.SafUploadSummary
 import com.sunmi.tapro.taplink.saf.model.MessageAction
 import com.sunmi.tapro.taplink.saf.model.RestaurantOrderRecord
+import com.sunmi.tapro.taplink.saf.model.restaurantStatusDisplay
 import com.sunmi.tapro.taplink.saf.model.resolvedTransactionAmount
 import com.sunmi.tapro.taplink.saf.ui.components.LoadingButton
 import com.sunmi.tapro.taplink.saf.ui.components.MessageCard
@@ -909,8 +910,11 @@ private fun SafTransactionRow(
                 )
                 Text(
                     buildString {
-                        append(item.transactionStatus ?: if (item.isPending) "Accepted offline" else "Status not supplied")
-                        item.safStatus?.let { append(" · SAF ${it.name}") }
+                        val display = restaurantStatusDisplay(
+                            restaurantOrder?.status, item.safStatus, item.transactionStatus,
+                        )
+                        append(display.title)
+                        display.safBadge?.let { append(" · SAF ${it.name}") }
                         item.transactionResultCode?.let { append(" · $it") }
                         append(" · ")
                         append(
