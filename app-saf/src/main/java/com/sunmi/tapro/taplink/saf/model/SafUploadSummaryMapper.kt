@@ -8,7 +8,7 @@ fun PaymentResult.toSafUploadSummary(
     fallback: SafUploadSummary? = null,
     restaurantOrder: RestaurantOrderRecord? = null,
 ): SafUploadSummary? {
-    val resolvedStatus = safStatus ?: fallback?.safStatus ?: return null
+    if (safStatus == null && fallback == null && restaurantOrder?.safStatus == null) return null
     val requestId = transactionRequestId
         ?: originalTransactionRequestId
         ?: fallback?.transactionRequestId
@@ -30,8 +30,8 @@ fun PaymentResult.toSafUploadSummary(
     }
     return SafUploadSummary(
         transactionRequestId = requestId,
-        safStatus = resolvedStatus,
-        offlineApproved = offlineApproved || fallback?.offlineApproved == true,
+        safStatus = safStatus,
+        transactionStatus = transactionStatus,
         referenceOrderId = referenceOrderId
             ?: fallback?.referenceOrderId
             ?: restaurantOrder?.referenceOrderId,
@@ -46,17 +46,14 @@ fun PaymentResult.toSafUploadSummary(
         totalAmount = transactionAmount
             ?: fallback?.totalAmount
             ?: localTransactionAmount,
-        createTime = fallback?.createTime ?: restaurantOrder?.createdAt,
-        receivedAt = fallback?.receivedAt,
-        finalResultAt = fallback?.finalResultAt,
+        createTime = createTime ?: fallback?.createTime,
+        completeTime = completeTime ?: fallback?.completeTime,
+
         transactionResultCode = transactionResultCode ?: fallback?.transactionResultCode,
         transactionResultMsg = transactionResultMsg ?: message,
         maskedPan = cardInfo?.maskedPan ?: fallback?.maskedPan,
         rrn = rrn ?: fallback?.rrn,
         authCode = authCode ?: fallback?.authCode,
         batchNo = batchNo ?: fallback?.batchNo,
-        statusDescription = safDetail ?: fallback?.statusDescription,
-        receptionUnknown = fallback?.receptionUnknown ?: false,
-        lastError = fallback?.lastError,
     )
 }

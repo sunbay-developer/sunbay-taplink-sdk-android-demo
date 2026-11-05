@@ -13,7 +13,7 @@ sealed class SafIntent {
         val cumulativeCountLimit: String
     ) : SafIntent()
     data class SetUploadMode(val modeName: String) : SafIntent()
-    data class ToggleStatus(val status: SafStatusOption) : SafIntent()
+    data class ToggleStatus(val status: String) : SafIntent()
     data class SetHistoryRange(val range: SafHistoryRange) : SafIntent()
     data object QueryTransactions : SafIntent()
     data object PreviousPendingPage : SafIntent()

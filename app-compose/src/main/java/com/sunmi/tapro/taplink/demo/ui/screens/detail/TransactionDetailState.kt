@@ -84,7 +84,8 @@ data class TransactionDetailState(
 
     fun canManagePendingSaf(): Boolean =
         transaction?.let {
-            it.offlineApproved && it.safStatus == SafStatusOption.PENDING
+            it.offlineApproved && it.safStatus == SafStatusOption.APPROVED &&
+                it.status in setOf(TransactionStatus.LOCALLY_ACCEPTED, TransactionStatus.PROCESSING)
         } == true
     
     /**

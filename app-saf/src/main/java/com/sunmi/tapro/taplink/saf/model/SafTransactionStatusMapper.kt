@@ -2,25 +2,24 @@ package com.sunmi.tapro.taplink.saf.model
 
 import com.sunmi.tapro.taplink.demo.service.SafStatusOption
 
-/** Minimal transaction status used by the SAF demo for local bookkeeping. */
-enum class TransactionStatus { PENDING, PROCESSING, SUCCESS, FAILED }
+enum class TransactionStatus { PENDING, PROCESSING, LOCALLY_ACCEPTED, SUCCESS, FAILED }
 
-/**
- * Maps an offline (SAF) result to a local [TransactionStatus].
- *
- * Mirrors the contract: PENDING/PROCESSING -> PROCESSING, APPROVED -> SUCCESS,
- * DECLINED/VOIDED -> FAILED. Returns null for non-SAF results.
- */
+/** Local presentation state; transactionStatus itself is preserved from the interface. */
 fun resolveSafTransactionStatus(
     offlineApproved: Boolean,
     safStatus: SafStatusOption?,
+    transactionStatus: String? = null,
 ): TransactionStatus? {
-    if (!offlineApproved || safStatus == null) return null
-    return when (safStatus) {
-        SafStatusOption.PENDING,
-        SafStatusOption.PROCESSING -> TransactionStatus.PROCESSING
-        SafStatusOption.APPROVED -> TransactionStatus.SUCCESS
-        SafStatusOption.DECLINED,
-        SafStatusOption.VOIDED -> TransactionStatus.FAILED
+    if (!offlineApproved && safStatus == null) return null
+    if (safStatus == SafStatusOption.VOIDED) return TransactionStatus.FAILED
+    return when (transactionStatus) {
+        "SUCCESS", "S" -> TransactionStatus.SUCCESS
+        "FAILED", "F" -> TransactionStatus.FAILED
+        "PROCESSING", "P" -> TransactionStatus.PROCESSING
+        else -> if (safStatus == SafStatusOption.APPROVED) TransactionStatus.LOCALLY_ACCEPTED else null
     }
 }
+
+/** Upload, task and history results already belong to SAF, even without a provenance marker. */
+fun resolveSafResultStatus(result: com.sunmi.tapro.taplink.demo.service.SafUploadSummary): TransactionStatus? =
+    resolveSafTransactionStatus(true, result.safStatus, result.transactionStatus)

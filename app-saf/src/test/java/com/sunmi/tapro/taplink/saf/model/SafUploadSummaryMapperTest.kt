@@ -59,7 +59,7 @@ class SafUploadSummaryMapperTest {
         originalTransactionId = null,
         originalTransactionRequestId = null,
         offlineApproved = true,
-        safStatus = SafStatusOption.PENDING,
+        safStatus = SafStatusOption.APPROVED,
         safDetail = null,
     )
 }

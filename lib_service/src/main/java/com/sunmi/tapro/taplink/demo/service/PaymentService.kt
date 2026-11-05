@@ -480,7 +480,7 @@ interface PaymentService {
         pageSize: Int,
         fromTime: Long?,
         toTime: Long?,
-        statuses: List<SafStatusOption>?,
+        transactionStatus: String?,
         callback: SafCallback<SafTransactionsPage>
     ) {
         callback.onFailure(SafOperationError("UNSUPPORTED", "SAF is not supported in this payment mode"))

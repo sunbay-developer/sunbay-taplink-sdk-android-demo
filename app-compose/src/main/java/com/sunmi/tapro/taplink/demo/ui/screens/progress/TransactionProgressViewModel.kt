@@ -318,13 +318,14 @@ class TransactionProgressViewModel(
         val isOfflineAcceptanceComplete = isSafOfflineAcceptanceComplete(
             offlineApproved = transaction.offlineApproved,
             safStatus = transaction.safStatus,
+            transactionStatus = transaction.status.name,
         )
         val presentationStatus = if (isOfflineAcceptanceComplete) {
-            TransactionStatus.SUCCESS
+            TransactionStatus.LOCALLY_ACCEPTED
         } else {
             transaction.status
         }
-        val isComplete = presentationStatus == TransactionStatus.SUCCESS ||
+        val isComplete = isOfflineAcceptanceComplete || presentationStatus == TransactionStatus.SUCCESS ||
                         presentationStatus == TransactionStatus.FAILED
         val orderItems = transaction.referenceOrderId
             ?.let { transactionRepository.getOrderItems(it) }
@@ -358,7 +359,7 @@ class TransactionProgressViewModel(
         val canRetry = when (transaction.type) {
             TransactionType.QUERY,
             TransactionType.BATCH_CLOSE -> false
-            else -> isComplete && presentationStatus != TransactionStatus.SUCCESS
+            else -> isComplete && presentationStatus == TransactionStatus.FAILED
         }
         
         val displayAmount = transaction.getDisplayAmount()
@@ -385,7 +386,7 @@ class TransactionProgressViewModel(
                 selectedPaymentOption = selectedOption,
                 canNavigateBack = isComplete || isReadyToPay,
                 canRetry = canRetry,
-                showViewDetailsButton = presentationStatus == TransactionStatus.SUCCESS,
+                showViewDetailsButton = isOfflineAcceptanceComplete || presentationStatus == TransactionStatus.SUCCESS,
                 errorMessage = transaction.errorMessage ?: "",
                 message = createMessageFromTransaction(transaction, canRetry)
             )
@@ -394,7 +395,7 @@ class TransactionProgressViewModel(
         // In split mode, after a successful payment, auto-return to READY_TO_PAY
         // so the user can continue paying the remaining split lines.
         if (
-            presentationStatus == TransactionStatus.SUCCESS &&
+            (isOfflineAcceptanceComplete || presentationStatus == TransactionStatus.SUCCESS) &&
             _state.value.isSplitMode &&
             _state.value.activeSplitLineIndex != null
         ) {
@@ -428,7 +429,7 @@ class TransactionProgressViewModel(
             // All split lines have been paid. Keep split page visible with all lines marked as paid.
             transactionRepository.updateTransaction(transaction.transactionRequestId) { txn ->
                 txn.copy(
-                    status = TransactionStatus.SUCCESS,
+                    status = transaction.status,
                     progressStatus = "READY_TO_PAY",
                     progressMessage = "All split orders have been paid",
                     errorMessage = null,
@@ -439,7 +440,7 @@ class TransactionProgressViewModel(
             _state.update {
                 it.copy(
                     splitLines = updatedLines,
-                    status = TransactionStatus.SUCCESS,
+                    status = transaction.status,
                     progressStatus = "READY_TO_PAY",
                     progressMessage = "All split orders have been paid",
                     activeSplitLineIndex = null,
@@ -1062,6 +1063,7 @@ class TransactionProgressViewModel(
                 val safTransactionStatus = resolveSafTransactionStatus(
                     offlineApproved = result.offlineApproved,
                     safStatus = result.safStatus,
+                    transactionStatus = result.transactionStatus,
                 )
                 if (safTransactionStatus != null) {
                     transactionRepository.updateTransactionWithAmounts(
@@ -1617,6 +1619,7 @@ class TransactionProgressViewModel(
                                         status = resolveSafTransactionStatus(
                                             result.offlineApproved,
                                             result.safStatus,
+                                            result.transactionStatus,
                                         ) ?: status,
                                         transactionId = result.transactionId,
                                         errorCode = result.transactionResultCode,

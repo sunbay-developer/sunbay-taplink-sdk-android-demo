@@ -147,7 +147,7 @@ fun SafScreen(
                 .fillMaxSize()
                 .padding(padding)
         ) {
-            if (screenConfig.isLandscape && state.offlineModeEnabled) {
+            if (screenConfig.isLandscape) {
                 Row(
                     modifier = Modifier
                         .fillMaxSize()
@@ -221,43 +221,41 @@ fun SafScreen(
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     item { TerminalStateCard(state, onIntent) }
-                    if (state.offlineModeEnabled) {
-                        item {
-                            SafConfigurationCard(
-                                state = state,
-                                singleLimit = singleLimit,
-                                cumulativeLimit = cumulativeLimit,
-                                cumulativeCount = cumulativeCount,
-                                onSingleLimitChange = { singleLimit = it },
-                                onCumulativeLimitChange = { cumulativeLimit = it },
-                                onCumulativeCountChange = { cumulativeCount = it },
-                                onIntent = onIntent
-                            )
-                        }
-                        item { UploadModeCard(state, onIntent) }
-                        item {
-                            PendingTransactionsCard(
-                                state = state,
-                                transactionRequestId = transactionRequestId,
-                                onTransactionRequestIdChange = { transactionRequestId = it },
-                                onIntent = onIntent,
-                                onNavigateToDetail = onNavigateToDetail,
-                            )
-                        }
-                        item { TransactionHistoryCard(state, onIntent, onNavigateToDetail) }
-                        item {
-                            UploadTaskCard(
-                                state = state,
-                                operationId = operationId,
-                                taskId = taskId,
-                                onOperationIdChange = { operationId = it },
-                                onTaskIdChange = { taskId = it },
-                                onIntent = onIntent
-                            )
-                        }
-                        state.lastUpload?.let { result ->
-                            item { LastResultCard(result) }
-                        }
+                    item {
+                        SafConfigurationCard(
+                            state = state,
+                            singleLimit = singleLimit,
+                            cumulativeLimit = cumulativeLimit,
+                            cumulativeCount = cumulativeCount,
+                            onSingleLimitChange = { singleLimit = it },
+                            onCumulativeLimitChange = { cumulativeLimit = it },
+                            onCumulativeCountChange = { cumulativeCount = it },
+                            onIntent = onIntent
+                        )
+                    }
+                    item { UploadModeCard(state, onIntent) }
+                    item {
+                        PendingTransactionsCard(
+                            state = state,
+                            transactionRequestId = transactionRequestId,
+                            onTransactionRequestIdChange = { transactionRequestId = it },
+                            onIntent = onIntent,
+                            onNavigateToDetail = onNavigateToDetail,
+                        )
+                    }
+                    item { TransactionHistoryCard(state, onIntent, onNavigateToDetail) }
+                    item {
+                        UploadTaskCard(
+                            state = state,
+                            operationId = operationId,
+                            taskId = taskId,
+                            onOperationIdChange = { operationId = it },
+                            onTaskIdChange = { taskId = it },
+                            onIntent = onIntent
+                        )
+                    }
+                    state.lastUpload?.let { result ->
+                        item { LastResultCard(result) }
                     }
                 }
             }
@@ -630,16 +628,16 @@ private fun TransactionHistoryCard(
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             listOf(
-                SafStatusOption.PROCESSING,
-                SafStatusOption.APPROVED,
-                SafStatusOption.DECLINED
+                "PROCESSING",
+                "SUCCESS",
+                "FAILED"
             ).forEach { status ->
                 FilterChip(
-                    selected = status in state.selectedStatuses,
+                    selected = status == state.selectedTransactionStatus,
                     onClick = { onIntent(SafIntent.ToggleStatus(status)) },
                     label = {
                         Text(
-                            text = status.name,
+                            text = status,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -765,16 +763,28 @@ private fun UploadTaskCard(
             HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
             KeyValueRow(label = "Status", value = task.status.name)
             KeyValueRow(label = "Task ID", value = task.uploadTaskId)
-            task.operationId?.let { KeyValueRow(label = "Operation ID", value = it) }
+            KeyValueRow(label = "Operation ID", value = task.operationId)
             KeyValueRow(
                 label = "Progress",
-                value = "${task.processedCount}/${task.totalCount}"
+                value = "${task.finalCount}/${task.totalCount}"
             )
             KeyValueRow(label = "Pending", value = task.pendingCount.toString())
-            KeyValueRow(label = "Failed", value = task.failedCount.toString())
+            KeyValueRow(label = "Operation errors", value = task.errors.size.toString())
+            task.items.forEach { item ->
+                KeyValueRow(
+                    label = item.transactionRequestId,
+                    value = "${item.transactionStatus ?: "—"} · ${item.transactionResultCode ?: "—"}"
+                )
+            }
+            task.errors.forEach { error ->
+                KeyValueRow(
+                    label = error.transactionRequestId,
+                    value = "${error.errorCode}: ${error.errorMessage}"
+                )
+            }
             if (task.totalCount > 0) {
                 LinearProgressIndicator(
-                    progress = { task.processedCount.toFloat() / task.totalCount.toFloat() },
+                    progress = { task.finalCount.toFloat() / task.totalCount.toFloat() },
                     modifier = Modifier.fillMaxWidth()
                 )
             }
@@ -788,12 +798,14 @@ private fun LastResultCard(result: SafUploadSummary) {
         title = "Latest SAF Notification",
         icon = Icons.Default.Sync
     ) {
-        KeyValueRow(label = "Status", value = result.safStatus.name)
+        KeyValueRow(label = "SAF marker", value = result.safStatus?.name ?: "—")
+        KeyValueRow(label = "Transaction status", value = result.transactionStatus ?: "Not supplied")
+        result.transactionResultCode?.let { KeyValueRow(label = "Result code", value = it) }
         KeyValueRow(label = "Transaction request ID", value = result.transactionRequestId)
         result.transactionId?.let { KeyValueRow(label = "Transaction ID", value = it) }
         result.maskedPan?.let { KeyValueRow(label = "Card", value = it) }
         result.authCode?.let { KeyValueRow(label = "Authorization code", value = it) }
-        result.statusDescription?.let { KeyValueRow(label = "Details", value = it) }
+        result.transactionResultMsg?.let { KeyValueRow(label = "Details", value = it) }
     }
 }
 
@@ -897,7 +909,9 @@ private fun SafTransactionRow(
                 )
                 Text(
                     buildString {
-                        append(item.safStatus.name)
+                        append(item.transactionStatus ?: if (item.isPending) "Accepted offline" else "Status not supplied")
+                        item.safStatus?.let { append(" · SAF ${it.name}") }
+                        item.transactionResultCode?.let { append(" · $it") }
                         append(" · ")
                         append(
                             SafAmountFormatter.centsToUsdCurrency(

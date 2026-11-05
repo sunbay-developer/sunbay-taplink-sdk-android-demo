@@ -1,53 +1,44 @@
 package com.sunmi.tapro.taplink.demo.model
 
 import com.sunmi.tapro.taplink.demo.service.SafStatusOption
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
+import org.junit.Assert.*
 import org.junit.Test
 
 class SafTransactionStatusMapperTest {
-
-    @Test
-    fun `offline acceptance completes payment interaction while SAF result remains pending`() {
-        assertTrue(
-            isSafOfflineAcceptanceComplete(
-                offlineApproved = true,
-                safStatus = SafStatusOption.PENDING,
-            )
-        )
-        assertTrue(
-            isSafOfflineAcceptanceComplete(
-                offlineApproved = true,
-                safStatus = SafStatusOption.PROCESSING,
-            )
-        )
+    @Test fun localAcceptanceCompletesInteractionWithoutInventingGatewaySuccess() {
+        assertTrue(isSafOfflineAcceptanceComplete(true, SafStatusOption.APPROVED))
+        assertEquals(TransactionStatus.LOCALLY_ACCEPTED,
+            resolveSafTransactionStatus(true, SafStatusOption.APPROVED, null))
+    }
+    @Test fun approvedSafMarkerPreservesActualDeclineAndSuccess() {
+        assertEquals(TransactionStatus.FAILED,
+            resolveSafTransactionStatus(true, SafStatusOption.APPROVED, "FAILED"))
+        assertEquals(TransactionStatus.SUCCESS,
+            resolveSafTransactionStatus(true, SafStatusOption.APPROVED, "SUCCESS"))
+        assertFalse(isSafOfflineAcceptanceComplete(true, SafStatusOption.APPROVED, "FAILED"))
+        assertFalse(isSafOfflineAcceptanceComplete(true, SafStatusOption.APPROVED, "SUCCESS"))
+    }
+    @Test fun localVoidAndOrdinaryResultsKeepTheirOwnMeaning() {
+        assertFalse(isSafOfflineAcceptanceComplete(true, SafStatusOption.VOIDED))
+        assertEquals(TransactionStatus.FAILED, resolveSafTransactionStatus(true, SafStatusOption.VOIDED))
+        assertNull(resolveSafTransactionStatus(false, null, "SUCCESS"))
     }
 
-    @Test
-    fun `final or non-offline SAF states do not use local acceptance completion`() {
-        assertFalse(
-            isSafOfflineAcceptanceComplete(
-                offlineApproved = false,
-                safStatus = SafStatusOption.PENDING,
-            )
-        )
-        assertFalse(
-            isSafOfflineAcceptanceComplete(
-                offlineApproved = true,
-                safStatus = SafStatusOption.APPROVED,
-            )
-        )
-        assertFalse(
-            isSafOfflineAcceptanceComplete(
-                offlineApproved = true,
-                safStatus = SafStatusOption.DECLINED,
-            )
-        )
-        assertFalse(
-            isSafOfflineAcceptanceComplete(
-                offlineApproved = true,
-                safStatus = SafStatusOption.VOIDED,
-            )
-        )
+    @Test fun safFinalResultWithoutProvenanceStillUsesInterfaceStatus() {
+        assertEquals(TransactionStatus.SUCCESS, resolveSafResultStatus(
+            com.sunmi.tapro.taplink.demo.service.SafUploadSummary("original", null, "SUCCESS")))
+        assertEquals(TransactionStatus.FAILED, resolveSafResultStatus(
+            com.sunmi.tapro.taplink.demo.service.SafUploadSummary("original", null, "FAILED")))
+    }
+
+    @Test fun offlineAcceptanceCompletesProgressAndKeepsDistinctPresentation() {
+        val state = com.sunmi.tapro.taplink.demo.ui.screens.progress.TransactionProgressState(
+            status = TransactionStatus.LOCALLY_ACCEPTED, canRetry = false)
+        assertTrue(state.isComplete())
+        assertTrue(state.isLocallyAccepted())
+        assertFalse(state.isSuccess())
+        assertFalse(state.isFailed())
+        assertFalse(state.canRetry)
+        assertEquals("Accepted offline", state.getStatusDisplayText())
     }
 }

@@ -1093,6 +1093,7 @@ class MainViewModel(
                 val safTransactionStatus = resolveSafTransactionStatus(
                     offlineApproved = result.offlineApproved,
                     safStatus = result.safStatus,
+                    transactionStatus = result.transactionStatus,
                 )
                 if (safTransactionStatus != null) {
                     transactionRepository.updateTransactionWithAmounts(

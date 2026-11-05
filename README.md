@@ -324,22 +324,38 @@ terminal:
 - Configuration: `getSafConfig` / `saveSafConfig` (the UI shows USD and converts
   to positive integer smallest currency units on submission).
 - Upload policy: `getSafUploadMode` / `setSafUploadMode` (`AUTO` or `MANUAL`).
-- Records: paged pending list, status-filtered history, and single-record
-  upload. Every row renders the resolved transaction amount from the SDK's
-  masked `SafUploadResult` fields and opens the shared Payment Result page.
+- Records: paged `SafPendingItem` summaries, backend `PaymentResult` history,
+  and single-record upload. History accepts one optional `transactionStatus`
+  filter (`SUCCESS`, `FAILED`, or `PROCESSING`). Every row shows the actual
+  transaction status, SAF marker, result code, and masked details.
+- Local void: only a returned `safStatus=VOIDED` confirms a local void.
+  Query the original request ID to read the retained record before cleanup.
 - Batch compensation: start an upload task with a unique operation ID and query
-  it by either upload-task ID or operation ID.
-- Push notifications: register/unregister the SAF result listener; uploaded and
-  final-result events update the local transaction view.
+  it by either upload-task ID or operation ID. `finalCount` includes successful
+  and declined results; `errors` identifies upload operation failures by original
+  request ID. The task view displays both collections separately.
+- Push notifications: register/unregister `onFinalResult(PaymentResult)` for the
+  application lifecycle. A single upload also receives its own result callback.
+  Both paths use the same status and minor-unit conversion rules.
+- Batch close: use the existing SDK operation. Tapro clears voided records before
+  eligible settlement; cleanup failure does not block settlement. The SDK exposes
+  no separate cleanup call. A 317 recovery keeps the original batch ID and terminal.
 
 Restaurant order metadata and request identifiers are stored locally without
 cardholder data so an operator can reconcile after an app restart. The terminal
 SAF list and transaction query remain authoritative. Local acceptance is shown
-as `PROCESSING` with `offlineApproved=true`; only a later `APPROVED` result is
-rendered as success. Signed SAF notifications are treated as prompts to refresh,
-not as a replacement for query/task reconciliation. Current terminal-local
-history may retain only Pending/Processing records, so an empty Approved or
-Declined filter is not proof that no final result exists.
+as **Accepted offline** (`LOCALLY_ACCEPTED`, a Demo display state). The SDK's
+`transactionStatus` stays null when the interface supplies no value. `safStatus`
+is `APPROVED` for local acceptance or `VOIDED` for confirmed local void; a later
+`SUCCESS` or `FAILED` transaction status determines the final outcome. Backend
+results may omit the SAF marker. The Demo preserves those returned fields and
+updates the locally known transaction by its original ID.
+
+Turning Offline mode off stops new offline acceptance. Existing records can still
+be queried, uploaded, and voided, and the final-result listener remains active.
+Tapro removes the local transaction after a definitive upload success or failure;
+unknown outcomes stay pending for query. The Demo retains its own order history.
+History comes from the backend, while the pending list comes from the terminal.
 
 The app never displays PAN, ARQC, or encrypted card data. A communication
 failure leaves the check in **Status unknown — query required**. In particular,
@@ -405,3 +421,27 @@ override fun onSuccess(result: PaymentResult) {
 
 Commercial software.  
 Copyright © SUNMI / SUNBAY.
+
+## SAF integration build (2026-11-05)
+
+This checkout uses the maintainer-supplied local SDK AAR at
+`lib_taplink_sdk/lib_taplink_sdk-debug.aar`, exported by the `:lib_taplink_sdk`
+wrapper through `:lib_service`. The version catalog's `1.1.1-SNAPSHOT` entry is
+not the dependency selected by this wrapper. Replace the AAR only with the
+maintainer's matching build; the SAF contract is still marked unreleased.
+
+The integration reference is the paired [English SAF guide](../sunbay-open-docs/src/content/en/sdk/client-side/android/android-saf.mdx)
+and [Chinese SAF guide](../sunbay-open-docs/src/content/zh/sdk/client-side/android/android-saf.mdx).
+Errors keep a readable `message`; use structured request/terminal/task identifiers
+for recovery, and `safPendingSummary` for batch-close error 317. Query an unknown
+original transaction on the same terminal before deciding whether to retry.
+
+Local verification commands:
+
+```bash
+./gradlew --offline :lib_service:testDebugUnitTest :app-compose:testDebugUnitTest :app-saf:testDebugUnitTest
+./gradlew --offline :app:assembleDebug :app-compose:assembleDebug :app-saf:assembleDebug
+```
+
+These commands validate local model/consumer behavior and Android builds. Run the
+manual terminal scenarios above with the matching Tapro build before release.

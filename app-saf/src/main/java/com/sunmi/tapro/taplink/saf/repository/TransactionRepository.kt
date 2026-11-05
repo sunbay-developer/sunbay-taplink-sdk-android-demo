@@ -8,6 +8,7 @@ import com.sunmi.tapro.taplink.demo.service.SafUploadSummary
 import com.sunmi.tapro.taplink.demo.service.util.TLog
 import com.sunmi.tapro.taplink.demo.service.SafStatusOption
 import com.sunmi.tapro.taplink.saf.model.TransactionStatus
+import com.sunmi.tapro.taplink.saf.model.resolveSafResultStatus
 import com.sunmi.tapro.taplink.saf.model.resolveSafTransactionStatus
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -113,31 +114,28 @@ class TransactionRepository private constructor(context: Context) {
     }
 
     private fun updateLocalTransactionStatus(item: SafUploadSummary) {
-        val status = resolveSafTransactionStatus(
-            offlineApproved = item.offlineApproved,
-            safStatus = item.safStatus,
-        ) ?: return
+        val status = resolveSafResultStatus(item) ?: return
         updateTransactionWithAmounts(
             transactionRequestId = item.transactionRequestId,
             status = status,
             transactionId = item.transactionId,
             authCode = item.authCode,
             errorCode = item.transactionResultCode,
-            errorMessage = item.transactionResultMsg ?: item.statusDescription,
+            errorMessage = item.transactionResultMsg,
             orderAmount = item.baseAmount,
             totalAmount = item.totalAmount ?: item.amount,
             tipAmount = item.tipAmount,
             batchNo = item.batchNo,
             offlineApproved = item.offlineApproved,
             safStatus = item.safStatus,
-            safDetail = item.statusDescription,
+            safDetail = item.transactionResultMsg,
         )
     }
 
     private fun mergeSafSummary(
         existing: SafUploadSummary?,
         incoming: SafUploadSummary,
-    ): SafUploadSummary = incoming.copy(
+    ): SafUploadSummary = if (existing?.isFinal == true && !incoming.isFinal) existing else incoming.copy(
         referenceOrderId = incoming.referenceOrderId ?: existing?.referenceOrderId,
         transactionId = incoming.transactionId ?: existing?.transactionId,
         baseAmount = incoming.baseAmount ?: existing?.baseAmount,
@@ -145,16 +143,14 @@ class TransactionRepository private constructor(context: Context) {
         tipAmount = incoming.tipAmount ?: existing?.tipAmount,
         totalAmount = incoming.totalAmount ?: existing?.totalAmount,
         createTime = incoming.createTime ?: existing?.createTime,
-        receivedAt = incoming.receivedAt ?: existing?.receivedAt,
-        finalResultAt = incoming.finalResultAt ?: existing?.finalResultAt,
+        completeTime = incoming.completeTime ?: existing?.completeTime,
+
         transactionResultCode = incoming.transactionResultCode ?: existing?.transactionResultCode,
         transactionResultMsg = incoming.transactionResultMsg ?: existing?.transactionResultMsg,
         maskedPan = incoming.maskedPan ?: existing?.maskedPan,
         rrn = incoming.rrn ?: existing?.rrn,
         authCode = incoming.authCode ?: existing?.authCode,
         batchNo = incoming.batchNo ?: existing?.batchNo,
-        statusDescription = incoming.statusDescription ?: existing?.statusDescription,
-        lastError = incoming.lastError ?: existing?.lastError,
     )
 
     private fun updateTransactions(

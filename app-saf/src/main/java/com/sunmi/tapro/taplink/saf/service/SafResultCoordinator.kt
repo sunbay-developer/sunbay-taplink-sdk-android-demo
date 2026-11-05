@@ -35,10 +35,6 @@ class SafResultCoordinator(
     }
 
     private val listener = object : SafResultListener {
-        override fun onUploaded(result: SafUploadSummary) {
-            apply(SafResultEventType.UPLOADED, result)
-        }
-
         override fun onFinalResult(result: SafUploadSummary) {
             apply(SafResultEventType.FINAL_RESULT, result)
         }

@@ -95,18 +95,23 @@ data class RestaurantOrderRecord(
 )
 
 fun resolveRestaurantPaymentStatus(result: PaymentResult): RestaurantPaymentStatus = when {
+    result.safStatus == SafStatusOption.VOIDED -> RestaurantPaymentStatus.VOIDED
     result.isSuccess() -> RestaurantPaymentStatus.APPROVED
-    result.isProcessing() && result.offlineApproved ->
-        RestaurantPaymentStatus.LOCALLY_ACCEPTED
-    result.isProcessing() -> RestaurantPaymentStatus.PROCESSING
+    result.isFailed() -> RestaurantPaymentStatus.DECLINED
     result.isCancelled() -> RestaurantPaymentStatus.CANCELLED
-    else -> RestaurantPaymentStatus.DECLINED
+    result.safStatus == SafStatusOption.APPROVED -> RestaurantPaymentStatus.LOCALLY_ACCEPTED
+    result.isProcessing() -> RestaurantPaymentStatus.PROCESSING
+    else -> RestaurantPaymentStatus.NEEDS_REVIEW
 }
 
-fun resolveRestaurantSafStatus(status: SafStatusOption): RestaurantPaymentStatus = when (status) {
-    SafStatusOption.PENDING,
-    SafStatusOption.PROCESSING -> RestaurantPaymentStatus.LOCALLY_ACCEPTED
-    SafStatusOption.APPROVED -> RestaurantPaymentStatus.APPROVED
-    SafStatusOption.DECLINED -> RestaurantPaymentStatus.DECLINED
-    SafStatusOption.VOIDED -> RestaurantPaymentStatus.VOIDED
+fun resolveRestaurantSafStatus(
+    status: SafStatusOption?,
+    transactionStatus: String?,
+): RestaurantPaymentStatus = when {
+    status == SafStatusOption.VOIDED -> RestaurantPaymentStatus.VOIDED
+    transactionStatus in setOf("SUCCESS", "S") -> RestaurantPaymentStatus.APPROVED
+    transactionStatus in setOf("FAILED", "F") -> RestaurantPaymentStatus.DECLINED
+    status == SafStatusOption.APPROVED -> RestaurantPaymentStatus.LOCALLY_ACCEPTED
+    transactionStatus in setOf("PROCESSING", "P") -> RestaurantPaymentStatus.PROCESSING
+    else -> RestaurantPaymentStatus.NEEDS_REVIEW
 }

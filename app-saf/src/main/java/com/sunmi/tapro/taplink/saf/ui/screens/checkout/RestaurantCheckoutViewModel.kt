@@ -176,11 +176,10 @@ class RestaurantCheckoutViewModel(
                             terminalOnlineStatus = if (result) it.terminalOnlineStatus else null,
                         )
                     }
+                    safResultCoordinator.start()
                     if (result) {
-                        safResultCoordinator.start()
                         loadTerminalOnlineStatus(generation)
                     } else {
-                        safResultCoordinator.close()
                         _state.update { it.copy(isLoadingTerminalState = false) }
                     }
                 }
@@ -727,7 +726,7 @@ class RestaurantCheckoutViewModel(
                     it.copy(
                         isBatchClosing = true,
                         batchCloseProgressMessage =
-                            "Uploading SAF pending transactions: ${task.processedCount}/${task.totalCount} processed.",
+                            "Uploading SAF pending transactions: ${task.finalCount}/${task.totalCount} processed.",
                     )
                 }
                 viewModelScope.launch {
@@ -763,12 +762,12 @@ class RestaurantCheckoutViewModel(
                 }
             }
             SafUploadTaskStatusOption.COMPLETED -> {
-                if (task.pendingCount != 0 || task.failedCount != 0) {
+                if (task.pendingCount != 0 || task.errors.size != 0) {
                     finishBatchCloseFailure(
                         recovery.transactionRequestId,
                         "317",
                         "SAF upload completed with ${task.pendingCount} pending and " +
-                            "${task.failedCount} failed transaction(s); batch close was not retried.",
+                            "${task.errors.size} operation error(s); batch close was not retried.",
                     )
                     return
                 }
@@ -790,7 +789,7 @@ class RestaurantCheckoutViewModel(
                     recovery.transactionRequestId,
                     "317",
                     "SAF upload finished with ${task.pendingCount} pending and " +
-                        "${task.failedCount} failed transaction(s); batch close was not retried.",
+                        "${task.errors.size} operation error(s); batch close was not retried.",
                 )
         }
     }

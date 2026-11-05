@@ -55,6 +55,12 @@ fun StatusBadge(
     size: BadgeSize = BadgeSize.Medium
 ) {
     val (backgroundColor, textColor, icon, text) = when (status) {
+        TransactionStatus.LOCALLY_ACCEPTED -> StatusConfig(
+            backgroundColor = TertiaryGreen,
+            textColor = Color.White,
+            icon = Icons.Default.CheckCircle,
+            text = "Accepted offline"
+        )
         TransactionStatus.SUCCESS -> StatusConfig(
             backgroundColor = TertiaryGreen,
             textColor = Color.White,

@@ -1,6 +1,7 @@
 package com.sunmi.tapro.taplink.demo.service
 
 import android.util.Log
+import com.sunmi.tapro.taplink.demo.model.resolveSafResultStatus
 import com.sunmi.tapro.taplink.demo.model.resolveSafTransactionStatus
 import com.sunmi.tapro.taplink.demo.repository.TransactionRepository
 import kotlinx.coroutines.CoroutineScope
@@ -14,7 +15,6 @@ import kotlinx.coroutines.launch
 import java.util.concurrent.atomic.AtomicBoolean
 
 enum class SafResultEventType {
-    UPLOADED,
     FINAL_RESULT,
 }
 
@@ -55,10 +55,6 @@ class SafResultCoordinator(
     }
 
     private val resultListener = object : SafResultListener {
-        override fun onUploaded(result: SafUploadSummary) {
-            handleResult(SafResultEventType.UPLOADED, result)
-        }
-
         override fun onFinalResult(result: SafUploadSummary) {
             handleResult(SafResultEventType.FINAL_RESULT, result)
         }
@@ -66,10 +62,7 @@ class SafResultCoordinator(
 
     private fun handleResult(type: SafResultEventType, result: SafUploadSummary) {
         scope.launch {
-            val transactionStatus = resolveSafTransactionStatus(
-                offlineApproved = result.offlineApproved,
-                safStatus = result.safStatus,
-            )
+            val transactionStatus = resolveSafResultStatus(result)
             if (transactionStatus == null) {
                 Log.w(
                     TAG,
@@ -86,13 +79,13 @@ class SafResultCoordinator(
                 authCode = result.authCode,
                 errorCode = result.transactionResultCode,
                 errorMessage = result.transactionResultMsg,
-                orderAmount = result.baseAmount ?: result.amount,
-                totalAmount = result.totalAmount?.takeIf { it.signum() > 0 },
-                tipAmount = result.tipAmount,
+                orderAmount = (result.baseAmount ?: result.amount)?.movePointLeft(2),
+                totalAmount = result.totalAmount?.takeIf { it.signum() > 0 }?.movePointLeft(2),
+                tipAmount = result.tipAmount?.movePointLeft(2),
                 batchNo = result.batchNo,
                 offlineApproved = result.offlineApproved,
                 safStatus = result.safStatus,
-                safDetail = result.statusDescription,
+                safDetail = result.transactionResultMsg,
             )
             if (!updated) {
                 Log.w(

@@ -15,6 +15,9 @@ enum class TransactionStatus {
      * Processing - Transaction in progress
      */
     PROCESSING,
+
+    /** Accepted locally; gateway outcome has not been supplied. */
+    LOCALLY_ACCEPTED,
     
     /**
      * Success - Transaction completed successfully

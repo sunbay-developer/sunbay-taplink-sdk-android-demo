@@ -130,4 +130,41 @@ class NormalSdkFlowTest {
         service.disconnect()
         assertEquals(listOf("A", "ALL"), disconnects)
     }
+
+    @Test fun safSaleAndLocalVoidKeepOriginalTerminalAndNullableOutcome() {
+        val sent = mutableListOf<Any>()
+        val delivered = mutableListOf<PaymentResult>()
+        val root = TaplinkPaymentService(dispatch = { request, cb ->
+            sent += request
+            cb.onSuccess(com.sunmi.tapro.taplink.sdk.model.response.PaymentResult(
+                code = "100", transactionRequestId = "REQ-A", transactionStatus = null,
+                safStatus = if (request is VoidRequest) com.sunmi.tapro.taplink.sdk.enums.SafStatus.VOIDED
+                    else com.sunmi.tapro.taplink.sdk.enums.SafStatus.APPROVED,
+                amount = com.sunmi.tapro.taplink.sdk.model.common.TransactionAmount(
+                    orderAmount = BigDecimal("1000"), transAmount = BigDecimal("1234"), tipAmount = BigDecimal("234")
+                )
+            ))
+        })
+        root.setRequestTimeoutMillis(20000)
+        val original = root.forTerminal("A")
+        val listener = object : PaymentCallback {
+            override fun onSuccess(result: PaymentResult) { delivered += result }
+            override fun onFailure(code: String, message: String) { fail("$code: $message") }
+        }
+        original.executeSaleWithSaf("ORDER-A", "REQ-A", BigDecimal.TEN, "USD", "sale",
+            safMode = SafModeOption.OFFLINE_ONLY, callback = listener)
+        root.forTerminal("B")
+        original.voidPendingSafTransaction("REQ-A", listener)
+        val sale = sent[0] as SaleRequest
+        val void = sent[1] as VoidRequest
+        assertEquals("A", sale.terminalSn)
+        assertEquals(20000L, sale.requestTimeout)
+        assertEquals("A", void.terminalSn)
+        assertEquals("REQ-A", void.originalTransactionRequestId)
+        assertTrue(void.transactionRequestId.length <= 32)
+        assertNotEquals("REQ-A", void.transactionRequestId)
+        assertEquals(listOf(SafStatusOption.APPROVED, SafStatusOption.VOIDED), delivered.map { it.safStatus })
+        assertTrue(delivered.all { it.transactionStatus == null })
+        assertEquals(BigDecimal("12.34"), delivered[0].amount?.transAmount)
+    }
 }

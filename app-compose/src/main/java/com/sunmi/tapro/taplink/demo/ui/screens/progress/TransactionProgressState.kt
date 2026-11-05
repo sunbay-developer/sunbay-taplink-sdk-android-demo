@@ -98,7 +98,9 @@ data class TransactionProgressState(
     fun isReadyForPaymentSelection(): Boolean =
         progressStatus.equals("READY_TO_PAY", ignoreCase = true)
 
-    fun isComplete(): Boolean = isSuccess() || isFailed()
+    fun isLocallyAccepted(): Boolean = status == TransactionStatus.LOCALLY_ACCEPTED
+
+    fun isComplete(): Boolean = isLocallyAccepted() || isSuccess() || isFailed()
     
     /**
      * Get status display text
@@ -110,6 +112,7 @@ data class TransactionProgressState(
         }
         
         return when (status) {
+            TransactionStatus.LOCALLY_ACCEPTED -> "Accepted offline"
             TransactionStatus.PENDING -> "Initializing..."
             TransactionStatus.PROCESSING -> "Processing..."
             TransactionStatus.SUCCESS -> "Transaction Successful"
@@ -122,6 +125,7 @@ data class TransactionProgressState(
      */
     fun getStatusColor(): StatusColor {
         return when (status) {
+            TransactionStatus.LOCALLY_ACCEPTED -> StatusColor.SUCCESS
             TransactionStatus.PENDING, TransactionStatus.PROCESSING -> StatusColor.PROCESSING
             TransactionStatus.SUCCESS -> StatusColor.SUCCESS
             TransactionStatus.FAILED -> StatusColor.ERROR

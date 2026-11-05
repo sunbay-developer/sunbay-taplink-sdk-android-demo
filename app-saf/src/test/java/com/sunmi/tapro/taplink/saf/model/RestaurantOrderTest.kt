@@ -16,22 +16,14 @@ class RestaurantOrderTest {
     }
 
     @Test
-    fun safStatus_doesNotTreatPendingAsApproved() {
-        assertEquals(
-            RestaurantPaymentStatus.LOCALLY_ACCEPTED,
-            resolveRestaurantSafStatus(SafStatusOption.PENDING),
-        )
-        assertEquals(
-            RestaurantPaymentStatus.LOCALLY_ACCEPTED,
-            resolveRestaurantSafStatus(SafStatusOption.PROCESSING),
-        )
-        assertEquals(
-            RestaurantPaymentStatus.APPROVED,
-            resolveRestaurantSafStatus(SafStatusOption.APPROVED),
-        )
-        assertEquals(
-            RestaurantPaymentStatus.DECLINED,
-            resolveRestaurantSafStatus(SafStatusOption.DECLINED),
-        )
+    fun safMarkerAndGatewayOutcomeAreIndependent() {
+        assertEquals(RestaurantPaymentStatus.LOCALLY_ACCEPTED,
+            resolveRestaurantSafStatus(SafStatusOption.APPROVED, null))
+        assertEquals(RestaurantPaymentStatus.APPROVED,
+            resolveRestaurantSafStatus(SafStatusOption.APPROVED, "SUCCESS"))
+        assertEquals(RestaurantPaymentStatus.DECLINED,
+            resolveRestaurantSafStatus(SafStatusOption.APPROVED, "FAILED"))
+        assertEquals(RestaurantPaymentStatus.VOIDED,
+            resolveRestaurantSafStatus(SafStatusOption.VOIDED, null))
     }
 }

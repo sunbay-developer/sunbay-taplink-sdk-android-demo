@@ -9,6 +9,7 @@ import com.sunmi.tapro.taplink.demo.model.OrderItem
 import com.sunmi.tapro.taplink.demo.model.Transaction
 import com.sunmi.tapro.taplink.demo.model.TransactionStatus
 import com.sunmi.tapro.taplink.demo.model.TransactionType
+import com.sunmi.tapro.taplink.demo.model.resolveSafResultStatus
 import com.sunmi.tapro.taplink.demo.model.resolveSafTransactionStatus
 import com.sunmi.tapro.taplink.demo.util.StaffInfoPreferences
 import com.sunmi.tapro.taplink.demo.di.DependencyProvider
@@ -167,36 +168,34 @@ class TransactionDetailViewModel(
                     if (_state.value.isSafOperationInProgress) return
 
                     _state.update { it.copy(isSafOperationInProgress = true, message = null) }
-                    paymentService.uploadSafTransaction(
+                    paymentService.forTerminal(transaction.terminalSn).uploadSafTransaction(
                         transactionRequestId = transaction.transactionRequestId,
                         callback = object : SafCallback<SafUploadSummary> {
                             override fun onSuccess(result: SafUploadSummary) {
                                 transactionRepository.updateTransactionWithAmounts(
                                     transactionRequestId = transaction.transactionRequestId,
-                                    status = resolveSafTransactionStatus(
-                                        offlineApproved = result.offlineApproved,
-                                        safStatus = result.safStatus
-                                    ) ?: transaction.status,
+                                    status = resolveSafResultStatus(result) ?: transaction.status,
                                     transactionId = result.transactionId,
                                     authCode = result.authCode,
                                     errorCode = result.transactionResultCode,
                                     errorMessage = result.transactionResultMsg,
-                                    orderAmount = result.baseAmount ?: result.amount,
-                                    totalAmount = result.totalAmount?.takeIf { it.signum() > 0 },
-                                    tipAmount = result.tipAmount,
+                                    orderAmount = (result.baseAmount ?: result.amount)?.movePointLeft(2),
+                                    totalAmount = result.totalAmount?.movePointLeft(2),
+                                    tipAmount = result.tipAmount?.movePointLeft(2),
                                     batchNo = result.batchNo,
                                     offlineApproved = result.offlineApproved,
                                     safStatus = result.safStatus,
-                                    safDetail = result.statusDescription
+                                    safDetail = result.transactionResultMsg
                                 )
                                 refreshDisplayedTransaction()
                                 _state.update {
                                     it.copy(
                                         isSafOperationInProgress = false,
                                         message = Message(
-                                            type = MessageType.SUCCESS,
+                                            type = MessageType.INFO,
                                             title = "SAF Upload",
-                                            content = "SAF transaction upload request accepted.",
+                                            content = "Upload result: ${result.transactionStatus ?: "Query required"}" +
+                                                " · ${result.transactionResultCode ?: "—"}",
                                             actions = listOf(MessageAction.DISMISS)
                                         )
                                     )
@@ -226,17 +225,32 @@ class TransactionDetailViewModel(
                             message = null
                         )
                     }
-                    paymentService.voidPendingSafTransaction(
+                    paymentService.forTerminal(transaction.terminalSn).voidPendingSafTransaction(
                         originalTransactionRequestId = transaction.transactionRequestId,
                         callback = object : PaymentCallback {
                             override fun onSuccess(result: PaymentResult) {
-                                val safStatus = result.safStatus ?: SafStatusOption.VOIDED
+                                val safStatus = result.safStatus
+                                if (safStatus != SafStatusOption.VOIDED) {
+                                    _state.update {
+                                        it.copy(
+                                            isSafOperationInProgress = false,
+                                            message = Message(
+                                                type = MessageType.INFO,
+                                                title = "SAF Void",
+                                                content = "Local void not confirmed. Query the original transaction.",
+                                                actions = listOf(MessageAction.DISMISS)
+                                            )
+                                        )
+                                    }
+                                    return
+                                }
                                 val offlineApproved = result.offlineApproved || transaction.offlineApproved
                                 transactionRepository.updateTransactionWithAmounts(
                                     transactionRequestId = transaction.transactionRequestId,
                                     status = resolveSafTransactionStatus(
                                         offlineApproved = offlineApproved,
-                                        safStatus = safStatus
+                                        safStatus = safStatus,
+                                        transactionStatus = result.transactionStatus
                                     ) ?: TransactionStatus.FAILED,
                                     transactionId = result.transactionId ?: result.originalTransactionId,
                                     errorCode = result.transactionResultCode,
@@ -275,7 +289,8 @@ class TransactionDetailViewModel(
                 private fun pendingSafTransaction(): Transaction? {
                     val transaction = _state.value.transaction
                     if (transaction?.offlineApproved == true &&
-                        transaction.safStatus == SafStatusOption.PENDING
+                        transaction.safStatus == SafStatusOption.APPROVED &&
+                        transaction.status in setOf(TransactionStatus.LOCALLY_ACCEPTED, TransactionStatus.PROCESSING)
                     ) {
                         return transaction
                     }
@@ -1134,7 +1149,9 @@ class TransactionDetailViewModel(
                                 )
                             }
                             
-                            val status = when (result.transactionStatus) {
+                            val status = resolveSafTransactionStatus(
+                                result.offlineApproved, result.safStatus, result.transactionStatus
+                            ) ?: when (result.transactionStatus) {
                                 "S", "SUCCESS" -> TransactionStatus.SUCCESS
                                 "F", "FAILED" -> TransactionStatus.FAILED
                                 "P", "PROCESSING" -> TransactionStatus.PROCESSING

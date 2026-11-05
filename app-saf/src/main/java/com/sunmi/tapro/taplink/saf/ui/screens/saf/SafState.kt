@@ -31,7 +31,7 @@ data class SafState(
     val pendingPage: SafPendingPage? = null,
     val pendingPageNo: Int = 1,
     val transactionsPage: SafTransactionsPage? = null,
-    val selectedStatuses: Set<SafStatusOption> = emptySet(),
+    val selectedTransactionStatus: String? = null,
     val uploadTask: SafUploadTask? = null,
     val lastUpload: SafUploadSummary? = null,
     val restaurantOrders: Map<String, RestaurantOrderRecord> = emptyMap(),

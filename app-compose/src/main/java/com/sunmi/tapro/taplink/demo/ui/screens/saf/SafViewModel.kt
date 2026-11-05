@@ -62,7 +62,6 @@ class SafViewModel(
             safResultCoordinator.latestEvent.collect { event ->
                 event ?: return@collect
                 val title = when (event.type) {
-                    SafResultEventType.UPLOADED -> "SAF Uploaded"
                     SafResultEventType.FINAL_RESULT -> "SAF Final Result"
                 }
                 _state.update {
@@ -229,14 +228,10 @@ class SafViewModel(
         })
     }
 
-    private fun toggleStatus(status: SafStatusOption) {
+    private fun toggleStatus(status: String) {
         _state.update {
             it.copy(
-                selectedStatuses = if (status in it.selectedStatuses) {
-                    it.selectedStatuses - status
-                } else {
-                    it.selectedStatuses + status
-                }
+                selectedTransactionStatus = if (status == it.selectedTransactionStatus) null else status
             )
         }
     }
@@ -250,7 +245,7 @@ class SafViewModel(
             pageSize = PAGE_SIZE,
             fromTime = fromTime,
             toTime = toTime,
-            statuses = _state.value.selectedStatuses.toList(),
+            transactionStatus = _state.value.selectedTransactionStatus,
             callback = callback(
                 onSuccess = { value ->
                     if (historyGeneration.get() == generation) {
@@ -269,7 +264,7 @@ class SafViewModel(
     private fun uploadOne(transactionRequestId: String) {
         _state.update { it.copy(isUploading = true) }
         paymentService.uploadSafTransaction(transactionRequestId, callback { value ->
-            _state.update { it.copy(lastUpload = value, isUploading = false, message = successMessage("Upload request accepted")) }
+            _state.update { it.copy(lastUpload = value, isUploading = false, message = infoMessage("Upload result", value.transactionStatus ?: "Query required")) }
         })
     }
 
@@ -282,6 +277,7 @@ class SafViewModel(
                     val status = resolveSafTransactionStatus(
                         offlineApproved = result.offlineApproved,
                         safStatus = result.safStatus,
+                        transactionStatus = result.transactionStatus,
                     )
                     if (status != null) {
                         transactionRepository.updateTransactionWithAmounts(
@@ -298,7 +294,7 @@ class SafViewModel(
                     _state.update {
                         it.copy(
                             isVoiding = false,
-                            message = if (status != null) {
+                            message = if (result.safStatus == SafStatusOption.VOIDED) {
                                 successMessage("Pending SAF transaction voided")
                             } else {
                                 infoMessage(

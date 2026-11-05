@@ -508,9 +508,9 @@ internal fun SettleLeftPanel(
 ) {
     val goodsAmount = resolveGoodsAmount(state)
     val receivableAmount = state.transaction?.totalAmount ?: state.amount
-    val paidAmount = if (state.isSuccess()) receivableAmount else BigDecimal.ZERO
+    val paidAmount = if (state.isSuccess() || state.isLocallyAccepted()) receivableAmount else BigDecimal.ZERO
     val remainingAmount = when {
-        state.isSuccess() -> BigDecimal.ZERO
+        state.isSuccess() || state.isLocallyAccepted() -> BigDecimal.ZERO
         state.isSplitMode -> state.splitRemaining()
         else -> receivableAmount
     }
@@ -1055,7 +1055,7 @@ private fun SettleTransactionStatusContent(state: TransactionProgressState) {
                 )
             }
         }
-        state.isSuccess() -> {
+        state.isSuccess() || state.isLocallyAccepted() -> {
             Icon(
                 imageVector = Icons.Filled.CheckCircle,
                 contentDescription = null,
@@ -1064,7 +1064,7 @@ private fun SettleTransactionStatusContent(state: TransactionProgressState) {
             )
             Spacer(modifier = Modifier.height(10.dp))
             Text(
-                text = "Payment succeeded",
+                text = if (state.isLocallyAccepted()) "Accepted offline" else "Payment succeeded",
                 style = MaterialTheme.typography.headlineSmall,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurface
@@ -1563,7 +1563,7 @@ private fun TransactionProgressScreenPreview(
                         )
                     }
                     
-                    previewState.isSuccess() -> {
+                    previewState.isSuccess() || previewState.isLocallyAccepted() -> {
                         Icon(
                             imageVector = Icons.Filled.CheckCircle,
                             contentDescription = null,

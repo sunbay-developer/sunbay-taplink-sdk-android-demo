@@ -62,7 +62,6 @@ class SafViewModel(
             safResultCoordinator.latestEvent.collect { event ->
                 event ?: return@collect
                 val title = when (event.type) {
-                    SafResultEventType.UPLOADED -> "SAF Uploaded"
                     SafResultEventType.FINAL_RESULT -> "SAF Final Result"
                 }
                 _state.update {
@@ -79,17 +78,6 @@ class SafViewModel(
     }
 
     fun handleIntent(intent: SafIntent) {
-        if (intent.requiresEnabledSaf() && !_state.value.offlineModeEnabled) {
-            _state.update {
-                it.copy(
-                    message = ErrorHandler.handleValidationError(
-                        "SAF mode",
-                        "Enable and authorize SAF mode before using SAF configuration and operations.",
-                    )
-                )
-            }
-            return
-        }
         when (intent) {
             SafIntent.Refresh -> refresh()
             is SafIntent.SetOfflineMode -> setOfflineMode(intent.enabled)
@@ -119,13 +107,8 @@ class SafViewModel(
                 onSuccess = { enabled ->
                     if (refreshGeneration.get() != generation) return@callback
                     _state.update { it.copy(offlineModeEnabled = enabled) }
-                    if (enabled) {
-                        safResultCoordinator.start()
-                        refreshEnabledSafData(generation)
-                    } else {
-                        safResultCoordinator.close()
-                        _state.update { it.copy(isLoading = false) }
-                    }
+                    safResultCoordinator.start()
+                    refreshSafData(generation)
                 },
                 onFailure = { error ->
                     if (refreshGeneration.get() == generation) showError(error)
@@ -134,7 +117,7 @@ class SafViewModel(
         )
     }
 
-    private fun refreshEnabledSafData(generation: Int) {
+    private fun refreshSafData(generation: Int) {
         val remaining = AtomicInteger(4)
         val completeRequest = {
             if (refreshGeneration.get() == generation && remaining.decrementAndGet() == 0) {
@@ -208,22 +191,9 @@ class SafViewModel(
                     )
                 )
             }
-            if (value) {
-                safResultCoordinator.start()
-                refresh()
-            } else {
-                safResultCoordinator.close()
-            }
+            safResultCoordinator.start()
+            refresh()
         })
-    }
-
-    private fun SafIntent.requiresEnabledSaf(): Boolean = when (this) {
-        SafIntent.Refresh,
-        is SafIntent.SetOfflineMode,
-        SafIntent.ConfirmEnableOfflineMode,
-        SafIntent.CancelEnableOfflineMode,
-        SafIntent.DismissMessage -> false
-        else -> true
     }
 
     private fun saveConfig(intent: SafIntent.SaveConfig) {
@@ -284,14 +254,10 @@ class SafViewModel(
         })
     }
 
-    private fun toggleStatus(status: SafStatusOption) {
+    private fun toggleStatus(status: String) {
         _state.update {
             it.copy(
-                selectedStatuses = if (status in it.selectedStatuses) {
-                    it.selectedStatuses - status
-                } else {
-                    it.selectedStatuses + status
-                }
+                selectedTransactionStatus = if (status == it.selectedTransactionStatus) null else status
             )
         }
     }
@@ -303,7 +269,7 @@ class SafViewModel(
             pageSize = 20,
             fromTime = null,
             toTime = null,
-            statuses = _state.value.selectedStatuses.toList(),
+            transactionStatus = _state.value.selectedTransactionStatus,
             callback = callback { value ->
                 _state.update {
                     it.copy(transactionsPage = value, activeOperation = null)
@@ -321,7 +287,7 @@ class SafViewModel(
                 it.copy(
                     lastUpload = value,
                     activeOperation = null,
-                    message = successMessage("Upload request accepted"),
+                    message = infoMessage("Upload result", value.transactionStatus ?: "Query required"),
                 )
             }
         })
@@ -336,6 +302,7 @@ class SafViewModel(
                     val status = resolveSafTransactionStatus(
                         offlineApproved = result.offlineApproved,
                         safStatus = result.safStatus,
+                        transactionStatus = result.transactionStatus,
                     )
                     if (status != null) {
                         transactionRepository.updateTransactionWithAmounts(
@@ -349,16 +316,20 @@ class SafViewModel(
                             safDetail = result.safDetail,
                         )
                     }
-                    transactionRepository.removePendingTransaction(transactionRequestId)
-                    restaurantOrderRepository.markStatus(
-                        transactionRequestId,
-                        RestaurantPaymentStatus.VOIDED,
-                        "Pending SAF transaction voided before upload",
-                    )
+                    val localVoidConfirmed = result.safStatus == SafStatusOption.VOIDED
+                    if (localVoidConfirmed) {
+                        transactionRepository.removePendingTransaction(transactionRequestId)
+                        restaurantOrderRepository.markStatus(
+                            transactionRequestId,
+                            RestaurantPaymentStatus.VOIDED,
+                            "Pending SAF transaction voided before upload",
+                            safStatus = SafStatusOption.VOIDED,
+                        )
+                    }
                     _state.update {
                         it.copy(
                             activeOperation = null,
-                            message = if (status != null) {
+                            message = if (localVoidConfirmed) {
                                 successMessage("Pending SAF transaction voided")
                             } else {
                                 infoMessage(
@@ -424,6 +395,8 @@ class SafViewModel(
 
         _state.update { it.copy(activeOperation = SafOperation.QUERY_UPLOAD_TASK) }
         paymentService.getSafUploadTask(queryTaskId, queryOperationId, callback { value ->
+            transactionRepository.cachePendingTransactions(value.items)
+            restaurantOrderRepository.applySafResults(value.items)
             _state.update { it.copy(uploadTask = value, activeOperation = null) }
         })
     }

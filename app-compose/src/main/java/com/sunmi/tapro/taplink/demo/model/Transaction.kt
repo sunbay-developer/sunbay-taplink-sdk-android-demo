@@ -165,6 +165,7 @@ data class Transaction(
      */
     fun getStatusDisplayName(): String {
         return when (status) {
+            TransactionStatus.LOCALLY_ACCEPTED -> "Accepted offline"
             TransactionStatus.PENDING -> "Pending"
             TransactionStatus.PROCESSING -> "Processing"
             TransactionStatus.SUCCESS -> "Success"

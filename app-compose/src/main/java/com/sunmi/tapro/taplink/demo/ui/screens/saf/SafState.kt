@@ -26,7 +26,7 @@ data class SafState(
     val uploadMode: SafUploadModeOption = SafUploadModeOption.AUTO,
     val pendingPage: SafPendingPage? = null,
     val transactionsPage: SafTransactionsPage? = null,
-    val selectedStatuses: Set<SafStatusOption> = emptySet(),
+    val selectedTransactionStatus: String? = null,
     val historyRange: SafHistoryRange = SafHistoryRange.ALL_TIME,
     val pendingPageNo: Int = 1,
     val historyPageNo: Int = 1,

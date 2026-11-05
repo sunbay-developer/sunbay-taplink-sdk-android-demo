@@ -138,7 +138,7 @@ class SafTransactionDetailViewModel(
 
     private fun upload() {
         val transaction = requireTransaction() ?: return
-        if (transaction.safStatus != SafStatusOption.PENDING) {
+        if (!transaction.isPending) {
             showValidation("Upload", "Only pending SAF transactions can be uploaded.")
             return
         }
@@ -152,7 +152,12 @@ class SafTransactionDetailViewModel(
                         it.copy(
                             transaction = result,
                             activeOperation = null,
-                            message = successMessage("SAF upload request accepted."),
+                            message = Message(
+                                type = MessageType.INFO,
+                                title = "Upload result",
+                                content = "${result.transactionStatus ?: "Query required"} · ${result.transactionResultCode ?: "—"}",
+                                actions = listOf(MessageAction.DISMISS),
+                            ),
                         )
                     }
                 },
@@ -165,7 +170,7 @@ class SafTransactionDetailViewModel(
         val transaction = current.transaction
         val order = current.restaurantOrder
         val safStatus = transaction?.safStatus ?: order?.safStatus
-        if (safStatus == SafStatusOption.PENDING) {
+        if (current.isPendingSaf) {
             val relatedTransaction = newRelatedTransaction(
                 type = RestaurantRelatedTransactionType.VOID,
             )
@@ -177,9 +182,7 @@ class SafTransactionDetailViewModel(
             }
             return
         }
-        val isApprovedOnlineTransaction =
-            safStatus == null && order?.status == RestaurantPaymentStatus.APPROVED
-        if (safStatus != SafStatusOption.APPROVED && !isApprovedOnlineTransaction) {
+        if (!current.isApprovedTransaction) {
             showValidation("Void", "Only approved transactions or pending SAF transactions can be voided.")
             return
         }
@@ -214,9 +217,7 @@ class SafTransactionDetailViewModel(
         val transaction = current.transaction
         val order = current.restaurantOrder
         val safStatus = transaction?.safStatus ?: order?.safStatus
-        val isApprovedOnlineTransaction =
-            safStatus == null && order?.status == RestaurantPaymentStatus.APPROVED
-        if (safStatus != SafStatusOption.APPROVED && !isApprovedOnlineTransaction) {
+        if (!current.isApprovedTransaction) {
             showValidation("Refund", "Only approved transactions can be refunded.")
             return
         }
@@ -333,9 +334,9 @@ class SafTransactionDetailViewModel(
         relatedTransaction: RestaurantRelatedTransaction? = null,
     ) {
         val transaction = _state.value.transaction
-        if (operation == SafDetailOperation.VOID &&
-            transaction?.safStatus == SafStatusOption.PENDING
-        ) {
+        val localVoidConfirmed = operation == SafDetailOperation.VOID &&
+            result.safStatus == SafStatusOption.VOIDED
+        if (localVoidConfirmed && transaction != null) {
             transactionRepository.removePendingTransaction(transaction.transactionRequestId)
         }
         relatedTransaction?.let { related ->
@@ -366,14 +367,17 @@ class SafTransactionDetailViewModel(
                     _state.update { it.copy(transaction = summary) }
                 }
             }
-            operation == SafDetailOperation.VOID && result.isSuccess() ->
+            operation == SafDetailOperation.VOID && (localVoidConfirmed || result.isSuccess()) ->
                 restaurantOrderRepository.markStatus(
                     transactionRequestId,
                     RestaurantPaymentStatus.VOIDED,
                     "Transaction voided",
+                    safStatus = if (localVoidConfirmed) SafStatusOption.VOIDED else null,
                 )
         }
         val outcome = when {
+            localVoidConfirmed -> "voided locally"
+            result.safStatus == SafStatusOption.APPROVED && result.transactionStatus == null -> "accepted offline"
             result.isSuccess() -> "approved"
             result.isProcessing() -> "processing"
             result.isCancelled() -> "cancelled"
@@ -385,6 +389,8 @@ class SafTransactionDetailViewModel(
                 activeOperation = null,
                 message = Message(
                     type = when {
+                        localVoidConfirmed -> MessageType.SUCCESS
+                        result.safStatus == SafStatusOption.APPROVED && result.transactionStatus == null -> MessageType.INFO
                         result.isSuccess() -> MessageType.SUCCESS
                         result.isProcessing() -> MessageType.INFO
                         result.isCancelled() -> MessageType.WARNING

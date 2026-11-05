@@ -39,8 +39,8 @@ class SafTransactionAmountsTest {
         totalAmount: BigDecimal?,
     ) = SafUploadSummary(
         transactionRequestId = "request",
-        safStatus = SafStatusOption.PENDING,
-        offlineApproved = true,
+        safStatus = SafStatusOption.APPROVED,
+
         referenceOrderId = null,
         transactionId = null,
         baseAmount = baseAmount,
@@ -48,16 +48,13 @@ class SafTransactionAmountsTest {
         tipAmount = tipAmount,
         totalAmount = totalAmount,
         createTime = null,
-        receivedAt = null,
-        finalResultAt = null,
+
         transactionResultCode = null,
         transactionResultMsg = null,
         maskedPan = null,
         rrn = null,
         authCode = null,
         batchNo = null,
-        statusDescription = null,
-        receptionUnknown = false,
-        lastError = null,
+
     )
 }

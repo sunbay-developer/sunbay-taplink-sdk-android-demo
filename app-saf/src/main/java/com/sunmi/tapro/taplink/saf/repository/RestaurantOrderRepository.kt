@@ -121,13 +121,12 @@ class RestaurantOrderRepository private constructor(context: Context) {
                 } else {
                     RestaurantSaleMode.AUTO
                 },
-            status = resolveRestaurantSafStatus(result.safStatus),
-            createdAt = result.createTime ?: existing?.createdAt ?: now,
-            updatedAt = result.finalResultAt ?: result.receivedAt ?: existing?.updatedAt ?: now,
+            status = resolveRestaurantSafStatus(result.safStatus, result.transactionStatus),
+            createdAt = existing?.createdAt ?: now,
+            updatedAt = now,
             transactionId = result.transactionId ?: existing?.transactionId,
             resultCode = result.transactionResultCode ?: existing?.resultCode,
             resultMessage = result.transactionResultMsg
-                ?: result.statusDescription
                 ?: existing?.resultMessage,
             safStatus = result.safStatus,
             offlineApproved = result.offlineApproved,
@@ -157,10 +156,12 @@ class RestaurantOrderRepository private constructor(context: Context) {
         transactionRequestId: String,
         status: RestaurantPaymentStatus,
         message: String? = null,
+        safStatus: com.sunmi.tapro.taplink.demo.service.SafStatusOption? = null,
     ) {
         updateRecord(transactionRequestId) {
             it.copy(
                 status = status,
+                safStatus = safStatus ?: it.safStatus,
                 updatedAt = System.currentTimeMillis(),
                 resultMessage = message ?: it.resultMessage,
             )

@@ -9,10 +9,7 @@ enum class SafModeOption {
 }
 
 enum class SafStatusOption {
-    PENDING,
-    PROCESSING,
     APPROVED,
-    DECLINED,
     VOIDED
 }
 
@@ -45,29 +42,30 @@ data class SafConfig(
     val cumulativeCountLimit: Int?
 )
 
+/** Demo snapshot of public SAF fields; monetary values remain in minor currency units. */
 data class SafUploadSummary(
     val transactionRequestId: String,
-    val safStatus: SafStatusOption,
-    val offlineApproved: Boolean,
-    val referenceOrderId: String?,
-    val transactionId: String?,
-    val baseAmount: BigDecimal?,
-    val amount: BigDecimal?,
-    val tipAmount: BigDecimal?,
-    val totalAmount: BigDecimal?,
-    val createTime: Long?,
-    val receivedAt: Long?,
-    val finalResultAt: Long?,
-    val transactionResultCode: String?,
-    val transactionResultMsg: String?,
-    val maskedPan: String?,
-    val rrn: String?,
-    val authCode: String?,
-    val batchNo: Int?,
-    val statusDescription: String?,
-    val receptionUnknown: Boolean,
-    val lastError: String?
-)
+    val safStatus: SafStatusOption?,
+    val transactionStatus: String? = null,
+    val referenceOrderId: String? = null,
+    val transactionId: String? = null,
+    val baseAmount: BigDecimal? = null,
+    val amount: BigDecimal? = null,
+    val tipAmount: BigDecimal? = null,
+    val totalAmount: BigDecimal? = null,
+    val createTime: String? = null,
+    val completeTime: String? = null,
+    val transactionResultCode: String? = null,
+    val transactionResultMsg: String? = null,
+    val maskedPan: String? = null,
+    val rrn: String? = null,
+    val authCode: String? = null,
+    val batchNo: Int? = null,
+) {
+    val offlineApproved: Boolean get() = safStatus != null
+    val isFinal: Boolean get() = transactionStatus in setOf("SUCCESS", "FAILED", "S", "F")
+    val isPending: Boolean get() = safStatus == SafStatusOption.APPROVED && !isFinal
+}
 
 data class SafPendingPage(
     val items: List<SafUploadSummary>,
@@ -90,14 +88,18 @@ data class SafTransactionsPage(
 data class SafUploadTask(
     val uploadTaskId: String,
     val status: SafUploadTaskStatusOption,
-    val operationId: String?,
+    val operationId: String,
     val totalCount: Int,
-    val processedCount: Int,
-    val receivedCount: Int,
     val finalCount: Int,
     val pendingCount: Int,
-    val failedCount: Int,
-    val items: List<SafUploadSummary>
+    val items: List<SafUploadSummary>,
+    val errors: List<SafUploadError>
+)
+
+data class SafUploadError(
+    val transactionRequestId: String,
+    val errorCode: String,
+    val errorMessage: String,
 )
 
 data class SafPendingSummary(
@@ -118,11 +120,11 @@ data class SafOperationError(
     val traceId: String? = null,
     val referenceOrderId: String? = null,
     val transactionId: String? = null,
-    val transactionRequestId: String? = null
+    val transactionRequestId: String? = null,
+    val terminalSn: String? = null
 )
 
 interface SafResultListener {
-    fun onUploaded(result: SafUploadSummary)
     fun onFinalResult(result: SafUploadSummary)
 }
 

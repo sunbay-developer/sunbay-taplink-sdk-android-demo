@@ -19,3 +19,13 @@ data class SafTransactionDetailState(
     val activeOperation: SafDetailOperation? = null,
     val message: Message? = null,
 )
+
+val SafTransactionDetailState.isPendingSaf: Boolean
+    get() = transaction?.isPending ?: (restaurantOrder?.status ==
+        com.sunmi.tapro.taplink.saf.model.RestaurantPaymentStatus.LOCALLY_ACCEPTED)
+
+val SafTransactionDetailState.isApprovedTransaction: Boolean
+    get() = transaction?.let {
+        it.safStatus != com.sunmi.tapro.taplink.demo.service.SafStatusOption.VOIDED &&
+            it.transactionStatus in setOf("SUCCESS", "S")
+    } ?: (restaurantOrder?.status == com.sunmi.tapro.taplink.saf.model.RestaurantPaymentStatus.APPROVED)

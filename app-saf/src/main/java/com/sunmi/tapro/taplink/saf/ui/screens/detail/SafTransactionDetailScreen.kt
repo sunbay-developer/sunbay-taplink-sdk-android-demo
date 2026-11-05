@@ -128,12 +128,9 @@ fun RestaurantPaymentResultScreen(
         TransactionStatusCard(
             orderStatus = order?.status,
             safStatus = transaction?.safStatus ?: order?.safStatus,
-            transactionStatus = latestResult?.transactionStatus,
+            transactionStatus = latestResult?.transactionStatus ?: transaction?.transactionStatus,
             totalAmountCents = transactionAmountCents,
-            updatedAt = order?.updatedAt
-                ?: transaction?.finalResultAt
-                ?: transaction?.receivedAt
-                ?: transaction?.createTime,
+            updatedAt = order?.updatedAt,
             compact = landscape || embedded,
             offlineApproved = order?.offlineApproved == true,
         )
@@ -161,8 +158,9 @@ fun RestaurantPaymentResultScreen(
         transaction?.authCode?.let { "Authorization code" to it },
         transaction?.rrn?.let { "RRN" to it },
         transaction?.batchNo?.let { "Batch" to it.toString() },
-        transaction?.statusDescription?.let { "Status detail" to it },
-        transaction?.lastError?.let { "Last error" to it },
+        transaction?.transactionResultMsg?.let { "Result message" to it },
+        transaction?.createTime?.let { "Created" to it },
+        transaction?.completeTime?.let { "Completed" to it },
     ).filter { (_, value) -> value.isNotBlank() }
     val paymentCard: @Composable () -> Unit = {
         DetailCard("Payment", Icons.Default.CreditCard) {
@@ -316,9 +314,7 @@ fun RestaurantPaymentResultScreen(
         )
     }
     if (showVoidConfirmation) {
-        val isPendingSaf =
-            (state.transaction?.safStatus ?: state.restaurantOrder?.safStatus) ==
-                SafStatusOption.PENDING
+        val isPendingSaf = state.isPendingSaf
         ConfirmationDialog(
             title = "Void transaction?",
             text = if (isPendingSaf) {
@@ -514,8 +510,7 @@ private fun OperationCard(
     val transaction = state.transaction
     val order = state.restaurantOrder
     val safStatus = transaction?.safStatus ?: order?.safStatus
-    val isApproved = safStatus == SafStatusOption.APPROVED ||
-        (safStatus == null && order?.status == RestaurantPaymentStatus.APPROVED)
+    val isApproved = state.isApprovedTransaction
     val busy = state.activeOperation != null
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         OperationButton(
@@ -529,18 +524,18 @@ private fun OperationCard(
             label = "Upload",
             operation = SafDetailOperation.UPLOAD,
             activeOperation = state.activeOperation,
-            enabled = transaction?.safStatus == SafStatusOption.PENDING && !busy,
+            enabled = state.isPendingSaf && !busy,
             onClick = onUpload,
         )
         OperationButton(
-            label = if (safStatus == SafStatusOption.PENDING) {
+            label = if (state.isPendingSaf) {
                 "Void pending SAF"
             } else {
                 "Void transaction"
             },
             operation = SafDetailOperation.VOID,
             activeOperation = state.activeOperation,
-            enabled = (safStatus == SafStatusOption.PENDING || isApproved) && !busy,
+            enabled = (state.isPendingSaf || isApproved) && !busy,
             onClick = onVoid,
         )
         OperationButton(
@@ -715,7 +710,6 @@ private fun transactionStatusPresentation(
         ?: "Status unavailable"
     return when {
         orderStatus == RestaurantPaymentStatus.APPROVED ||
-            safStatus == SafStatusOption.APPROVED ||
             normalizedTransactionStatus in setOf("SUCCESS", "S") ->
             TransactionStatusPresentation(
                 resolved,
@@ -724,7 +718,6 @@ private fun transactionStatusPresentation(
                 MaterialTheme.colorScheme.primary,
             )
         orderStatus == RestaurantPaymentStatus.DECLINED ||
-            safStatus == SafStatusOption.DECLINED ||
             normalizedTransactionStatus in setOf("FAILED", "F") ->
             TransactionStatusPresentation(
                 resolved,
@@ -742,7 +735,7 @@ private fun transactionStatusPresentation(
         else ->
             TransactionStatusPresentation(
                 resolved,
-                if (safStatus == SafStatusOption.PENDING &&
+                if (safStatus == SafStatusOption.APPROVED &&
                     orderStatus != RestaurantPaymentStatus.LOCALLY_ACCEPTED
                 ) {
                     "Final approval is pending."
