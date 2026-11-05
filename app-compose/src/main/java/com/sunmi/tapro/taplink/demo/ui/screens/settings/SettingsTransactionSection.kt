@@ -218,13 +218,17 @@ private fun TipConfigSectionContent(
     state: SettingsState,
     onIntent: (SettingsIntent) -> Unit
 ) {
-    if (state.selectedMode == com.sunmi.tapro.taplink.demo.model.ConnectionMode.CLOUD) {
-        SettingsSwitchRow(
-            label = "Allow tip adjustment on Sale",
-            checked = state.cloudAllowTipAdjustment,
-            onCheckedChange = { onIntent(SettingsIntent.UpdateCloudAllowTipAdjustment(it)) }
-        )
-    }
+    val isCloud = state.selectedMode == com.sunmi.tapro.taplink.demo.model.ConnectionMode.CLOUD
+    SettingsSwitchRow(
+        label = "Allow tip adjustment on Sale",
+        checked = if (isCloud) state.cloudAllowTipAdjustment else state.localAllowTipAdjustment,
+        onCheckedChange = {
+            onIntent(
+                if (isCloud) SettingsIntent.UpdateCloudAllowTipAdjustment(it)
+                else SettingsIntent.UpdateLocalAllowTipAdjustment(it)
+            )
+        }
+    )
     SettingsSwitchRow(
         label = "Configure tips on Sale and Post-Auth",
         description = "Applies when the request omits tipAmount.",

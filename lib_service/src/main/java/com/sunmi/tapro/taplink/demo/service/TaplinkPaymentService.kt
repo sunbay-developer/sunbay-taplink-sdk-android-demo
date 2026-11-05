@@ -278,6 +278,12 @@ class TaplinkPaymentService(
             ?: "$transactionType transaction processing..."
     }
 
+    private fun saleTipConfig(collectionConfig: TipConfig?): TipConfig {
+        val allowAdjustment = context?.let(LocalSaleTipPreferences::isAdjustmentAllowed) ?: false
+        return (collectionConfig?.copy() ?: TipConfig())
+            .setAllowTipAdjustment(allowAdjustment)
+    }
+
     private fun shouldEmitTipProcessing(tipConfig: TipConfig?): Boolean {
         return tipConfig?.onScreenTip == true && tipConfig.tipMode == TipMode.ON_SALE
     }
@@ -839,10 +845,11 @@ class TaplinkPaymentService(
         val sdkSubPaymentMethodId = subPaymentMethodId?.let { PaymentMethodSubId.valueOf(it) }
         val sdkCardNetworkType = cardNetworkType?.let { CardNetworkType.fromValue(it) }
         val amountInfo = buildAmountInfo(amount, currency, tipAmount, taxAmount, cashbackAmount, serviceFee, surchargeAmount)
+        val saleTips = saleTipConfig(tipConfig)
         if (tipConfig != null) {
             Log.d(TAG, "TIP_CONFIG [SALE]: applied tipConfig=$tipConfig")
         } else {
-            Log.d(TAG, "TIP_CONFIG [SALE]: tipConfig disabled, not included in request")
+            Log.d(TAG, "TIP_CONFIG [SALE]: collection disabled, adjustment policy applied")
         }
         if (shouldEmitTipProcessing(tipConfig)) {
             emitTipProcessing(callback)
@@ -861,7 +868,7 @@ class TaplinkPaymentService(
             attach?.let(::setAttach)
             requestTimeout?.let(::setRequestTimeout)
             staffInfo?.let(::setStaffInfo)
-            tipConfig?.let(::setTipConfig)
+            setTipConfig(saleTips)
             setPrintReceipt(printReceipt)
             signatureConfig?.let(::setSignatureConfig)
             setTerminalSn(terminalSn)
@@ -909,6 +916,7 @@ class TaplinkPaymentService(
             serviceFee,
             surchargeAmount
         )
+        val saleTips = saleTipConfig(tipConfig)
         val saleRequest = SaleRequest.builder().apply {
             setReferenceOrderId(referenceOrderId)
             setTransactionRequestId(transactionRequestId)
@@ -918,7 +926,7 @@ class TaplinkPaymentService(
             sdkCardNetworkType?.let(::setCardNetworkType)
             attach?.let(::setAttach)
             staffInfo?.let(::setStaffInfo)
-            tipConfig?.let(::setTipConfig)
+            setTipConfig(saleTips)
             setPrintReceipt(printReceipt)
             signatureConfig?.let(::setSignatureConfig)
             safMode?.takeUnless { it == SafModeOption.DEFAULT }?.let { setSafMode(SafMode.valueOf(it.name)) }

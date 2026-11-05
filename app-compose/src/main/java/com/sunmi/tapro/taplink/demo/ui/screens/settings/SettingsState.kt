@@ -108,6 +108,7 @@ data class SettingsState(
     val staffTipRecipientId: String = "",
 
     // Tip Configuration (only for SALE and POST_AUTH)
+    val localAllowTipAdjustment: Boolean = false,
     val tipConfigEnabled: Boolean = false,
     /** When true the terminal (host) tip configuration is used for the transaction. */
     val tipUseHostConfig: Boolean = false,

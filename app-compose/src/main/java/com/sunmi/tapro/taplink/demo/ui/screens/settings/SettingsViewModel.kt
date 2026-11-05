@@ -11,6 +11,7 @@ import com.sunmi.tapro.taplink.demo.model.MessageAction
 import com.sunmi.tapro.taplink.demo.model.MessageType
 import com.sunmi.tapro.taplink.demo.service.ConnectionManager
 import com.sunmi.tapro.taplink.demo.service.ConnectionState
+import com.sunmi.tapro.taplink.demo.service.LocalSaleTipPreferences
 import com.sunmi.tapro.taplink.demo.service.TaplinkPaymentService
 import com.sunmi.tapro.taplink.demo.service.TerminalInfo
 import com.sunmi.tapro.taplink.demo.service.TerminalInfoCallback
@@ -154,6 +155,10 @@ class SettingsViewModel(
             }
             is SettingsIntent.UpdateCloudPushToTerminal -> updateCloudPushToTerminal(intent.enabled)
             is SettingsIntent.AddCloudOption -> addCloudOption(intent.field, intent.value)
+            is SettingsIntent.UpdateLocalAllowTipAdjustment -> {
+                LocalSaleTipPreferences.setAdjustmentAllowed(getApplication(), intent.enabled)
+                _state.update { it.copy(localAllowTipAdjustment = intent.enabled) }
+            }
             is SettingsIntent.UpdateTipConfigEnabled -> updateTipConfigEnabled(intent.enabled)
             is SettingsIntent.UpdateTipUseHostConfig -> updateTipUseHostConfig(intent.useHostConfig)
             is SettingsIntent.UpdateTipOnScreenTip -> updateTipOnScreenTip(intent.enabled)
@@ -337,6 +342,7 @@ class SettingsViewModel(
                         sdkResultDisplaySkip = sdkConfig.resultDisplaySkip,
                         sdkSecretKeyChanged = false,
                         hasExistingSecretKey = sdkConfig.secretKey.isNotBlank(), // Track if secret key exists
+                        localAllowTipAdjustment = LocalSaleTipPreferences.isAdjustmentAllowed(context),
                         tipConfigEnabled = tipConfig.enabled,
                         tipUseHostConfig = tipConfig.useHostConfig,
                         tipOnScreenTip = tipConfig.onScreenTip,

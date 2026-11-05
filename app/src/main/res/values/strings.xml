@@ -12,6 +12,8 @@
     <!-- Connection Settings Page -->
     <string name="connection_settings_title">Connection Settings</string>
 
+    <string name="allow_tip_adjustment_on_sale">Allow tip adjustment on Sale</string>
+
     <!-- Connection Modes -->
     <string name="connection_mode_app_to_app">App-to-App (same device)</string>
     <string name="connection_mode_cable">Cable (USB or serial)</string>

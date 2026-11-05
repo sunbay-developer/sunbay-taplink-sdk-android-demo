@@ -179,6 +179,18 @@ taplink-sdk-android-demo/
 └── README.md
 ```
 
+## Orders controls
+
+The Orders list keeps connection mode, cloud sync and quick filters in one list-pane
+toolbar. In landscape master-detail mode, the toolbar stays above the left list;
+the detail pane uses the full available height. Narrow panes use labelled tooltips
+on sync/filter/next-page icons, while wider panes show the Sync Cloud button text.
+The mode menu marks its selected option, and a selected batch has a separate removable chip.
+
+Cloud sync filters open in a scrollable dialog. Cancel keeps the existing query;
+Apply & sync applies the edited filters and refreshes cloud orders. Applying an
+unchanged request keeps the default rolling recent-time window.
+
 ## Architecture Diagram
 
 ```mermaid
@@ -268,6 +280,13 @@ app, not by the TapLink protocol — see
 [docs/secondary-display.md](docs/secondary-display.md) for the required
 `DisplayManager` wait sequence, Compose-inside-`Presentation` setup and
 lifecycle rules.
+
+For local connections, **Allow tip adjustment on Sale** is available in the tip settings of
+`app-compose` and `app-saf`, and on the connection page of the legacy `app`.
+It defaults to off and is saved immediately for the next Sale. Both ordinary and SAF
+Sale requests send the saved boolean in `tipConfig.allowTipAdjustment`. The switch
+works independently of tip collection, including when `amount.tipAmount` is already
+set. Collection options continue to require an absent `tipAmount`.
 
 ## Error Handling
 

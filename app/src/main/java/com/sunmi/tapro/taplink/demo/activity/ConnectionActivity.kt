@@ -1,5 +1,6 @@
 package com.sunmi.tapro.taplink.demo.activity
 
+import com.sunmi.tapro.taplink.demo.service.LocalSaleTipPreferences
 import android.content.Intent
 import android.os.Bundle
 import android.text.TextUtils
@@ -79,6 +80,7 @@ class ConnectionActivity : AppCompatActivity() {
     private lateinit var cloudNotifyUrlInput: EditText
     
     // Print receipt configuration
+    private lateinit var allowTipAdjustmentSwitch: Switch
     private lateinit var spinnerPrintReceipt: Spinner
     
     // Environment selection - REMOVED (using hardcoded configuration)
@@ -191,6 +193,7 @@ class ConnectionActivity : AppCompatActivity() {
         cloudNotifyUrlInput = findViewById(R.id.et_cloud_notify_url)
         
         // Print receipt configuration
+        allowTipAdjustmentSwitch = findViewById(R.id.switch_allow_tip_adjustment)
         spinnerPrintReceipt = findViewById(R.id.spinner_print_receipt)
         
         // Environment selection - REMOVED (using hardcoded UAT)
@@ -232,6 +235,7 @@ class ConnectionActivity : AppCompatActivity() {
      * continuity between app sessions and provides immediate visual feedback.
      */
     private fun loadCurrentConfig() {
+        allowTipAdjustmentSwitch.isChecked = LocalSaleTipPreferences.isAdjustmentAllowed(this)
         // Load saved connection mode
         val currentMode = ConnectionPreferences.getConnectionMode(this)
         selectedMode = currentMode
@@ -494,6 +498,9 @@ class ConnectionActivity : AppCompatActivity() {
      * Set up event listeners
      */
     private fun setupListeners() {
+        allowTipAdjustmentSwitch.setOnCheckedChangeListener { _, enabled ->
+            LocalSaleTipPreferences.setAdjustmentAllowed(this, enabled)
+        }
         // Connection mode selection listener
         connectionModeGroup.setOnCheckedChangeListener { _, checkedId ->
             when (checkedId) {
@@ -637,6 +644,8 @@ class ConnectionActivity : AppCompatActivity() {
      * Show corresponding configuration area
      */
     private fun showConfigArea(mode: ConnectionPreferences.ConnectionMode) {
+        allowTipAdjustmentSwitch.visibility =
+            if (mode == ConnectionPreferences.ConnectionMode.CLOUD) View.GONE else View.VISIBLE
         layoutCableConfig.visibility = if (mode == ConnectionPreferences.ConnectionMode.CABLE) View.VISIBLE else View.GONE
         layoutLanConfig.visibility = if (mode == ConnectionPreferences.ConnectionMode.LAN) View.VISIBLE else View.GONE
         layoutCloudConfig.visibility = if (mode == ConnectionPreferences.ConnectionMode.CLOUD) View.VISIBLE else View.GONE

@@ -66,6 +66,7 @@ sealed class SettingsIntent {
     data class AddCloudOption(val field: String, val value: String) : SettingsIntent()
 
     // Tip Configuration (SALE and POST_AUTH only)
+    data class UpdateLocalAllowTipAdjustment(val enabled: Boolean) : SettingsIntent()
     data class UpdateTipConfigEnabled(val enabled: Boolean) : SettingsIntent()
     data class UpdateTipUseHostConfig(val useHostConfig: Boolean) : SettingsIntent()
     data class UpdateTipOnScreenTip(val enabled: Boolean) : SettingsIntent()
