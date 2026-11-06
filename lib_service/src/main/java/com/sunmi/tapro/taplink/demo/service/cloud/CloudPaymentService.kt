@@ -622,10 +622,15 @@ class CloudPaymentService(
     }
 
     override fun executeQuery(transactionRequestId: String, callback: PaymentCallback) {
+        executeQueryWithIds(transactionRequestId, null, callback)
+    }
+
+    override fun executeQueryWithIds(transactionRequestId: String, transactionId: String?, callback: PaymentCallback) {
         val params = objectMapper.createObjectNode().apply {
             put("appId", appId)
             put("merchantId", merchantId)
             put("transactionRequestId", transactionRequestId)
+            transactionId?.let { put("transactionId", it) }
         }
         Log.d(TAG, "SDK_REQ [QUERY]: $params")
         executeCloud("QUERY", callback) { it.get(PATH_QUERY, params) }

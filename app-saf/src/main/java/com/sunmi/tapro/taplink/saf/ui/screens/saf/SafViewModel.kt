@@ -375,6 +375,8 @@ class SafViewModel(
         }
         _state.update { it.copy(activeOperation = SafOperation.START_UPLOAD_ALL) }
         paymentService.startSafUploadAll(operationId, callback { value ->
+            transactionRepository.cachePendingTransactions(value.items)
+            restaurantOrderRepository.applySafResults(value.items)
             _state.update {
                 it.copy(
                     uploadTask = value,

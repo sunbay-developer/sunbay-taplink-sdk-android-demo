@@ -14,7 +14,8 @@ fun resolveSafTransactionStatus(
         "SUCCESS", "S" -> TransactionStatus.SUCCESS
         "FAILED", "F" -> TransactionStatus.FAILED
         "PROCESSING", "P" -> TransactionStatus.PROCESSING
-        else -> if (safStatus == SafStatusOption.APPROVED) TransactionStatus.LOCALLY_ACCEPTED else null
+        null -> if (safStatus == SafStatusOption.APPROVED) TransactionStatus.LOCALLY_ACCEPTED else null
+        else -> null
     }
 }
 
@@ -23,7 +24,7 @@ fun isSafOfflineAcceptanceComplete(
     safStatus: SafStatusOption?,
     transactionStatus: String? = null,
 ): Boolean = offlineApproved && safStatus == SafStatusOption.APPROVED &&
-    transactionStatus !in setOf("SUCCESS", "FAILED", "S", "F")
+    transactionStatus in setOf(null, "LOCALLY_ACCEPTED")
 
 /** Upload, task and history results already belong to SAF, even without a provenance marker. */
 fun resolveSafResultStatus(result: com.sunmi.tapro.taplink.demo.service.SafUploadSummary): TransactionStatus? =

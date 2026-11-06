@@ -1525,7 +1525,14 @@ class TaplinkPaymentService(
     }
 
     override fun executeQuery(transactionRequestId: String, terminalSn: String?, callback: PaymentCallback) {
-        val queryRequest = SdkQueryRequests.create(transactionRequestId, terminalSn)
+        sendQuery(SdkQueryRequests.create(transactionRequestId, terminalSn), callback)
+    }
+
+    override fun executeQueryWithIds(transactionRequestId: String, transactionId: String?, callback: PaymentCallback) {
+        sendQuery(SdkQueryRequests.create(transactionRequestId, terminalSn, transactionId), callback)
+    }
+
+    private fun sendQuery(queryRequest: QueryRequest, callback: PaymentCallback) {
         logSdkRequest("QUERY", queryRequest)
         dispatch(queryRequest, object : SdkPaymentCallback {
             override fun onSuccess(result: SdkPaymentResult) { handlePaymentResult(result, callback) }

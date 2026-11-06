@@ -86,4 +86,22 @@ class SafResultMapperTest {
             builder.setTransactionStatus("APPROVED").build()
         }
     }
+
+    @Test fun processingHistoryRemainsOnlineAndHasNoLocalUploadAction() {
+        val mapped = toSafSummary(PaymentResult(code = "100", transactionRequestId = "original",
+            transactionStatus = "PROCESSING", safStatus = SafStatus.APPROVED))
+        assertEquals("PROCESSING", mapped.transactionStatus)
+        assertFalse(mapped.isPending)
+        assertFalse(mapped.isFinal)
+    }
+    @Test fun taskRetainsFinalItemAndOperationErrorWithNoLocalPending() {
+        val task = mapSafTask(com.sunmi.tapro.taplink.sdk.model.response.saf.SafUploadTaskResult(
+            "task", "operation", com.sunmi.tapro.taplink.sdk.enums.SafUploadTaskStatus.COMPLETED_WITH_PENDING,
+            1, 1, 0, listOf(PaymentResult(code = "100", transactionRequestId = "original", transactionStatus = "SUCCESS")),
+            listOf(com.sunmi.tapro.taplink.sdk.model.response.saf.SafUploadError("original", "303", "Local read failed"))))
+        assertEquals(SafUploadTaskStatusOption.COMPLETED_WITH_PENDING, task.status)
+        assertEquals(0, task.pendingCount)
+        assertEquals("SUCCESS", task.items.single().transactionStatus)
+        assertEquals(task.items.single().transactionRequestId, task.errors.single().transactionRequestId)
+    }
 }

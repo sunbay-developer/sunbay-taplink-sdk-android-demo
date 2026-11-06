@@ -47,4 +47,16 @@ class SafTransactionStatusMapperTest {
         assertNull(resolveQueryTransactionStatus(null, null))
         assertEquals(TransactionStatus.FAILED, resolveQueryTransactionStatus(SafStatusOption.VOIDED, null))
     }
+
+    @Test fun processingDoesNotFinishProgressAsOfflineAcceptance() {
+        assertFalse(isSafOfflineAcceptanceComplete(true, SafStatusOption.APPROVED, "PROCESSING"))
+        assertFalse(isSafOfflineAcceptanceComplete(true, SafStatusOption.APPROVED, "P"))
+        assertTrue(isSafOfflineAcceptanceComplete(true, SafStatusOption.APPROVED, "LOCALLY_ACCEPTED"))
+        assertEquals(TransactionStatus.PROCESSING,
+            resolveQueryTransactionStatus(SafStatusOption.APPROVED, "PROCESSING"))
+    }
+
+    @Test fun unknownGatewayStatusDoesNotBecomeLocalAcceptance() {
+        assertNull(resolveSafTransactionStatus(true, SafStatusOption.APPROVED, "UNKNOWN"))
+    }
 }

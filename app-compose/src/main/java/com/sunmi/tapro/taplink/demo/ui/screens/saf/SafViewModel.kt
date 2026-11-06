@@ -263,6 +263,7 @@ class SafViewModel(
             callback = callback(
                 onSuccess = { value ->
                     if (historyGeneration.get() == generation) {
+                        value.items.forEach(transactionRepository::applySafFinalResult)
                         _state.update {
                             it.copy(transactionsPage = value, historyPageNo = value.pageNo)
                         }
@@ -278,6 +279,7 @@ class SafViewModel(
     private fun uploadOne(transactionRequestId: String) {
         _state.update { it.copy(isUploading = true) }
         paymentService.uploadSafTransaction(transactionRequestId, callback { value ->
+            transactionRepository.applySafFinalResult(value)
             _state.update { it.copy(lastUpload = value, isUploading = false, message = infoMessage("Upload result", value.transactionStatus ?: "Query required")) }
         })
     }
@@ -383,6 +385,7 @@ class SafViewModel(
     ): SafCallback<SafUploadTask> = callback(
         onSuccess = { task ->
             if (acceptsTaskCallback(generation)) {
+                task.items.forEach(transactionRepository::applySafFinalResult)
                 _state.update { it.copy(uploadTask = task, isUploading = false, isRefreshingTask = false) }
                 scheduleTaskPolling(task, generation, service)
             }

@@ -491,8 +491,9 @@ class TransactionListViewModel(
                 original?.let(DependencyProvider::validateTransactionConnection)
                 val paymentService = DependencyProvider.serviceForTransaction(target, paymentService)
                 if (normalizedRequestId.isNotBlank() && !normalizedRequestId.startsWith("cloud:")) {
-                    paymentService.executeQuery(
+                    paymentService.executeQueryWithIds(
                         transactionRequestId = normalizedRequestId,
+                        transactionId = normalizedTransactionId.takeIf(String::isNotBlank),
                         callback = createQueryCallback(normalizedRequestId, target)
                     )
                 } else {
@@ -1394,6 +1395,7 @@ class TransactionListViewModel(
         generation: OperationGeneration.Token
     ) {
             if (!acceptsBatchRecoveryCallback(generation)) return
+            task.items.forEach(transactionRepository::applySafFinalResult)
             when (task.status) {
                 SafUploadTaskStatusOption.RUNNING -> {
                     if (pollAttempt >= SAF_UPLOAD_MAX_POLL_ATTEMPTS) {

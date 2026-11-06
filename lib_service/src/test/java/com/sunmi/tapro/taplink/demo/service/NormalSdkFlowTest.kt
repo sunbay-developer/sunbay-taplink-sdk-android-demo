@@ -17,6 +17,16 @@ class NormalSdkFlowTest {
         override fun onFailure(code: String, message: String) = Unit
     }
 
+    @Test fun dualIdQueryKeepsBothIdentifiersOnTheSelectedTerminal() {
+        val sent = mutableListOf<Any>()
+        val target = TaplinkPaymentService(dispatch = { request, _ -> sent += request }).forTerminal("B")
+        target.executeQueryWithIds("REQ-A", "TX-A", callback)
+        val query = sent.single() as QueryRequest
+        assertEquals("B", query.terminalSn)
+        assertEquals("REQ-A", query.transactionRequestId)
+        assertEquals("TX-A", query.transactionId)
+    }
+
     @Test fun detailOverrideTargetsAnotherTerminalWithOriginalOrderReferences() {
         val sent = mutableListOf<Any>()
         val target = TaplinkPaymentService(dispatch = { request, _ -> sent += request }).forTerminal("B")

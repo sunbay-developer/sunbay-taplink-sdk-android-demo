@@ -2,7 +2,6 @@ package com.sunmi.tapro.taplink.demo.service
 
 import android.util.Log
 import com.sunmi.tapro.taplink.demo.model.resolveSafResultStatus
-import com.sunmi.tapro.taplink.demo.model.resolveSafTransactionStatus
 import com.sunmi.tapro.taplink.demo.repository.TransactionRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -72,21 +71,7 @@ class SafResultCoordinator(
                 return@launch
             }
 
-            val updated = transactionRepository.updateTransactionWithAmounts(
-                transactionRequestId = result.transactionRequestId,
-                status = transactionStatus,
-                transactionId = result.transactionId,
-                authCode = result.authCode,
-                errorCode = result.transactionResultCode,
-                errorMessage = result.transactionResultMsg,
-                orderAmount = (result.baseAmount ?: result.amount)?.movePointLeft(2),
-                totalAmount = result.totalAmount?.takeIf { it.signum() > 0 }?.movePointLeft(2),
-                tipAmount = result.tipAmount?.movePointLeft(2),
-                batchNo = result.batchNo,
-                offlineApproved = result.offlineApproved,
-                safStatus = result.safStatus,
-                safDetail = result.transactionResultMsg,
-            )
+            val updated = transactionRepository.applySafFinalResult(result)
             if (!updated) {
                 Log.w(
                     TAG,

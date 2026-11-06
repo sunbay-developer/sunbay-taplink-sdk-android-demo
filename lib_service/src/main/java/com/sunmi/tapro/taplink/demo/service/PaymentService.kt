@@ -411,6 +411,12 @@ interface PaymentService {
         else callback.onFailure("UNSUPPORTED", "Terminal routing is unavailable for this service")
     }
 
+    /** Preserve both original identifiers when the caller supplies them. */
+    fun executeQueryWithIds(transactionRequestId: String, transactionId: String?, callback: PaymentCallback) {
+        if (transactionId.isNullOrBlank()) executeQuery(transactionRequestId, callback)
+        else callback.onFailure("UNSUPPORTED", "Querying both identifiers is unavailable for this service")
+    }
+
     fun executeQueryByTransactionId(
         transactionId: String,
         callback: PaymentCallback

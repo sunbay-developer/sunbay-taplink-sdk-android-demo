@@ -10,7 +10,9 @@ import com.sunmi.tapro.taplink.demo.model.Transaction
 import com.sunmi.tapro.taplink.demo.model.TransactionStatus
 import com.sunmi.tapro.taplink.demo.model.TransactionType
 import com.sunmi.tapro.taplink.demo.model.ConnectionMode
+import com.sunmi.tapro.taplink.demo.model.resolveSafResultStatus
 import com.sunmi.tapro.taplink.demo.service.ConnectionState
+import com.sunmi.tapro.taplink.demo.service.SafUploadSummary
 import com.sunmi.tapro.taplink.demo.service.cloud.CloudOrderSummary
 import com.sunmi.tapro.taplink.demo.service.HeadlessProgressEvent
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -455,6 +457,11 @@ class TransactionRepository private constructor(context: Context) {
         safDetail: String? = null
     ): Boolean {
         return updateTransaction(transactionRequestId) { transaction ->
+            val hasSafOutcome = (transaction.offlineApproved || transaction.safStatus != null) &&
+                transaction.status in setOf(TransactionStatus.SUCCESS, TransactionStatus.FAILED)
+            if (hasSafOutcome && status in setOf(TransactionStatus.LOCALLY_ACCEPTED, TransactionStatus.PROCESSING)) {
+                return@updateTransaction transaction
+            }
             transaction.copy(
                 status = status,
                 transactionId = transactionId ?: transaction.transactionId,
@@ -482,6 +489,28 @@ class TransactionRepository private constructor(context: Context) {
         }
     }
     
+    /** Apply a confirmed upload result even when the asynchronous notification was missed. */
+    fun applySafFinalResult(result: SafUploadSummary): Boolean {
+        if (!result.isFinal) return false
+        val status = resolveSafResultStatus(result) ?: return false
+        return updateTransactionWithAmounts(
+            transactionRequestId = result.transactionRequestId,
+            status = status,
+            transactionId = result.transactionId,
+            authCode = result.authCode,
+            errorCode = result.transactionResultCode,
+            errorMessage = result.transactionResultMsg,
+            orderAmount = (result.baseAmount ?: result.amount)?.movePointLeft(CENTS_DECIMAL_PLACES),
+            totalAmount = result.totalAmount?.movePointLeft(CENTS_DECIMAL_PLACES),
+            tipAmount = result.tipAmount?.movePointLeft(CENTS_DECIMAL_PLACES),
+            batchNo = result.batchNo,
+            completeTime = result.completeTime,
+            offlineApproved = result.offlineApproved,
+            safStatus = result.safStatus,
+            safDetail = result.transactionResultMsg,
+        )
+    }
+
     /**
      * Delete transaction record
      * 

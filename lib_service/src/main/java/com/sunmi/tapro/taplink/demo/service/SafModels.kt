@@ -64,7 +64,7 @@ data class SafUploadSummary(
 ) {
     val offlineApproved: Boolean get() = safStatus != null
     val isFinal: Boolean get() = transactionStatus in setOf("SUCCESS", "FAILED", "S", "F")
-    val isPending: Boolean get() = safStatus == SafStatusOption.APPROVED && !isFinal
+    val isPending: Boolean get() = safStatus == SafStatusOption.APPROVED && transactionStatus == null
 }
 
 data class SafPendingPage(

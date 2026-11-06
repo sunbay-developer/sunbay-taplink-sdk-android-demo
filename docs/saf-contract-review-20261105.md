@@ -60,3 +60,37 @@ Log: `/tmp/saf-final-status-review-20261105.log`. Device UI replay remains pendi
 中文说明：收到上传最终成功后，列表和详情显示“Approved online”，隐藏待处理 SAF 标记和离线图标；
 最终失败显示“Declined”。原始接口字段保留。旧 Pending/Query 快照保留已确认结果，
 本地受理与本地撤销仍使用对应 SAF 展示。37 项 JVM 测试与 Debug APK 构建通过，待真机复测。
+
+## Follow-up: current SDK, query and upload contract — 2026-11-06
+
+Baselines: Demo `b16b3f7`, bilingual integration docs `e8ad8e3`, Tapro `e533cbfd9`,
+and SDK reconnect fix `7ec80df`. The maintainer supplied the rebuilt SDK AAR:
+SHA-256 `e0c3cc1ae81339240611234b7df53e92837fbaf846c40845860a1bb1ab64eae4`.
+
+- `APPROVED` with `PROCESSING` stays processing and offers no local upload/void action.
+  Local acceptance requires a null transaction status; unknown gateway states are not displayed as accepted.
+- A query with both IDs sends both IDs to the selected terminal. Request-ID-only and
+  transaction-ID-only queries keep their existing paths.
+- Direct upload, upload-task items and history results update the original Compose record
+  without depending on a separate final notification. Restaurant start-task results also update both caches.
+  Late local-acceptance/processing snapshots preserve a confirmed SAF outcome.
+- Task items and operation errors remain independently visible, including
+  `COMPLETED_WITH_PENDING` with `pendingCount=0`.
+- Batch close first reaches Tapro. A `317` response offers upload recovery; only a completed
+  task with zero pending items and zero operation errors triggers one retry using the original batch ID.
+  Tapro owns voided-record cleanup; cleanup failure continues settlement.
+
+Validation used the maintainer's new AAR: 124 JVM tests passed (43 service, 38 Compose,
+43 SAF), with zero failures, errors or skips. The legacy, Compose and SAF Debug APKs built.
+Compose and SAF Lint passed with zero errors (48 and 51 existing warnings respectively).
+Logs: `/tmp/saf-demo-review-20261106/demo-new-aar-validation.log`.
+
+Device setup now uses UAT on both sides. The initial development/UAT mismatch produced
+`C17 Parameter error:appId` during SAF registration. After installing the UAT Tapro build,
+the new Compose Demo connects over LAN, reports `CONNECTED / READY / ONLINE`, and registers
+the SAF callback successfully. Manual disconnect/reconnect also succeeds. The installed SAF
+Demo connects over LAN and registers the callback successfully. The SDK separately fixes synchronous reconnect completion
+being overwritten by its previous state; its regression tests passed.
+
+End-to-end payment, upload and settlement scenarios remain for device acceptance;
+this review did not create transactions or submit a batch.

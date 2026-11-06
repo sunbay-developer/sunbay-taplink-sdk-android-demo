@@ -127,4 +127,16 @@ class RestaurantStatusDisplayTest {
         assertEquals("Voided", display.title)
         assertNull(display.safBadge)
     }
+
+    @Test fun processingHistorySupersedesLocalAcceptanceAndDisablesLocalActions() {
+        val localOrder = mergeRestaurantSafResult(null, pending)
+        val processing = pending.copy(transactionStatus = "PROCESSING")
+        val order = mergeRestaurantSafResult(localOrder, processing)
+        val detail = SafTransactionDetailState(transaction = processing, restaurantOrder = localOrder)
+        assertEquals(RestaurantPaymentStatus.PROCESSING, order.status)
+        assertEquals(RestaurantPaymentStatus.PROCESSING, detail.statusDisplay.status)
+        assertNull(detail.statusDisplay.safBadge)
+        assertFalse(detail.isPendingSaf)
+        assertFalse(detail.isApprovedTransaction)
+    }
 }

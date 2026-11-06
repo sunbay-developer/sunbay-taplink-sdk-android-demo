@@ -15,4 +15,10 @@ class SdkQueryRequestsTest {
         assertNull(SdkQueryRequests.create("original", null).terminalSn)
         assertEquals("  ", SdkQueryRequests.create("original", "  ").terminalSn)
     }
+    @Test fun `dual ID query preserves both IDs for backend fallback`() {
+        val request = SdkQueryRequests.create("original", "terminal-A", "gateway")
+        assertEquals("original", request.transactionRequestId)
+        assertEquals("gateway", request.transactionId)
+        assertEquals("terminal-A", request.terminalSn)
+    }
 }
