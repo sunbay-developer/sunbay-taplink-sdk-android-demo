@@ -49,34 +49,25 @@ fun ConnectionStatusIndicator(
 ) {
     val config = getStatusConfig(connectionState)
 
-    // Spin animation for connecting state
-    val rotation by rememberInfiniteTransition(label = "spin").animateFloat(
-        initialValue = 0f,
-        targetValue = 360f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(1200, easing = LinearEasing)
-        ),
-        label = "rotation"
-    )
-
-    // Pulse animation for connecting dot
-    val pulseAlpha by rememberInfiniteTransition(label = "pulse").animateFloat(
-        initialValue = 1f,
-        targetValue = 0.3f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(800, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "pulseAlpha"
-    )
-
     val isConnecting = connectionState is ConnectionState.Connecting
+    // Animate only while a connection is being established; idle states do no animation work.
+    var rotation = 0f
+    var pulseAlpha = 1f
+    if (isConnecting) {
+        val transition = rememberInfiniteTransition(label = "connection")
+        val animatedRotation by transition.animateFloat(0f, 360f,
+            infiniteRepeatable(tween(1200, easing = LinearEasing)), label = "rotation")
+        val animatedAlpha by transition.animateFloat(1f, .3f,
+            infiniteRepeatable(tween(800), RepeatMode.Reverse), label = "pulse")
+        rotation = animatedRotation
+        pulseAlpha = animatedAlpha
+    }
 
     Surface(
         modifier = modifier,
         shape = RoundedCornerShape(20.dp),
         color = config.backgroundColor,
-        tonalElevation = 1.dp
+        tonalElevation = 0.dp
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),

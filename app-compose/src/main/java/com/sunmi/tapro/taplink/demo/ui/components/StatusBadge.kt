@@ -23,6 +23,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.sunmi.tapro.taplink.demo.model.TransactionStatus
 import com.sunmi.tapro.taplink.demo.ui.theme.ErrorRed
+import com.sunmi.tapro.taplink.demo.ui.theme.OnPrimaryOrange
 import com.sunmi.tapro.taplink.demo.ui.theme.PrimaryOrange
 import com.sunmi.tapro.taplink.demo.ui.theme.TertiaryGreen
 
@@ -75,13 +76,13 @@ fun StatusBadge(
         )
         TransactionStatus.PENDING -> StatusConfig(
             backgroundColor = PrimaryOrange,
-            textColor = Color.White,
+            textColor = OnPrimaryOrange,
             icon = Icons.Default.Refresh,
             text = "Pending"
         )
         TransactionStatus.PROCESSING -> StatusConfig(
             backgroundColor = PrimaryOrange,
-            textColor = Color.White,
+            textColor = OnPrimaryOrange,
             icon = Icons.Default.Refresh,
             text = "Processing"
         )

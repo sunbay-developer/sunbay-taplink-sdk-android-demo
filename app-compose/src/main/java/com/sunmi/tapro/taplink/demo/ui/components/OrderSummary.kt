@@ -1,5 +1,6 @@
 package com.sunmi.tapro.taplink.demo.ui.components
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -67,6 +68,7 @@ import java.math.BigDecimal
  * @param onStopEditingSubtotal Callback when user stops editing subtotal
  * @param onAddCustomAmount Callback when custom amount is added
  * @param modifier Optional modifier for the component
+ * @param showTotal Whether to show the total here; checkout provides a persistent total in its footer
  */
 @Composable
 fun OrderSummary(
@@ -80,10 +82,13 @@ fun OrderSummary(
     onStartEditingSubtotal: () -> Unit = {},
     onStopEditingSubtotal: () -> Unit = {},
     onAddCustomAmount: (BigDecimal) -> Unit = {},
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    showTotal: Boolean = true
 ) {
     Card(
         modifier = modifier,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        shape = MaterialTheme.shapes.medium,
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surface,
             contentColor = MaterialTheme.colorScheme.onSurface
@@ -99,19 +104,22 @@ fun OrderSummary(
         ) {
             if (orderItems.isEmpty()) {
                 Text(
-                    text = "Order is empty",
+                    text = "Your order starts here",
                     style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = MaterialTheme.colorScheme.onSurface
                 )
+                Spacer(Modifier.height(6.dp))
+                Text("Choose a product to begin checkout.", style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
             } else {
                 val count = orderItems.sumOf { it.quantity }
                 Text(
-                    text = if (count == 1) "Order · 1 item" else "Order · $count items",
-                    style = MaterialTheme.typography.titleLarge,
+                    text = if (count == 1) "Current order · 1 item" else "Current order · $count items",
+                    style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold
                 )
                 Spacer(modifier = Modifier.height(8.dp))
-                // Scrollable order items (compact, max 3 items visible = ~120dp)
+                // Scrollable order items; the 120dp viewport keeps larger touch targets usable.
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -175,7 +183,7 @@ fun OrderSummary(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(vertical = 8.dp)
-                        .height(40.dp),
+                        .heightIn(min = 48.dp),
                     shape = RoundedCornerShape(10.dp)
                 ) {
                     Icon(
@@ -191,18 +199,20 @@ fun OrderSummary(
                     )
                 }
                 
-                // Total
-                HorizontalDivider(
-                    modifier = Modifier.padding(vertical = 8.dp),
-                    thickness = 2.dp,
-                    color = MaterialTheme.colorScheme.primary
-                )
-                
-                AmountRow(
-                    label = "Total",
-                    amount = totalAmount,
-                    isTotal = true
-                )
+                if (showTotal) {
+                    // Total
+                    HorizontalDivider(
+                        modifier = Modifier.padding(vertical = 8.dp),
+                        thickness = 1.dp,
+                        color = MaterialTheme.colorScheme.outlineVariant
+                    )
+
+                    AmountRow(
+                        label = "Total",
+                        amount = totalAmount,
+                        isTotal = true
+                    )
+                }
             }
         }
     }
@@ -235,7 +245,7 @@ private fun OrderItemRow(
         // Product name - takes available space
         Text(
             text = orderItem.product.name,
-            style = MaterialTheme.typography.bodySmall,
+            style = MaterialTheme.typography.bodyMedium,
             modifier = Modifier
                 .weight(1f)
                 .padding(horizontal = 4.dp),
@@ -254,13 +264,13 @@ private fun OrderItemRow(
         // Remove button
         IconButton(
             onClick = rememberDebouncedClick(onClick = onRemove),
-            modifier = Modifier.size(28.dp)
+            modifier = Modifier.size(48.dp)
         ) {
             Icon(
                 imageVector = Icons.Default.Delete,
                 contentDescription = "Remove ${orderItem.product.name}",
                 tint = MaterialTheme.colorScheme.error,
-                modifier = Modifier.size(16.dp)
+                modifier = Modifier.size(20.dp)
             )
         }
     }
@@ -292,6 +302,7 @@ private fun AmountRow(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .heightIn(min = if (isClickable) 48.dp else 0.dp)
                 .padding(horizontal = if (isClickable) 12.dp else 0.dp, vertical = 6.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
@@ -323,7 +334,7 @@ private fun AmountRow(
             Text(
                 text = AmountFormatter.format(amount),
                 style = when {
-                    isTotal -> MaterialTheme.typography.titleMedium
+                    isTotal -> MaterialTheme.typography.headlineMedium.copy(fontFeatureSettings = "tnum")
                     isSubtotal -> MaterialTheme.typography.bodyLarge
                     else -> MaterialTheme.typography.bodyMedium
                 },

@@ -2,6 +2,10 @@ package com.sunmi.tapro.taplink.demo.ui.screens.main
 
 import android.util.Log
 import androidx.compose.foundation.background
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -14,9 +18,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
@@ -38,24 +39,18 @@ import com.sunmi.tapro.taplink.demo.util.AmountFormatter
 
 /**
  * MainScreen - Primary screen for the Taplink POS application
- * Optimized for portrait orientation devices
- * 
- * Layout structure (top to bottom):
- * - Top bar with connection status, settings, and transaction list buttons
- * - Message card for errors and notifications (when present)
- * - Product grid (2 columns, scrollable) - takes most space
- * - Order summary (compact, scrollable items) - shows current order
- * - Payment buttons (fixed at bottom) - SALE, AUTH, FORCED_AUTH
- * 
- * Features:
- * - Product selection grid for building orders
- * - Compact order summary with item management
- * - Payment buttons (SALE, AUTH, FORCED_AUTH)
- * - Connection status indicator
- * - Error/message display with MessageCard
- * - Additional amounts dialog
- * - Navigation to settings and transaction list
- * 
+ * Adapts the catalog and order panes to available width and height.
+ *
+ * Layout structure:
+ * - Responsive brand/navigation bar with connection and SAF state
+ * - Adaptive product catalog with in-order quantity feedback
+ * - Independently scrollable order details and additional amounts
+ * - Persistent total and payment controls
+ * - Message and confirmation overlays
+ *
+ * Portrait and landscape keep their existing payment intents and terminal selection flow.
+ * Product, order, settings, history and SAF actions continue through the existing MVI layer.
+ *
  * Follows MVI architecture pattern with MainViewModel
  * 
  * @param viewModel MainViewModel instance for state management
@@ -185,155 +180,23 @@ fun MainScreen(
                 onSafClick = onNavigateToSaf
             )
         },
-        containerColor = MaterialTheme.colorScheme.surfaceVariant
+        containerColor = MaterialTheme.colorScheme.background
     ) { paddingValues ->
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(paddingValues)
         ) {
-            if (screenConfig.isLandscape) {
-                // Landscape: left 60% product grid, right 40% order summary + payment buttons
-                Row(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(
-                            Brush.horizontalGradient(
-                                colors = listOf(
-                                    MaterialTheme.colorScheme.surfaceVariant,
-                                    MaterialTheme.colorScheme.surface
-                                )
-                            )
-                        )
-                ) {
-                    Box(modifier = Modifier.fillMaxHeight().weight(0.6f)) {
-                        ProductGrid(
-                            products = state.products,
-                            onProductClick = { product ->
-                                viewModel.handleIntent(MainIntent.AddProduct(product))
-                            },
-                            onAddProductClick = {
-                                viewModel.handleIntent(MainIntent.ShowAddProductDialog)
-                            },
-                            modifier = Modifier.fillMaxSize()
-                        )
-                    }
-                    Column(
-                        modifier = Modifier
-                            .fillMaxHeight()
-                            .weight(0.4f)
-                    ) {
-                        Box(modifier = Modifier.weight(1f)) {
-                            OrderSummary(
-                                orderItems = state.orderItems,
-                                subtotalAmount = state.getItemsSubtotal(),
-                                totalAmount = state.totalAmount,
-                                additionalAmounts = state.additionalAmounts,
-                                isEditingSubtotal = state.isEditingSubtotal,
-                                onRemoveItem = { item ->
-                                    viewModel.handleIntent(MainIntent.RemoveOrderItem(item))
-                                },
-                                onAdditionalAmounts = {
-                                    viewModel.handleIntent(MainIntent.ShowAdditionalAmountsDialog)
-                                },
-                                onStartEditingSubtotal = {
-                                    viewModel.handleIntent(MainIntent.StartEditingSubtotal)
-                                },
-                                onStopEditingSubtotal = {
-                                    viewModel.handleIntent(MainIntent.StopEditingSubtotal)
-                                },
-                                onAddCustomAmount = { amount ->
-                                    viewModel.handleIntent(MainIntent.AddCustomAmount(amount))
-                                },
-                                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)
-                            )
-                        }
-                        HorizontalDivider(
-                            thickness = 1.dp,
-                            color = MaterialTheme.colorScheme.outlineVariant
-                        )
-                        Button(
-                            onClick = rememberDebouncedClick(onClick = onPayClickLandscape),
-                            enabled = state.canProcessPayment && !state.isAwaitingSecondaryTipSelection,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(64.dp)
-                                .padding(horizontal = 12.dp, vertical = 8.dp),
-                            shape = RoundedCornerShape(12.dp)
-                        ) {
-                            Text(
-                                text = "Pay ${AmountFormatter.format(state.totalAmount)}",
-                                style = MaterialTheme.typography.titleLarge,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-                    }
+            CheckoutWorkspace(
+                state = state,
+                landscapeCheckout = screenConfig.isLandscape,
+                onIntent = viewModel::handleIntent,
+                onPay = onPayClick,
+                onPayLandscape = onPayClickLandscape,
+                terminalSelection = {
+                    TerminalSelection(enabled = !state.isInitiatingPayment && !state.isAwaitingSecondaryTipSelection)
                 }
-            } else {
-                // Portrait: unchanged layout (column with grid, summary, buttons)
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(
-                            Brush.verticalGradient(
-                                colors = listOf(
-                                    MaterialTheme.colorScheme.surfaceVariant,
-                                    MaterialTheme.colorScheme.surface
-                                )
-                            )
-                        )
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .weight(1f)
-                    ) {
-                        ProductGrid(
-                            products = state.products,
-                            onProductClick = { product ->
-                                viewModel.handleIntent(MainIntent.AddProduct(product))
-                            },
-                            onAddProductClick = {
-                                viewModel.handleIntent(MainIntent.ShowAddProductDialog)
-                            },
-                            modifier = Modifier.fillMaxSize()
-                        )
-                    }
-                    OrderSummary(
-                        orderItems = state.orderItems,
-                        subtotalAmount = state.getItemsSubtotal(),
-                        totalAmount = state.totalAmount,
-                        additionalAmounts = state.additionalAmounts,
-                        isEditingSubtotal = state.isEditingSubtotal,
-                        onRemoveItem = { item ->
-                            viewModel.handleIntent(MainIntent.RemoveOrderItem(item))
-                        },
-                        onAdditionalAmounts = {
-                            viewModel.handleIntent(MainIntent.ShowAdditionalAmountsDialog)
-                        },
-                        onStartEditingSubtotal = {
-                            viewModel.handleIntent(MainIntent.StartEditingSubtotal)
-                        },
-                        onStopEditingSubtotal = {
-                            viewModel.handleIntent(MainIntent.StopEditingSubtotal)
-                        },
-                        onAddCustomAmount = { amount ->
-                            viewModel.handleIntent(MainIntent.AddCustomAmount(amount))
-                        },
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)
-                    )
-                    com.sunmi.tapro.taplink.demo.ui.components.TerminalSelection(
-                        enabled = !state.isInitiatingPayment && !state.isAwaitingSecondaryTipSelection
-                    )
-                    ModernPaymentButton(
-                        enabled = state.canProcessPayment && !state.isAwaitingSecondaryTipSelection,
-                        isLoading = state.isInitiatingPayment,
-                        selectedOption = state.selectedPaymentOption,
-                        onPay = onPayClick,
-                        onSelectOption = { option -> viewModel.handleIntent(MainIntent.SelectPaymentOption(option)) }
-                    )
-                }
-            }
+            )
 
             // Message card overlay - floats on top
             state.message?.let { message ->
@@ -516,99 +379,147 @@ private fun buildSecondaryOrderState(state: MainState): SecondaryOrderState? {
     )
 }
 
-/**
- * ModernTopBar - Enhanced top bar with gradient background and modern styling
- */
-@OptIn(ExperimentalMaterial3Api::class)
+/** Responsive header keeps connection state readable on narrow POS screens. */
 @Composable
-private fun ModernTopBar(
+internal fun ModernTopBar(
     connectionState: ConnectionState,
     safOfflineModeEnabled: Boolean?,
     onSettingsClick: () -> Unit,
     onHistoryClick: () -> Unit,
     onSafClick: () -> Unit
 ) {
-    Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .shadow(4.dp),
-        color = MaterialTheme.colorScheme.primary
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                // Title
-                Text(
-                    text = "TapLink POS",
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onPrimary
-                )
-                // Connection status
-                ConnectionStatusIndicator(connectionState = connectionState)
-            }
-            
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                IconButton(
-                    onClick = rememberDebouncedClick(onClick = onSafClick),
-                    colors = IconButtonDefaults.iconButtonColors(
-                        // Keep the button surface unchanged; the SAF state is
-                        // communicated by the icon tint itself.
-                        containerColor = Color.Transparent,
-                        contentColor = MaterialTheme.colorScheme.onPrimary
-                    )
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.CloudUpload,
-                        tint = if (safOfflineModeEnabled == true) {
-                            Color(0xFF4CAF50)
-                        } else {
-                            MaterialTheme.colorScheme.onPrimary
-                        },
-                        contentDescription = if (safOfflineModeEnabled == true) {
-                            "SAF management enabled"
-                        } else {
-                            "SAF management"
+    Surface(color = MaterialTheme.colorScheme.surface) {
+        BoxWithConstraints(Modifier.fillMaxWidth().statusBarsPadding()) {
+            val compact = maxWidth < 560.dp
+            val markSize = if (maxWidth < 360.dp) 32.dp else 40.dp
+            Column {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TaplinkMark(Modifier.size(markSize))
+                    Text("TapLink", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (!compact) ConnectionStatusIndicator(connectionState)
+                    Row(horizontalArrangement = Arrangement.spacedBy(0.dp)) {
+                        IconButton(onClick = rememberDebouncedClick(onClick = onSafClick)) {
+                            Icon(Icons.Default.CloudUpload,
+                                contentDescription = if (safOfflineModeEnabled == true) "SAF management enabled" else "SAF management",
+                                tint = if (safOfflineModeEnabled == true) MaterialTheme.colorScheme.tertiary
+                                    else MaterialTheme.colorScheme.onSurfaceVariant)
                         }
-                    )
+                        IconButton(onClick = rememberDebouncedClick(onClick = onHistoryClick)) {
+                            Icon(Icons.AutoMirrored.Filled.List, contentDescription = "Transaction History")
+                        }
+                        IconButton(onClick = rememberDebouncedClick(onClick = onSettingsClick)) {
+                            Icon(Icons.Default.Settings, contentDescription = "Settings")
+                        }
+                    }
                 }
+                if (compact) {
+                    Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Text("POINT OF SALE", style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        ConnectionStatusIndicator(connectionState)
+                    }
+                }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            }
+        }
+    }
+}
 
-                // Settings button
-                IconButton(
-                    onClick = rememberDebouncedClick(onClick = onSettingsClick),
-                    colors = IconButtonDefaults.iconButtonColors(
-                        contentColor = MaterialTheme.colorScheme.onPrimary
-                    )
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Settings,
-                        contentDescription = "Settings"
-                    )
+/** Pure checkout layout, shared by the running screen and device-free previews. */
+@Composable
+internal fun CheckoutWorkspace(
+    state: MainState,
+    landscapeCheckout: Boolean,
+    onIntent: (MainIntent) -> Unit,
+    onPay: () -> Unit,
+    onPayLandscape: () -> Unit,
+    terminalSelection: @Composable () -> Unit = {}
+) {
+    val quantities = remember(state.orderItems) {
+        state.orderItems.groupBy { it.product.id }.mapValues { (_, items) -> items.sumOf { it.quantity } }
+    }
+    val summary: @Composable (Modifier) -> Unit = { modifier ->
+        OrderSummary(
+            orderItems = state.orderItems,
+            subtotalAmount = state.getItemsSubtotal(),
+            totalAmount = state.totalAmount,
+            additionalAmounts = state.additionalAmounts,
+            isEditingSubtotal = state.isEditingSubtotal,
+            onRemoveItem = { onIntent(MainIntent.RemoveOrderItem(it)) },
+            onAdditionalAmounts = { onIntent(MainIntent.ShowAdditionalAmountsDialog) },
+            onStartEditingSubtotal = { onIntent(MainIntent.StartEditingSubtotal) },
+            onStopEditingSubtotal = { onIntent(MainIntent.StopEditingSubtotal) },
+            onAddCustomAmount = { onIntent(MainIntent.AddCustomAmount(it)) },
+            modifier = modifier,
+            showTotal = false
+        )
+    }
+    val payment: @Composable () -> Unit = {
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 12.dp),
+            horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Text("Total", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(AmountFormatter.format(state.totalAmount),
+                style = MaterialTheme.typography.headlineMedium.copy(fontFeatureSettings = "tnum"),
+                fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
+        }
+        if (landscapeCheckout) {
+            Button(
+                onClick = rememberDebouncedClick(onClick = onPayLandscape),
+                enabled = state.canProcessPayment && !state.isAwaitingSecondaryTipSelection,
+                modifier = Modifier.fillMaxWidth().padding(16.dp).heightIn(min = 56.dp),
+                shape = MaterialTheme.shapes.medium
+            ) {
+                Text("Continue to payment", Modifier.weight(1f),
+                    style = MaterialTheme.typography.titleMedium)
+                Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null)
+            }
+        } else {
+            Box(Modifier.padding(horizontal = 16.dp)) { terminalSelection() }
+            ModernPaymentButton(
+                enabled = state.canProcessPayment && !state.isAwaitingSecondaryTipSelection,
+                isLoading = state.isInitiatingPayment,
+                selectedOption = state.selectedPaymentOption,
+                onPay = onPay,
+                onSelectOption = { onIntent(MainIntent.SelectPaymentOption(it)) }
+            )
+        }
+    }
+    BoxWithConstraints(Modifier.fillMaxSize().imePadding()) {
+        val orderMaxHeight = if (maxHeight < 600.dp) (maxHeight * .28f).coerceAtMost(140.dp) else maxHeight * .42f
+        val orderPaneWidth = (maxWidth * .38f).coerceIn(if (maxWidth < 720.dp) 280.dp else 320.dp, 440.dp)
+        if (maxWidth >= 720.dp || (maxWidth >= 560.dp && maxHeight < 480.dp)) {
+            Row(Modifier.fillMaxSize()) {
+                ProductGrid(state.products, { onIntent(MainIntent.AddProduct(it)) },
+                    { onIntent(MainIntent.ShowAddProductDialog) }, Modifier.weight(1f), quantities)
+                VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                Surface(Modifier.width(orderPaneWidth).fillMaxHeight(),
+                    color = MaterialTheme.colorScheme.surfaceContainerLow) {
+                    Column {
+                        Box(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp)) {
+                            summary(Modifier.fillMaxWidth())
+                        }
+                        payment()
+                    }
                 }
-                
-                // History button
-                IconButton(
-                    onClick = rememberDebouncedClick(onClick = onHistoryClick),
-                    colors = IconButtonDefaults.iconButtonColors(
-                        contentColor = MaterialTheme.colorScheme.onPrimary
-                    )
-                ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.List,
-                        contentDescription = "Transaction History"
-                    )
+            }
+        } else {
+            Column(Modifier.fillMaxSize()) {
+                ProductGrid(state.products, { onIntent(MainIntent.AddProduct(it)) },
+                    { onIntent(MainIntent.ShowAddProductDialog) }, Modifier.weight(1f), quantities)
+                Surface(color = MaterialTheme.colorScheme.surfaceContainerLow) {
+                    Column {
+                        Box(Modifier.heightIn(max = orderMaxHeight).verticalScroll(rememberScrollState())
+                            .padding(horizontal = 16.dp, vertical = 8.dp)) {
+                            summary(Modifier.fillMaxWidth())
+                        }
+                        payment()
+                    }
                 }
             }
         }
@@ -634,7 +545,7 @@ private fun ModernPaymentButton(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 8.dp)
+            .padding(horizontal = 16.dp, vertical = 12.dp)
     ) {
         Box {
             Row(
@@ -646,48 +557,48 @@ private fun ModernPaymentButton(
                     enabled = enabled && !isLoading,
                     modifier = Modifier
                         .weight(1f)
-                        .height(56.dp)
-                        .shadow(if (enabled && !isLoading) 4.dp else 0.dp, RoundedCornerShape(topStart = 12.dp, bottomStart = 12.dp)),
+                        .heightIn(min = 56.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = MaterialTheme.colorScheme.primary,
                         disabledContainerColor = MaterialTheme.colorScheme.surfaceVariant
                     ),
-                    shape = RoundedCornerShape(topStart = 12.dp, bottomStart = 12.dp)
+                    shape = RoundedCornerShape(topStart = 18.dp, bottomStart = 18.dp)
                 ) {
                     if (isLoading) {
                         CircularProgressIndicator(
                             modifier = Modifier.size(22.dp),
-                            color = MaterialTheme.colorScheme.onPrimary,
+                            color = MaterialTheme.colorScheme.primary,
                             strokeWidth = 2.dp
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
                             text = "Initiating...",
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Bold
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold
                         )
                     } else {
                         Text(
                             text = selectedOption.label,
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Bold
+                            maxLines = 2,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold
                         )
                     }
 
                 }
 
+                VerticalDivider(Modifier.height(56.dp), color = MaterialTheme.colorScheme.surface)
                 // Dropdown toggle
                 Button(
                     onClick = { expanded = true },
                     enabled = enabled,
                     modifier = Modifier
-                        .height(56.dp)
-                        .shadow(if (enabled) 4.dp else 0.dp, RoundedCornerShape(topEnd = 12.dp, bottomEnd = 12.dp)),
+                        .heightIn(min = 56.dp),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.85f),
+                        containerColor = MaterialTheme.colorScheme.primary,
                         disabledContainerColor = MaterialTheme.colorScheme.surfaceVariant
                     ),
-                    shape = RoundedCornerShape(topEnd = 12.dp, bottomEnd = 12.dp),
+                    shape = RoundedCornerShape(topEnd = 18.dp, bottomEnd = 18.dp),
                     contentPadding = PaddingValues(horizontal = 12.dp)
                 ) {
                     Icon(
@@ -709,15 +620,28 @@ private fun ModernPaymentButton(
     }
 }
 
-@Preview(showBackground = true, widthDp = 360, heightDp = 640)
+@Preview(name = "Checkout · phone", showBackground = true, widthDp = 360, heightDp = 800)
+@Preview(name = "Checkout · tablet", showBackground = true, widthDp = 1024, heightDp = 720)
+@Preview(name = "Checkout · dark", showBackground = true, widthDp = 360, heightDp = 800,
+    uiMode = android.content.res.Configuration.UI_MODE_NIGHT_YES)
+@Preview(name = "Checkout · large text", showBackground = true, widthDp = 360, heightDp = 800, fontScale = 1.5f)
 @Composable
 fun MainScreenPreview() {
+    val products = listOf(
+        Product("coffee", "Flat white", java.math.BigDecimal("4.50")),
+        Product("matcha", "Iced matcha", java.math.BigDecimal("5.50")),
+        Product("pastry", "Butter croissant", java.math.BigDecimal("3.75")),
+        Product("cookie", "Almond cookie", java.math.BigDecimal("2.50"))
+    )
+    val state = MainState(products = products, orderItems = listOf(OrderItem(products[0], 2)),
+        totalAmount = java.math.BigDecimal("9.00"))
+    val landscape = androidx.compose.ui.platform.LocalConfiguration.current.orientation ==
+        android.content.res.Configuration.ORIENTATION_LANDSCAPE
     TaplinkTheme {
-        MainScreen(
-            onNavigateToTransactionList = {},
-            onNavigateToSettings = {},
-            onNavigateToSaf = {},
-            onNavigateToProgress = {}
-        )
+        Scaffold(topBar = { ModernTopBar(state.connectionStatus, false, {}, {}, {}) }) { padding ->
+            Box(Modifier.fillMaxSize().padding(padding)) {
+                CheckoutWorkspace(state, landscape, {}, {}, {})
+            }
+        }
     }
 }

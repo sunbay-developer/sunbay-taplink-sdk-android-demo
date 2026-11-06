@@ -1,6 +1,11 @@
 package com.sunmi.tapro.taplink.demo.ui.navigation
 
 import android.os.SystemClock
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -61,7 +66,11 @@ fun NavGraph(
 
     NavHost(
         navController = navController,
-        startDestination = startDestination
+        startDestination = startDestination,
+        enterTransition = { fadeIn(tween(180)) + slideInHorizontally(tween(220)) { it / 24 } },
+        exitTransition = { fadeOut(tween(140)) },
+        popEnterTransition = { fadeIn(tween(180)) },
+        popExitTransition = { fadeOut(tween(140)) + slideOutHorizontally(tween(180)) { it / 24 } }
     ) {
         // Main Screen - Product selection and order management
         composable(Screen.Main.route) {

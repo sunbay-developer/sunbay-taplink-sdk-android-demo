@@ -26,7 +26,7 @@ import androidx.core.view.WindowCompat
  * - Material Design 3 components
  * 
  * @param darkTheme Whether to use dark theme (defaults to system setting)
- * @param dynamicColor Whether to use dynamic color on Android 12+ (defaults to true)
+ * @param dynamicColor Whether to use dynamic color on Android 12+ (defaults to false)
  * @param content The composable content to theme
  */
 @Composable
@@ -56,8 +56,8 @@ fun TaplinkTheme(
             if (activity != null) {
                 val window = activity.window
                 @Suppress("DEPRECATION")
-                window.statusBarColor = colorScheme.primary.toArgb()
-                WindowCompat.getInsetsController(window, view).isAppearanceLightStatusBars = darkTheme
+                window.statusBarColor = colorScheme.surface.toArgb()
+                WindowCompat.getInsetsController(window, view).isAppearanceLightStatusBars = !darkTheme
             }
         }
     }

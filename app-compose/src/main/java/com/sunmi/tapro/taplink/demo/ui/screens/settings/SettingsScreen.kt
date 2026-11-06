@@ -1,7 +1,9 @@
 package com.sunmi.tapro.taplink.demo.ui.screens.settings
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import com.sunmi.tapro.taplink.demo.ui.components.PosSectionHeading
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -41,7 +43,7 @@ import com.sunmi.tapro.taplink.demo.ui.utils.rememberDebouncedClick
 import com.sunmi.tapro.taplink.demo.ui.utils.rememberScreenConfig
 
 // Settings page sections
-private enum class SettingsSection {
+internal enum class SettingsSection {
     CONNECTION,
     PROFILE,
     TIP,
@@ -116,8 +118,8 @@ fun SettingsScreen(
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.primaryContainer,
-                    titleContentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    titleContentColor = MaterialTheme.colorScheme.onSurface
                 )
             )
         }
@@ -362,7 +364,7 @@ private fun SettingsCategoryItem(
 // ─── Layout: Portrait list and detail ────────────────────────────────────────
 
 @Composable
-private fun PortraitSettingsList(
+internal fun PortraitSettingsList(
     modeName: String,
     onSectionSelect: (SettingsSection) -> Unit,
     onExit: () -> Unit
@@ -375,6 +377,8 @@ private fun PortraitSettingsList(
                 .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
+            PosSectionHeading("Make it yours", "Connections, payment preferences and device tools.",
+                Modifier.padding(top = 8.dp, bottom = 12.dp))
             SettingsSection.values().forEach { section ->
                 PortraitSettingsListItem(
                     section = section,
@@ -408,7 +412,9 @@ private fun PortraitSettingsListItem(
     Card(
         onClick = rememberDebouncedClick(onClick = onClick),
         modifier = Modifier.fillMaxWidth(),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
     ) {
         Row(
             modifier = Modifier
@@ -416,17 +422,16 @@ private fun PortraitSettingsListItem(
                 .padding(horizontal = 16.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Icon(
-                imageVector = getSectionIcon(section),
-                contentDescription = null,
-                modifier = Modifier.size(22.dp),
-                tint = MaterialTheme.colorScheme.primary
-            )
+            Surface(color = MaterialTheme.colorScheme.primaryContainer, shape = MaterialTheme.shapes.small) {
+                Icon(imageVector = getSectionIcon(section), contentDescription = null,
+                    modifier = Modifier.padding(12.dp).size(22.dp),
+                    tint = MaterialTheme.colorScheme.onPrimaryContainer)
+            }
             Spacer(modifier = Modifier.width(14.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = getSectionName(section),
-                    style = MaterialTheme.typography.titleSmall,
+                    style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold
                 )
                 if (section == SettingsSection.CONNECTION) {
