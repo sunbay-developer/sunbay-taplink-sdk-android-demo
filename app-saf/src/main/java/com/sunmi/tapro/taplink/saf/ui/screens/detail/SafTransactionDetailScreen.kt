@@ -1,5 +1,6 @@
 package com.sunmi.tapro.taplink.saf.ui.screens.detail
 
+import com.sunmi.tapro.taplink.saf.ui.components.SafPageTitle
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -16,14 +17,12 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material3.Surface
-import androidx.compose.material3.VerticalDivider
-import com.sunmi.tapro.taplink.saf.ui.utils.rememberScreenConfig
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.CloudQueue
 import androidx.compose.material.icons.filled.CreditCard
@@ -34,6 +33,7 @@ import androidx.compose.material.icons.filled.ReceiptLong
 import androidx.compose.material.icons.filled.Tag
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -44,8 +44,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -53,13 +55,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -68,14 +69,17 @@ import com.sunmi.tapro.taplink.saf.model.MessageAction
 import com.sunmi.tapro.taplink.saf.model.RestaurantPaymentStatus
 import com.sunmi.tapro.taplink.saf.model.RestaurantRelatedTransaction
 import com.sunmi.tapro.taplink.saf.model.RestaurantStatusDisplay
-import com.sunmi.tapro.taplink.saf.model.restaurantStatusDisplay
 import com.sunmi.tapro.taplink.saf.model.displayText
 import com.sunmi.tapro.taplink.saf.model.dollarsToCentsExactOrNull
 import com.sunmi.tapro.taplink.saf.model.resolvedBaseAmount
 import com.sunmi.tapro.taplink.saf.model.resolvedTransactionAmount
+import com.sunmi.tapro.taplink.saf.model.restaurantStatusDisplay
 import com.sunmi.tapro.taplink.saf.model.toRestaurantPaymentAmounts
-import com.sunmi.tapro.taplink.saf.ui.components.MessageCard
 import com.sunmi.tapro.taplink.saf.ui.components.LoadingButton
+import com.sunmi.tapro.taplink.saf.ui.components.MessageCard
+import com.sunmi.tapro.taplink.saf.ui.components.SafPanel
+import com.sunmi.tapro.taplink.saf.ui.components.safStatusColor
+import com.sunmi.tapro.taplink.saf.ui.components.useSafSplitLayout
 import com.sunmi.tapro.taplink.saf.ui.utils.rememberDebouncedClick
 import com.sunmi.tapro.taplink.saf.util.RestaurantAmount
 import com.sunmi.tapro.taplink.saf.util.SafAmountFormatter
@@ -101,7 +105,19 @@ fun RestaurantPaymentResultScreen(
     ),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    val onIntent = viewModel::handleIntent
+    RestaurantPaymentResultContent(state, transactionRequestId, viewModel::handleIntent, onNavigateBack, embedded, onClose)
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun RestaurantPaymentResultContent(
+    state: SafTransactionDetailState,
+    transactionRequestId: String,
+    onIntent: (SafTransactionDetailIntent) -> Unit,
+    onNavigateBack: () -> Unit,
+    embedded: Boolean = false,
+    onClose: () -> Unit = {},
+) {
     var showRefundDialog by remember { mutableStateOf(false) }
     var showVoidConfirmation by remember { mutableStateOf(false) }
     val order = state.restaurantOrder
@@ -122,7 +138,7 @@ fun RestaurantPaymentResultScreen(
         ?: order?.estimatedTotalCents
 
     // The embedded pane is only ~60% wide, so it stays single-column even on landscape screens.
-    val landscape = rememberScreenConfig().isLandscape && !embedded
+    val landscape = useSafSplitLayout() && !embedded
 
     // Each card is a lambda so portrait (stacked LazyColumn) and landscape (two columns)
     // share the exact same content; optional cards render nothing when data is missing.
@@ -276,7 +292,7 @@ fun RestaurantPaymentResultScreen(
         // Pane inside the landscape master-detail list: close icon instead of back.
         Column(modifier = Modifier.fillMaxSize()) {
             TopAppBar(
-                title = { Text("Payment Result") },
+                title = { SafPageTitle("Payment Result") },
                 actions = {
                     IconButton(onClick = rememberDebouncedClick(onClick = onClose)) {
                         Icon(Icons.Default.Close, contentDescription = "Close")
@@ -290,7 +306,7 @@ fun RestaurantPaymentResultScreen(
         Scaffold(
             topBar = {
                 TopAppBar(
-                    title = { Text("Payment Result") },
+                    title = { SafPageTitle("Payment Result") },
                     navigationIcon = {
                         IconButton(onClick = rememberDebouncedClick(onClick = onNavigateBack)) {
                             Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
@@ -519,6 +535,7 @@ private fun OperationCard(
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         OperationButton(
             label = "Query",
+            outlined = false,
             operation = SafDetailOperation.QUERY,
             activeOperation = state.activeOperation,
             enabled = !busy,
@@ -558,7 +575,7 @@ private fun OperationButton(
     operation: SafDetailOperation,
     activeOperation: SafDetailOperation?,
     enabled: Boolean,
-    outlined: Boolean = false,
+    outlined: Boolean = true,
     onClick: () -> Unit,
 ) {
     LoadingButton(
@@ -603,7 +620,7 @@ private fun RefundDialog(
             }
         },
         dismissButton = {
-            OutlinedButton(onClick = onDismiss) { Text("Cancel") }
+            OutlinedButton(colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.onSurface), onClick = onDismiss) { Text("Cancel") }
         },
     )
 }
@@ -626,7 +643,7 @@ private fun ConfirmationDialog(
             }
         },
         dismissButton = {
-            OutlinedButton(onClick = onDismiss) { Text("Cancel") }
+            OutlinedButton(colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.onSurface), onClick = onDismiss) { Text("Cancel") }
         },
     )
 }
@@ -637,31 +654,7 @@ private fun DetailCard(
     icon: ImageVector,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                Text(
-                    title,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                )
-            }
-            HorizontalDivider()
-            content()
-        }
-    }
+    SafPanel(title = title, icon = icon, content = content)
 }
 
 @Composable
@@ -697,13 +690,14 @@ private data class TransactionStatusPresentation(
 
 @Composable
 private fun transactionStatusPresentation(display: RestaurantStatusDisplay): TransactionStatusPresentation {
-    val (icon, color) = when (display.status) {
-        RestaurantPaymentStatus.APPROVED -> Icons.Default.CheckCircle to MaterialTheme.colorScheme.primary
+    val icon = when (display.status) {
+        RestaurantPaymentStatus.APPROVED -> Icons.Default.CheckCircle
         RestaurantPaymentStatus.DECLINED,
         RestaurantPaymentStatus.CANCELLED,
         RestaurantPaymentStatus.VOIDED,
-        RestaurantPaymentStatus.NEEDS_REVIEW -> Icons.Default.Error to MaterialTheme.colorScheme.error
-        else -> Icons.Default.HourglassTop to MaterialTheme.colorScheme.tertiary
+        RestaurantPaymentStatus.NEEDS_REVIEW -> Icons.Default.Error
+        else -> Icons.Default.HourglassTop
     }
+    val color = safStatusColor(display.status)
     return TransactionStatusPresentation(display.title, display.guidance, icon, color)
 }

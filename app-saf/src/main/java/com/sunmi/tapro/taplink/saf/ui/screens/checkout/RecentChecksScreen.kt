@@ -1,20 +1,15 @@
 package com.sunmi.tapro.taplink.saf.ui.screens.checkout
 
+import com.sunmi.tapro.taplink.saf.ui.components.SafPageTitle
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.material.icons.filled.CloudOff
-import androidx.compose.material.icons.filled.CloudQueue
-import androidx.compose.material.icons.filled.ReceiptLong
-import androidx.compose.material3.VerticalDivider
-import androidx.compose.runtime.saveable.rememberSaveable
-import com.sunmi.tapro.taplink.saf.ui.screens.detail.RestaurantPaymentResultScreen
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -29,12 +24,16 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.CloudOff
+import androidx.compose.material.icons.filled.CloudQueue
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.DoneAll
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.ReceiptLong
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -52,10 +51,12 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -65,17 +66,18 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.sunmi.tapro.taplink.demo.service.BatchCloseInfo
-import com.sunmi.tapro.taplink.saf.util.SafAmountFormatter
 import com.sunmi.tapro.taplink.demo.service.ConnectionState
 import com.sunmi.tapro.taplink.saf.model.MessageAction
 import com.sunmi.tapro.taplink.saf.model.RestaurantOrderRecord
-import com.sunmi.tapro.taplink.saf.model.RestaurantPaymentStatus
 import com.sunmi.tapro.taplink.saf.model.RestaurantRelatedTransactionType
 import com.sunmi.tapro.taplink.saf.model.restaurantStatusDisplay
 import com.sunmi.tapro.taplink.saf.ui.components.MessageCard
-import com.sunmi.tapro.taplink.saf.ui.utils.rememberScreenConfig
+import com.sunmi.tapro.taplink.saf.ui.components.safStatusColor
+import com.sunmi.tapro.taplink.saf.ui.components.useSafSplitLayout
+import com.sunmi.tapro.taplink.saf.ui.screens.detail.RestaurantPaymentResultScreen
 import com.sunmi.tapro.taplink.saf.util.AmountFormatter
 import com.sunmi.tapro.taplink.saf.util.RestaurantAmount
+import com.sunmi.tapro.taplink.saf.util.SafAmountFormatter
 import com.sunmi.tapro.taplink.sdk.enums.PrintReceipt
 import java.text.DateFormat
 import java.util.Date
@@ -88,7 +90,18 @@ fun RecentChecksScreen(
     onOpenResult: (String) -> Unit,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    val screenConfig = rememberScreenConfig()
+    RecentChecksContent(state, viewModel::handleIntent, onBack, onOpenResult)
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun RecentChecksContent(
+    state: RestaurantCheckoutState,
+    onIntent: (RestaurantCheckoutIntent) -> Unit,
+    onBack: () -> Unit,
+    onOpenResult: (String) -> Unit,
+) {
+    val split = useSafSplitLayout()
     var menuExpanded by remember { mutableStateOf(false) }
     var showBatchCloseConfirmation by remember { mutableStateOf(false) }
     var showClearConfirmation by remember { mutableStateOf(false) }
@@ -101,7 +114,7 @@ fun RecentChecksScreen(
     // (e.g. after Clear) or in portrait, where the detail opens via navigation.
     var selectedId by rememberSaveable { mutableStateOf<String?>(null) }
     val activeSelectedId = selectedId?.takeIf { id ->
-        screenConfig.isLandscape && state.recentOrders.any { it.transactionRequestId == id }
+        split && state.recentOrders.any { it.transactionRequestId == id }
     }
 
     BackHandler(onBack = onBack)
@@ -111,7 +124,7 @@ fun RecentChecksScreen(
             TopAppBar(
                 title = {
                     val count = state.recentOrders.size
-                    Text(if (count > 0) "Recent Checks ($count)" else "Recent Checks")
+                    SafPageTitle(if (count > 0) "Recent Checks ($count)" else "Recent Checks")
                 },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
@@ -119,8 +132,9 @@ fun RecentChecksScreen(
                     }
                 },
                 actions = {
-                    if (screenConfig.isLandscape) {
+                    if (split) {
                         TextButton(
+                            colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurface),
                             enabled = canRunOperation,
                             onClick = { showBatchCloseConfirmation = true },
                         ) {
@@ -129,9 +143,10 @@ fun RecentChecksScreen(
                             Text("Batch close")
                         }
                         TextButton(
+                            colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurface),
                             enabled = canRunOperation,
                             onClick = {
-                                viewModel.handleIntent(
+                                onIntent(
                                     RestaurantCheckoutIntent.LoadSafPendingTransactions
                                 )
                             },
@@ -145,6 +160,7 @@ fun RecentChecksScreen(
                             Text("Load SAF")
                         }
                         TextButton(
+                            colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurface),
                             enabled = state.recentOrders.isNotEmpty() && canRunOperation,
                             onClick = { showClearConfirmation = true },
                         ) {
@@ -195,7 +211,7 @@ fun RecentChecksScreen(
                                     enabled = canRunOperation,
                                     onClick = {
                                         menuExpanded = false
-                                        viewModel.handleIntent(
+                                        onIntent(
                                             RestaurantCheckoutIntent.LoadSafPendingTransactions
                                         )
                                     },
@@ -227,13 +243,13 @@ fun RecentChecksScreen(
                 EmptyRecentChecks(
                     isLoading = state.isLoadingSafPending,
                     onLoadSaf = {
-                        viewModel.handleIntent(RestaurantCheckoutIntent.LoadSafPendingTransactions)
+                        onIntent(RestaurantCheckoutIntent.LoadSafPendingTransactions)
                     },
                     modifier = Modifier.fillMaxSize(),
                 )
             } else {
                 RecentChecksMasterDetail(
-                    split = screenConfig.isLandscape,
+                    split = split,
                     selectedId = activeSelectedId,
                     listContent = {
                         LazyColumn(
@@ -246,7 +262,7 @@ fun RecentChecksScreen(
                                     order = order,
                                     selected = order.transactionRequestId == activeSelectedId,
                                 ) {
-                                    if (screenConfig.isLandscape) {
+                                    if (split) {
                                         // Toggle inline selection instead of navigating.
                                         selectedId = order.transactionRequestId.takeUnless {
                                             it == selectedId
@@ -273,11 +289,11 @@ fun RecentChecksScreen(
                 MessageCard(
                     message = message,
                     onDismiss = {
-                        viewModel.handleIntent(RestaurantCheckoutIntent.DismissMessage)
+                        onIntent(RestaurantCheckoutIntent.DismissMessage)
                     },
                     onAction = { action ->
                         if (action == MessageAction.DISMISS) {
-                            viewModel.handleIntent(RestaurantCheckoutIntent.DismissMessage)
+                            onIntent(RestaurantCheckoutIntent.DismissMessage)
                         }
                     },
                     modifier = Modifier
@@ -295,7 +311,7 @@ fun RecentChecksScreen(
             onDismiss = { showBatchCloseConfirmation = false },
             onConfirm = {
                 showBatchCloseConfirmation = false
-                viewModel.handleIntent(RestaurantCheckoutIntent.BatchClose(selectedReceipt))
+                onIntent(RestaurantCheckoutIntent.BatchClose(selectedReceipt))
             },
         )
     }
@@ -303,7 +319,7 @@ fun RecentChecksScreen(
     if (state.showBatchCloseSafPendingDialog) {
         AlertDialog(
             onDismissRequest = {
-                viewModel.handleIntent(RestaurantCheckoutIntent.CancelBatchCloseSafUpload)
+                onIntent(RestaurantCheckoutIntent.CancelBatchCloseSafUpload)
             },
             title = { Text("Tapro blocked batch close (317)") },
             text = {
@@ -318,7 +334,7 @@ fun RecentChecksScreen(
             confirmButton = {
                 Button(
                     onClick = {
-                        viewModel.handleIntent(
+                        onIntent(
                             RestaurantCheckoutIntent.ConfirmBatchCloseSafUpload
                         )
                     },
@@ -328,8 +344,9 @@ fun RecentChecksScreen(
             },
             dismissButton = {
                 OutlinedButton(
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.onSurface),
                     onClick = {
-                        viewModel.handleIntent(
+                        onIntent(
                             RestaurantCheckoutIntent.CancelBatchCloseSafUpload
                         )
                     },
@@ -349,7 +366,7 @@ fun RecentChecksScreen(
             progressMessage = state.batchCloseProgressMessage,
             response = state.batchCloseResponse,
             onDismiss = {
-                viewModel.handleIntent(RestaurantCheckoutIntent.DismissBatchCloseResult)
+                onIntent(RestaurantCheckoutIntent.DismissBatchCloseResult)
             },
         )
     }
@@ -368,7 +385,7 @@ fun RecentChecksScreen(
                 Button(
                     onClick = {
                         showClearConfirmation = false
-                        viewModel.handleIntent(
+                        onIntent(
                             RestaurantCheckoutIntent.ClearRecentTransactions
                         )
                     },
@@ -377,7 +394,7 @@ fun RecentChecksScreen(
                 }
             },
             dismissButton = {
-                OutlinedButton(onClick = { showClearConfirmation = false }) {
+                OutlinedButton(colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.onSurface), onClick = { showClearConfirmation = false }) {
                     Text("Cancel")
                 }
             },
@@ -401,7 +418,7 @@ private fun EmptyRecentChecks(
         if (isLoading) {
             CircularProgressIndicator()
         } else {
-            OutlinedButton(onClick = onLoadSaf) {
+            OutlinedButton(colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.onSurface), onClick = onLoadSaf) {
                 Icon(Icons.Default.Refresh, contentDescription = null, Modifier.size(18.dp))
                 Spacer(Modifier.size(4.dp))
                 Text("Load SAF")
@@ -460,16 +477,7 @@ private fun RecentCheckCard(
 ) {
     val relatedTransactions = order.relatedTransactions.orEmpty()
     val display = restaurantStatusDisplay(order.status, order.safStatus)
-    val statusColor = when (display.status) {
-        RestaurantPaymentStatus.APPROVED -> MaterialTheme.colorScheme.primary
-        RestaurantPaymentStatus.DECLINED,
-        RestaurantPaymentStatus.CANCELLED,
-        RestaurantPaymentStatus.VOIDED -> MaterialTheme.colorScheme.error
-        RestaurantPaymentStatus.LOCALLY_ACCEPTED,
-        RestaurantPaymentStatus.PROCESSING,
-        RestaurantPaymentStatus.NEEDS_REVIEW -> MaterialTheme.colorScheme.tertiary
-        RestaurantPaymentStatus.READY -> MaterialTheme.colorScheme.onSurfaceVariant
-    }
+    val statusColor = safStatusColor(display.status)
     Card(
         onClick = onClick,
         modifier = Modifier.fillMaxWidth(),
@@ -481,8 +489,7 @@ private fun RecentCheckCard(
                 MaterialTheme.colorScheme.surface
             },
         ),
-        border = if (selected) BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else null,
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+        border = if (selected) BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
     ) {
         Column(
             modifier = Modifier.padding(16.dp),
@@ -517,10 +524,9 @@ private fun RecentCheckCard(
                 )
             }
 
-            Row(
+            Column(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Surface(
                     color = statusColor.copy(alpha = 0.12f),
@@ -556,8 +562,8 @@ private fun RecentCheckCard(
             }
             display.safBadge?.let {
                 Surface(
-                    color = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.14f),
-                    contentColor = MaterialTheme.colorScheme.tertiary,
+                    color = statusColor.copy(alpha = 0.12f),
+                    contentColor = statusColor,
                     shape = RoundedCornerShape(50),
                 ) {
                     Row(
@@ -649,7 +655,7 @@ private fun BatchCloseConfirmationDialog(
             Button(onClick = onConfirm) { Text("Close Batch") }
         },
         dismissButton = {
-            OutlinedButton(onClick = onDismiss) { Text("Cancel") }
+            OutlinedButton(colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.onSurface), onClick = onDismiss) { Text("Cancel") }
         },
     )
 }
@@ -723,7 +729,7 @@ private fun BatchCloseResultDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = onDismiss, enabled = !inProgress) {
+            TextButton(colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurface), onClick = onDismiss, enabled = !inProgress) {
                 Text("Done")
             }
         },

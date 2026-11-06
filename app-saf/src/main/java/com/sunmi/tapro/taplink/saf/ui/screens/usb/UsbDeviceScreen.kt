@@ -1,5 +1,7 @@
 package com.sunmi.tapro.taplink.saf.ui.screens.usb
 
+import com.sunmi.tapro.taplink.saf.ui.components.SafPageTitle
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -56,10 +58,20 @@ fun UsbDeviceScreen(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
+    UsbDeviceContent(state, onNavigateBack, viewModel::handleIntent)
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun UsbDeviceContent(
+    state: UsbDeviceState,
+    onNavigateBack: () -> Unit,
+    onIntent: (UsbDeviceIntent) -> Unit,
+) {
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("USB Devices") },
+                title = { SafPageTitle("USB Devices") },
                 navigationIcon = {
                     IconButton(onClick = onNavigateBack) {
                         Icon(
@@ -69,7 +81,7 @@ fun UsbDeviceScreen(
                     }
                 },
                 actions = {
-                    IconButton(onClick = { viewModel.handleIntent(UsbDeviceIntent.Refresh) }) {
+                    IconButton(onClick = { onIntent(UsbDeviceIntent.Refresh) }) {
                         Icon(Icons.Default.Refresh, contentDescription = "Refresh USB devices")
                     }
                 },
@@ -131,8 +143,10 @@ private fun UsbDeviceMessage(
 private fun UsbDeviceCard(device: UsbDeviceInfo) {
     Card(
         modifier = Modifier.fillMaxWidth(),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        shape = MaterialTheme.shapes.large,
         colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant,
+            containerColor = MaterialTheme.colorScheme.surface,
         ),
     ) {
         Column(

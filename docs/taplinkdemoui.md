@@ -1,0 +1,51 @@
+# taplinkdemoui — TapLink Demo UI Standard
+
+Version: 1.0 · 2026-11-06 · Scope: `app-compose` and `app-saf`
+
+## Intent and authority
+
+Deliver a distinctive, polished POS interface across typography, whitespace, hierarchy, color, motion, micro-interactions, responsiveness and originality. The maintainer requested an Awwwards / Webby / FWA quality benchmark, SUNMI orange, and the existing project logo. This standard governs presentation; payment rules, risk notices, confirmations and action availability continue to follow their existing contracts.
+
+The implementation baseline is `app-compose` commit `9784937`. Both apps compile the same Compose source and resources. Use `TaplinkTheme`; `SafDemoTheme` delegates to it. Keep reusable design tokens in `app-compose/ui/theme`, rather than introducing a second palette.
+
+## Brand and foundations
+
+- **SUNMI orange: `#FF6000`**, from the official [SUNMI VI, page 20](https://cdn.sunmi.com/public/generalfile/mgt_import/4ba3f991557e4910941504c50ebcbee6.pdf). Keep this value in both light and dark themes. Use it for primary actions and deliberate accents.
+- **Logo:** `app-compose/src/main/res/drawable-nodpi/taplink_logo.png`, identical to the project's `ic_launcher-playstore.png`. Render through `TaplinkMark`, with its original proportions and colors. Do not redraw, substitute or tint it.
+- Orange buttons use `onPrimary` charcoal (`#231F20`, contrast 5.38:1). Body copy uses `onSurface`; supporting copy uses `onSurfaceVariant`. Avoid small orange text on cream or white.
+- Light foundation: warm background `#FAF8F4`, surface `#FFFEFB`, ink `#232720`. Dark foundation: background `#171B17`, surface `#1F241F`, ink `#E9E8E0`. Read values from Material tokens.
+- Success and connection readiness use semantic green (`tertiary`). Pending, offline acceptance and unresolved processing use an amber warning tone (`#805008` light / `#EFC078` dark, provided by SAF semantic helpers); errors use `error`. Every status also has a text label or icon. Local acceptance retains its existing pending/risk wording.
+- Use the shared sans-serif type scale: 24–32 sp page/amount emphasis, 16–22 sp section titles, 14–16 sp body, 12–14 sp secondary labels. Use tabular figures for amounts. Support system font scaling; never ellipsize monetary totals or risk text.
+- Base spacing: 4 / 8 / 12 / 16 / 24 / 32 dp. Page gutters 16–24 dp; card padding 16–24 dp; card gaps 12–16 dp. Prefer quiet one-pixel outlines to stacked shadows. Shared corner radii: 8 / 12 / 18 / 24 / 28 dp.
+
+## Composition and interaction
+
+1. Give each screen one clear purpose and one dominant next action. Organize checkout as menu → current check → review/payment. Show connection state near the page identity and keep amounts close to the action they describe.
+2. On narrow screens, separate the brand row from utility actions. Keep the cart total/action visible outside the scrolling menu. On wide screens, use a readable cart pane and an adaptive product grid. Layout depends on available width and font scale, including multi-window use.
+3. All controls have at least 48 × 48 dp touch targets. Primary actions have a 56 dp minimum height and can grow with text. Quantity, delete, back and status controls need meaningful accessibility labels. Selected state must be visible through more than color.
+4. Use restrained press feedback (130 ms, scale 0.975), existing ripple, and short route transitions (140–220 ms). Loading state shows the current operation and disables duplicate submission. Honor the system animator duration scale; keep idle surfaces still.
+5. Preserve dark-theme parity, readable disabled states, keyboard/scroll access, empty states, loading states and errors. Keep payment abort, offline acceptance, refund/void and configuration authorization confirmations intact.
+6. Distinctiveness comes from SUNMI orange, the real TapLink mark, warm surfaces, disciplined type and clear POS workflows. Avoid decorative dashboards, fabricated operational metrics or generic gradients that compete with the task.
+
+## Eight-dimension acceptance checklist
+
+| Dimension | Required evidence / repair trigger |
+|---|---|
+| Typography | Inspect hierarchy, line wrapping, labels and amount alignment. Repair clipped copy, ambiguous numbers or competing emphasis. |
+| Whitespace | Inspect outer gutters, repeated card gaps and content density. Repair accidental gaps, crowding or excess empty framing. |
+| Visual hierarchy | Page purpose, state, amount and next action are identifiable at a glance. Repair equal-weight competing actions or buried totals. |
+| Color | Verify official orange, original logo, light/dark tokens and semantic state distinctions. Normal text target ≥4.5:1; large text and meaningful UI boundaries ≥3:1 where applicable. |
+| Motion | Inspect transition/press/loading code and animation-scale support; exercise transitions when an interactive runtime is available. Record runtime coverage honestly. |
+| Micro-interaction | Review target size, press/ripple, selection, loading/disabled states, accessibility labels and confirmation paths. |
+| Responsive | Render 320 × 640, 360 × 800, 640 × 360 and 1024 × 720 dp, plus dark mode and font scale 1.5. Inspect long names, empty/populated content and scroll/footer relationships. |
+| Originality | Compare brand composition and craftsmanship to the benchmark references. Keep a coherent TapLink POS identity across both apps. |
+
+Visual benchmarks: [Monopo London — Awwwards SOTD](https://www.awwwards.com/sites/monopo-london), [Stripe Sessions 2024 — Honorable Mention](https://www.awwwards.com/sites/stripe-sessions-2024), [Koto — Honorable Mention](https://www.awwwards.com/sites/koto). Borrow discipline in type, spacing, limited palette and feedback; adapt it to a transactional Android interface. These are visual references, not a claim of award certification.
+
+## Review loop and delivery
+
+`READ actual rendered UI → COMPARE all eight dimensions → PATCH observed gaps → REBUILD / RENDER → repeat`.
+
+Use real Compose renders, not HTML approximations. Cover each changed page and meaningful state, including checkout, review, recent checks, transaction result, SAF management and diagnostics. Save selected evidence and a short review under `docs/`. Record the viewport, theme, font scale, render method, defects found and subsequent repairs. Completion means no unresolved visible defects in the declared matrix; distinguish static evidence from device interaction and payment validation.
+
+Before delivery run affected-module Kotlin compilation, applicable unit tests and Android lint. Record exact results, warnings and pending device checks. Keep temporary rendering dependencies and test fixtures out of production build configuration. Future visual changes must reference this standard and repeat the affected checks.

@@ -2,6 +2,11 @@ package com.sunmi.tapro.taplink.saf.ui
 
 import android.net.Uri
 import android.os.SystemClock
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
@@ -15,11 +20,11 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.sunmi.tapro.taplink.demo.ui.screens.settings.SettingsScreen
+import com.sunmi.tapro.taplink.saf.ui.screens.checkout.RecentChecksScreen
 import com.sunmi.tapro.taplink.saf.ui.screens.checkout.RestaurantCheckoutScreen
 import com.sunmi.tapro.taplink.saf.ui.screens.checkout.RestaurantCheckoutViewModel
 import com.sunmi.tapro.taplink.saf.ui.screens.checkout.RestaurantCheckoutViewModelFactory
 import com.sunmi.tapro.taplink.saf.ui.screens.checkout.RestaurantPaymentReviewScreen
-import com.sunmi.tapro.taplink.saf.ui.screens.checkout.RecentChecksScreen
 import com.sunmi.tapro.taplink.saf.ui.screens.detail.RestaurantPaymentResultScreen
 import com.sunmi.tapro.taplink.saf.ui.screens.saf.SafScreen
 import com.sunmi.tapro.taplink.saf.ui.screens.usb.UsbDeviceScreen
@@ -70,7 +75,14 @@ fun SafNavGraph() {
         }
     }
 
-    NavHost(navController = navController, startDestination = Routes.CHECKOUT) {
+    NavHost(
+        navController = navController,
+        startDestination = Routes.CHECKOUT,
+        enterTransition = { fadeIn(tween(180)) + slideInHorizontally(tween(220)) { it / 24 } },
+        exitTransition = { fadeOut(tween(140)) },
+        popEnterTransition = { fadeIn(tween(180)) },
+        popExitTransition = { fadeOut(tween(140)) + slideOutHorizontally(tween(180)) { it / 24 } },
+    ) {
         composable(Routes.CHECKOUT) {
             RestaurantCheckoutScreen(
                 viewModel = checkoutViewModel,

@@ -290,6 +290,10 @@ set. Collection options continue to require an absent `tipAmount`.
 
 ## Error Handling
 
+## UI design standard
+
+Both Compose apps follow [taplinkdemoui](docs/taplinkdemoui.md): SUNMI orange, the original TapLink logo, shared theme tokens, accessible actions and eight-dimension visual review. See the [SAF UI review](docs/app-saf-ui-review-20261106.md) for render coverage and verification.
+
 ## Restaurant SAF demo
 
 The standalone `app-saf` application demonstrates a US restaurant check from

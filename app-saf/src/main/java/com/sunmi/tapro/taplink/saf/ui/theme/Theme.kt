@@ -1,23 +1,12 @@
 package com.sunmi.tapro.taplink.saf.ui.theme
 
 import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import com.sunmi.tapro.taplink.demo.ui.theme.TaplinkTheme
 
-/**
- * SAF demo theme. Self-contained copy that mirrors the main demo's look and feel
- * without depending on app-compose.
- */
+/** Shared SUNMI branding for the running application and Compose previews. */
 @Composable
 fun SafDemoTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
-    content: @Composable () -> Unit
-) {
-    val colorScheme = if (darkTheme) DarkColorScheme else LightColorScheme
-    MaterialTheme(
-        colorScheme = colorScheme,
-        typography = Typography,
-        shapes = Shapes,
-        content = content
-    )
-}
+    content: @Composable () -> Unit,
+) = TaplinkTheme(darkTheme = darkTheme, content = content)

@@ -7,6 +7,7 @@ This document provides essential context for AI agents working on the taplink-sd
 **taplink-sdk-android-demo** is an Android demonstration project showcasing SUNBAY Taplink payment SDK integration for POS applications. It includes:
 
 - **app-compose**: Modern Jetpack Compose + Material 3 demo UI (primary)
+- **app-saf**: Restaurant checkout and Store-and-Forward demo, sharing Compose themes and resources
 - **app**: Legacy XML/Activity-based demo UI  
 - **lib_service**: Shared payment abstraction layer and Taplink SDK wrapper
 
@@ -310,11 +311,15 @@ com.sunmi.tapro.taplink.demo.service
 
 ## Demo development workflow
 
-Per the maintainer's 2026-11-02 instruction and authoritative `AGENT.md §10.1`, changes in this Demo repository (`app-compose`, `app`, `lib_service`, configuration and documentation) are exempt from the Superpowers workflow. Inspect, implement and validate an explicit request directly, without additional brainstorming, design/plan approval or skill orchestration.
+Per the maintainer's 2026-11-02 instruction and authoritative `AGENT.md §10.1`, changes in this Demo repository (`app-compose`, `app-saf`, `app`, `lib_service`, configuration and documentation) are exempt from the Superpowers workflow. Inspect, implement and validate an explicit request directly, without additional brainstorming, design/plan approval or skill orchestration.
 
 Consume approved SDK/Host contracts through public APIs. Changes to the SDK or Tapro interfaces, protocols or business rules follow those repositories' own Spec/SCR and development requirements; this exemption applies only to Demo work.
 
 Run affected module compilation and appropriate regression tests; report actual evidence and remaining device checks. Preserve user changes, generation isolation, credential protection and existing commit/device/release authorization. Use maintainer-confirmed SDK versions or an explicitly selected local AAR.
+
+## UI standard: taplinkdemoui
+
+Read and follow [taplinkdemoui](../docs/taplinkdemoui.md) for every UI change in `app-compose` and `app-saf` (authoritative entry: `AGENT.md §10.2`). Use SUNMI orange `#FF6000`, the existing TapLink logo and the shared `TaplinkTheme`. Render real Compose screens, review all eight visual dimensions, fix observed gaps and save evidence. Preserve existing business states, risk wording and confirmation flows.
 
 ## Resources & Links
 

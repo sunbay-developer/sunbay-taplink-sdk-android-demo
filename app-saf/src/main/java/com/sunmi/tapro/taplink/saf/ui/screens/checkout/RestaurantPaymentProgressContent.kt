@@ -17,11 +17,12 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ReceiptLong
 import androidx.compose.material.icons.filled.CreditCard
 import androidx.compose.material.icons.filled.Dialpad
 import androidx.compose.material.icons.filled.Draw
-import androidx.compose.material.icons.automirrored.filled.ReceiptLong
 import androidx.compose.material.icons.filled.Sync
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -112,6 +113,7 @@ fun RestaurantPaymentProgressContent(
             }
             HorizontalDivider(Modifier.padding(top = 8.dp))
             OutlinedButton(
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.onSurface),
                 onClick = onCancel,
                 enabled = connected && progress.canAbort,
                 modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
@@ -122,7 +124,8 @@ fun RestaurantPaymentProgressContent(
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             if (progress.canQueryResult) {
-                TextButton(onClick = onQuery, enabled = !progress.isQuerying && connected,
+                TextButton(
+                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurface), onClick = onQuery, enabled = !progress.isQuerying && connected,
                     modifier = Modifier.heightIn(min = 48.dp)) {
                     Text(if (progress.isQuerying) "Checking result…" else "Check transaction result")
                 }

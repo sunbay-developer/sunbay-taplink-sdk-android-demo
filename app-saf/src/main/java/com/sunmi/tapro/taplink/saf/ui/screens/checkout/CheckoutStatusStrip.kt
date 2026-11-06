@@ -35,10 +35,10 @@ fun CheckoutStatusStrip(
             is ConnectionState.Error -> "Connection error"
             ConnectionState.Disconnected -> "Disconnected"
         },
-        color = if (connectionState is ConnectionState.Connected) {
-            MaterialTheme.colorScheme.primary
-        } else {
-            MaterialTheme.colorScheme.error
+        color = when (connectionState) {
+            is ConnectionState.Connected -> MaterialTheme.colorScheme.tertiary
+            is ConnectionState.Error -> MaterialTheme.colorScheme.error
+            else -> MaterialTheme.colorScheme.onSurfaceVariant
         },
     )
 }
@@ -52,7 +52,7 @@ fun SafStatusIcon(
     val statusColor = when {
         saleMode == RestaurantSaleMode.OFFLINE_ONLY &&
             terminalOfflineModeEnabled == false -> MaterialTheme.colorScheme.error
-        terminalOfflineModeEnabled == true -> MaterialTheme.colorScheme.primary
+        terminalOfflineModeEnabled == true -> MaterialTheme.colorScheme.tertiary
         terminalOfflineModeEnabled == false -> MaterialTheme.colorScheme.onSurfaceVariant
         else -> MaterialTheme.colorScheme.outline
     }

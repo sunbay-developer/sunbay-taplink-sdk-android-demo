@@ -1,6 +1,8 @@
 package com.sunmi.tapro.taplink.saf.ui.screens.saf
 
+import com.sunmi.tapro.taplink.saf.ui.components.SafPageTitle
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -11,7 +13,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -30,8 +31,9 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.Warning
-import androidx.compose.material3.Button
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -58,6 +60,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import com.sunmi.tapro.taplink.saf.ui.components.safWindowSize
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -65,17 +68,17 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.sunmi.tapro.taplink.demo.service.SafStatusOption
 import com.sunmi.tapro.taplink.demo.service.SafUploadModeOption
 import com.sunmi.tapro.taplink.demo.service.SafUploadSummary
 import com.sunmi.tapro.taplink.saf.model.MessageAction
 import com.sunmi.tapro.taplink.saf.model.RestaurantOrderRecord
-import com.sunmi.tapro.taplink.saf.model.restaurantStatusDisplay
 import com.sunmi.tapro.taplink.saf.model.resolvedTransactionAmount
+import com.sunmi.tapro.taplink.saf.model.restaurantStatusDisplay
 import com.sunmi.tapro.taplink.saf.ui.components.LoadingButton
 import com.sunmi.tapro.taplink.saf.ui.components.MessageCard
+import com.sunmi.tapro.taplink.saf.ui.components.SafPanel
+import com.sunmi.tapro.taplink.saf.ui.components.useSafSplitLayout
 import com.sunmi.tapro.taplink.saf.ui.utils.rememberDebouncedClick
-import com.sunmi.tapro.taplink.saf.ui.utils.rememberScreenConfig
 import com.sunmi.tapro.taplink.saf.util.SafAmountFormatter
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -90,7 +93,19 @@ fun SafScreen(
     )
 ) {
     val state by viewModel.state.collectAsState()
-    val screenConfig = rememberScreenConfig()
+    SafScreenContent(state, viewModel::handleIntent, onNavigateBack, onNavigateToDetail)
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun SafScreenContent(
+    state: SafState,
+    onIntent: (SafIntent) -> Unit,
+    onNavigateBack: () -> Unit,
+    onNavigateToDetail: (String) -> Unit,
+) {
+    val split = useSafSplitLayout()
+    val dialogBodyMaxHeight = safWindowSize().height * 0.45f
     var singleLimit by remember(state.safConfig) {
         mutableStateOf(SafAmountFormatter.centsToUsd(state.safConfig?.singleTransactionLimit))
     }
@@ -103,14 +118,13 @@ fun SafScreen(
     var operationId by remember { mutableStateOf("") }
     var taskId by remember { mutableStateOf("") }
     var transactionRequestId by remember { mutableStateOf("") }
-    val onIntent: (SafIntent) -> Unit = viewModel::handleIntent
 
     BackHandler(onBack = onNavigateBack)
     Scaffold(
         topBar = {
             TopAppBar(
                 title = {
-                    Text("Store-and-Forward")
+                    SafPageTitle("Store-and-Forward")
                 },
                 navigationIcon = {
                     IconButton(onClick = rememberDebouncedClick(onClick = onNavigateBack)) {
@@ -134,21 +148,21 @@ fun SafScreen(
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.primaryContainer,
-                    titleContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                    navigationIconContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                    actionIconContentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                    containerColor = MaterialTheme.colorScheme.background,
+                    titleContentColor = MaterialTheme.colorScheme.onSurface,
+                    navigationIconContentColor = MaterialTheme.colorScheme.onSurface,
+                    actionIconContentColor = MaterialTheme.colorScheme.onSurface
                 )
             )
         },
-        containerColor = MaterialTheme.colorScheme.surfaceVariant
+        containerColor = MaterialTheme.colorScheme.background
     ) { padding ->
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
         ) {
-            if (screenConfig.isLandscape) {
+            if (split) {
                 Row(
                     modifier = Modifier
                         .fillMaxSize()
@@ -300,7 +314,9 @@ fun SafScreen(
                 },
                 text = {
                     Column(
-                        modifier = Modifier.verticalScroll(rememberScrollState()),
+                        modifier = Modifier
+                            .heightIn(max = dialogBodyMaxHeight)
+                            .verticalScroll(rememberScrollState()),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         Card(
@@ -331,9 +347,10 @@ fun SafScreen(
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         OutlinedButton(
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.onSurface),
                             modifier = Modifier
                                 .weight(1f)
-                                .height(48.dp),
+                                .heightIn(min = 48.dp),
                             onClick = rememberDebouncedClick {
                                 onIntent(SafIntent.CancelEnableOfflineMode)
                             }
@@ -343,7 +360,7 @@ fun SafScreen(
                         Button(
                             modifier = Modifier
                                 .weight(1f)
-                                .height(48.dp),
+                                .heightIn(min = 48.dp),
                             onClick = rememberDebouncedClick {
                                 onIntent(SafIntent.ConfirmEnableOfflineMode)
                             }
@@ -351,7 +368,6 @@ fun SafScreen(
                             Text(
                                 text = "Enable SAF",
                                 fontWeight = FontWeight.Bold,
-                                maxLines = 1,
                             )
                         }
                     }
@@ -368,6 +384,7 @@ private fun TerminalStateCard(
 ) {
     Card(
         modifier = Modifier.fillMaxWidth(),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
     ) {
         Column(
@@ -536,6 +553,7 @@ private fun PendingTransactionsCard(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     OutlinedButton(
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.onSurface),
                         onClick = rememberDebouncedClick {
                             onIntent(SafIntent.PreviousPendingPage)
                         },
@@ -550,6 +568,7 @@ private fun PendingTransactionsCard(
                         style = MaterialTheme.typography.labelLarge,
                     )
                     OutlinedButton(
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.onSurface),
                         onClick = rememberDebouncedClick {
                             onIntent(SafIntent.NextPendingPage)
                         },
@@ -604,7 +623,7 @@ private fun PendingTransactionsCard(
                     }
                 },
                 dismissButton = {
-                    OutlinedButton(onClick = { pendingVoidId = null }) {
+                    OutlinedButton(colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.onSurface), onClick = { pendingVoidId = null }) {
                         Text("Cancel")
                     }
                 }
@@ -639,7 +658,6 @@ private fun TransactionHistoryCard(
                     label = {
                         Text(
                             text = status,
-                            maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                     },
@@ -702,7 +720,7 @@ private fun TransactionHistoryCard(
                 }
             },
             dismissButton = {
-                OutlinedButton(onClick = { showBatchCloseConfirmation = false }) {
+                OutlinedButton(colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.onSurface), onClick = { showBatchCloseConfirmation = false }) {
                     Text("Cancel")
                 }
             },
@@ -816,38 +834,7 @@ private fun SafSectionCard(
     icon: ImageVector,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.medium,
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary
-                )
-                Text(
-                    title,
-                    modifier = Modifier.weight(1f),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold
-                )
-            }
-            HorizontalDivider()
-            content()
-        }
-    }
+    SafPanel(title = title, icon = icon, content = content)
 }
 
 @Composable
