@@ -196,7 +196,7 @@ class TaplinkPaymentService(
         sdkProvider().getConnectedTerminals(object : com.sunmi.tapro.taplink.sdk.callback.ConnectedTerminalsListener {
             override fun onResult(terminals: List<com.sunmi.tapro.taplink.sdk.model.ConnectedTerminal>) {
                 val devices = terminals.map { DemoTerminal(it.terminalSn, it.state.name, it.availability.name,
-                    it.connections.map { connection -> connection.mode }) }
+                    it.connections.map { connection -> connection.mode }, it.networkStatus.name) }
                 operation?.let { connectionLog(it, "RESP $devices") }
                 onResult(devices)
             }
@@ -992,26 +992,6 @@ class TaplinkPaymentService(
                 callback.onFailure(mapSafError(error))
             }
         })
-    }
-
-    override fun getTerminalOnlineStatus(callback: SafCallback<TerminalOnlineStatusInfo>) {
-        val sdkCallback = object : TerminalOnlineStatusCallback {
-            override fun onSuccess(result: com.sunmi.tapro.taplink.sdk.model.response.saf.TerminalOnlineStatus) {
-                callback.onSuccess(
-                    TerminalOnlineStatusInfo(
-                        canProcessOnline = result.canProcessOnline,
-                        offlineModeEnabled = result.offlineModeEnabled,
-                        reason = result.reason
-                    )
-                )
-            }
-
-            override fun onFailure(error: SdkPaymentError) {
-                callback.onFailure(mapSafError(error))
-            }
-        }
-        if (terminalSn == null) getClient().getTerminalOnlineStatus(sdkCallback)
-        else getClient().getTerminalOnlineStatus(terminalSn, sdkCallback)
     }
 
     override fun getSafConfig(callback: SafCallback<SafConfig>) {

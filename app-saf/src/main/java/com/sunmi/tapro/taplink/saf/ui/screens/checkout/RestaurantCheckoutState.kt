@@ -2,7 +2,6 @@ package com.sunmi.tapro.taplink.saf.ui.screens.checkout
 
 import com.sunmi.tapro.taplink.demo.service.ConnectionState
 import com.sunmi.tapro.taplink.demo.service.BatchCloseInfo
-import com.sunmi.tapro.taplink.demo.service.TerminalOnlineStatusInfo
 import com.sunmi.tapro.taplink.saf.model.DiningMode
 import com.sunmi.tapro.taplink.saf.model.Message
 import com.sunmi.tapro.taplink.saf.model.RestaurantMenuItem
@@ -28,7 +27,7 @@ data class RestaurantCheckoutState(
     val taxInput: String = "0.00",
     val saleMode: RestaurantSaleMode = RestaurantSaleMode.AUTO,
     val connectionState: ConnectionState = ConnectionState.Disconnected,
-    val terminalOnlineStatus: TerminalOnlineStatusInfo? = null,
+    val networkStatus: String = "UNKNOWN",
     val terminalOfflineModeEnabled: Boolean? = null,
     val isLoadingTerminalState: Boolean = false,
     val isPaying: Boolean = false,

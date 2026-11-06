@@ -20,7 +20,7 @@ import com.sunmi.tapro.taplink.demo.service.SafPendingSummary
 import com.sunmi.tapro.taplink.demo.service.SafUploadSummary
 import com.sunmi.tapro.taplink.demo.service.SafUploadTask
 import com.sunmi.tapro.taplink.demo.service.SafUploadTaskStatusOption
-import com.sunmi.tapro.taplink.demo.service.TerminalOnlineStatusInfo
+import com.sunmi.tapro.taplink.demo.service.networkStatusFor
 import com.sunmi.tapro.taplink.demo.service.util.TLog
 import com.sunmi.tapro.taplink.demo.util.SignatureConfigBuilder
 import com.sunmi.tapro.taplink.demo.util.TipConfigBuilder
@@ -102,7 +102,7 @@ class RestaurantCheckoutViewModel(
                 } else {
                     _state.update {
                         it.copy(
-                            terminalOnlineStatus = null,
+                            networkStatus = "UNKNOWN",
                             terminalOfflineModeEnabled = null,
                             isLoadingTerminalState = false,
                         )
@@ -214,12 +214,12 @@ class RestaurantCheckoutViewModel(
                     _state.update {
                         it.copy(
                             terminalOfflineModeEnabled = result,
-                            terminalOnlineStatus = if (result) it.terminalOnlineStatus else null,
+                            networkStatus = if (result) it.networkStatus else "UNKNOWN",
                         )
                     }
                     safResultCoordinator.start()
                     if (result) {
-                        loadTerminalOnlineStatus(generation)
+                        loadTerminalNetworkStatus(generation)
                     } else {
                         _state.update { it.copy(isLoadingTerminalState = false) }
                     }
@@ -236,26 +236,21 @@ class RestaurantCheckoutViewModel(
         })
     }
 
-    private fun loadTerminalOnlineStatus(generation: Int) {
-        paymentService.getTerminalOnlineStatus(object : SafCallback<TerminalOnlineStatusInfo> {
-            override fun onSuccess(result: TerminalOnlineStatusInfo) {
-                viewModelScope.launch {
-                    if (terminalStateGeneration.get() == generation) {
-                        _state.update {
-                            it.copy(
-                                terminalOnlineStatus = result,
-                                isLoadingTerminalState = false,
-                            )
-                        }
-                    }
+    private fun loadTerminalNetworkStatus(generation: Int) {
+        val terminalSn = paymentService.getDefaultTerminalSn()
+        paymentService.getConnectedTerminals({ terminals ->
+            viewModelScope.launch {
+                if (terminalStateGeneration.get() == generation) {
+                    _state.update { it.copy(
+                        networkStatus = terminals.networkStatusFor(terminalSn),
+                        isLoadingTerminalState = false,
+                    ) }
                 }
             }
-
-            override fun onFailure(error: SafOperationError) {
-                viewModelScope.launch {
-                    if (terminalStateGeneration.get() == generation) {
-                        _state.update { it.copy(isLoadingTerminalState = false) }
-                    }
+        }, { _, _ ->
+            viewModelScope.launch {
+                if (terminalStateGeneration.get() == generation) {
+                    _state.update { it.copy(networkStatus = "UNKNOWN", isLoadingTerminalState = false) }
                 }
             }
         })

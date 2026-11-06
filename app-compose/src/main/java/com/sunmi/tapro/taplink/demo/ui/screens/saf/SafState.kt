@@ -10,7 +10,6 @@ import com.sunmi.tapro.taplink.demo.service.SafUploadModeOption
 import com.sunmi.tapro.taplink.demo.service.SafUploadSummary
 import com.sunmi.tapro.taplink.demo.service.SafUploadTask
 import com.sunmi.tapro.taplink.demo.service.SafStatusOption
-import com.sunmi.tapro.taplink.demo.service.TerminalOnlineStatusInfo
 
 enum class SafHistoryRange {
     ALL_TIME,
@@ -21,7 +20,7 @@ enum class SafHistoryRange {
 data class SafState(
     val offlineModeEnabled: Boolean = false,
     val selectedSaleMode: SafModeOption = SafModeOption.DEFAULT,
-    val terminalOnlineStatus: TerminalOnlineStatusInfo? = null,
+    val networkStatus: String = "UNKNOWN",
     val safConfig: SafConfig? = null,
     val uploadMode: SafUploadModeOption = SafUploadModeOption.AUTO,
     val pendingPage: SafPendingPage? = null,

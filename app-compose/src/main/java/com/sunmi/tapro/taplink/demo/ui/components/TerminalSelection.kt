@@ -72,6 +72,7 @@ fun ConnectedDevicesSection() {
             state.terminals.forEach { terminal ->
                 Text(terminal.terminalSn, style = MaterialTheme.typography.titleSmall)
                 Text("${terminal.state} / ${terminal.availability} / ${terminal.modes.joinToString()}")
+                Text("Network: ${terminal.networkStatus}")
                 TextButton(onClick = { directory.disconnect(terminal.terminalSn) }) { Text("Disconnect") }
             }
         }

@@ -1,5 +1,6 @@
 package com.sunmi.tapro.taplink.demo.ui.screens.list
 
+import com.sunmi.tapro.taplink.demo.service.networkStatusFor
 import com.sunmi.tapro.taplink.sdk.enums.PrintReceipt
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
@@ -262,31 +263,21 @@ class TransactionListViewModel(
             onComplete()
             return
         }
-        paymentService.getTerminalOnlineStatus(
-            object : SafCallback<com.sunmi.tapro.taplink.demo.service.TerminalOnlineStatusInfo> {
-                override fun onSuccess(
-                    result: com.sunmi.tapro.taplink.demo.service.TerminalOnlineStatusInfo
-                ) {
-                    if (safReconcileGeneration.get() != generation) return
-                    if (!result.canProcessOnline) {
-                        onComplete()
-                        return
-                    }
+        val terminalSn = paymentService.getDefaultTerminalSn()
+        paymentService.getConnectedTerminals({ terminals ->
+            if (safReconcileGeneration.get() == generation) {
+                if (terminals.networkStatusFor(terminalSn) == "ONLINE") {
                     loadSafPendingPage(generation, pageNo = 1, onComplete = onComplete)
-                }
-
-                override fun onFailure(error: SafOperationError) {
-                    if (safReconcileGeneration.get() == generation) {
-                        android.util.Log.w(
-                            TAG,
-                            "SAF online status unavailable; keeping local order list: " +
-                                "${error.code} ${error.message}"
-                        )
-                        onComplete()
-                    }
+                } else {
+                    onComplete()
                 }
             }
-        )
+        }, { code, message ->
+            if (safReconcileGeneration.get() == generation) {
+                android.util.Log.w(TAG, "Terminal network unavailable; keeping local order list: $code $message")
+                onComplete()
+            }
+        })
     }
 
     private fun loadSafPendingPage(

@@ -1,5 +1,6 @@
 package com.sunmi.tapro.taplink.saf.ui.screens.saf
 
+import com.sunmi.tapro.taplink.demo.service.networkStatusFor
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -124,8 +125,17 @@ class SafViewModel(
                 _state.update { it.copy(isLoading = false) }
             }
         }
-        paymentService.getTerminalOnlineStatus(refreshCallback(generation, completeRequest) { value ->
-            _state.update { it.copy(terminalOnlineStatus = value) }
+        val terminalSn = paymentService.getDefaultTerminalSn()
+        paymentService.getConnectedTerminals({ terminals ->
+            if (refreshGeneration.get() == generation) {
+                _state.update { it.copy(networkStatus = terminals.networkStatusFor(terminalSn)) }
+            }
+            completeRequest()
+        }, { _, _ ->
+            if (refreshGeneration.get() == generation) {
+                _state.update { it.copy(networkStatus = "UNKNOWN") }
+            }
+            completeRequest()
         })
         paymentService.getSafConfig(refreshCallback(generation, completeRequest) { value ->
             _state.update { it.copy(safConfig = value) }

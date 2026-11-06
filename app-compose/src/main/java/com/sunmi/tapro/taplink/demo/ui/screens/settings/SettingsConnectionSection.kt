@@ -439,6 +439,7 @@ private fun LanAddressList(state: SettingsState, onIntent: (SettingsIntent) -> U
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(status, style = MaterialTheme.typography.bodySmall)
+                        terminal?.let { Text("Network: ${it.networkStatus}", style = MaterialTheme.typography.bodySmall) }
                         state.endpointErrors[key]?.let { Text(it, style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.error) }
                         directory.endpointSerials[key]?.let { Text("SN: $it", style = MaterialTheme.typography.bodySmall) }

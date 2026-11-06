@@ -353,7 +353,7 @@ SAF API and is intended for manual verification against a connected Tapro
 terminal:
 
 - Terminal state: `getOfflineMode`, `setOfflineMode`, and
-  `getTerminalOnlineStatus`.
+  `getConnectedTerminals` with `networkStatus` (`ONLINE`, `OFFLINE`, `UNKNOWN`).
 - Configuration: `getSafConfig` / `saveSafConfig` (the UI shows USD and converts
   to positive integer smallest currency units on submission).
 - Upload policy: `getSafUploadMode` / `setSafUploadMode` (`AUTO` or `MANUAL`).

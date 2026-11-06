@@ -7,7 +7,6 @@ import com.sunmi.tapro.taplink.demo.service.SafUploadModeOption
 import com.sunmi.tapro.taplink.demo.service.SafUploadSummary
 import com.sunmi.tapro.taplink.demo.service.SafUploadTask
 import com.sunmi.tapro.taplink.demo.service.SafStatusOption
-import com.sunmi.tapro.taplink.demo.service.TerminalOnlineStatusInfo
 import com.sunmi.tapro.taplink.saf.model.Message
 import com.sunmi.tapro.taplink.saf.model.RestaurantOrderRecord
 
@@ -25,7 +24,7 @@ enum class SafOperation {
 data class SafState(
     val offlineModeEnabled: Boolean = false,
     val showEnableAuthorizationDialog: Boolean = false,
-    val terminalOnlineStatus: TerminalOnlineStatusInfo? = null,
+    val networkStatus: String = "UNKNOWN",
     val safConfig: SafConfig? = null,
     val uploadMode: SafUploadModeOption = SafUploadModeOption.AUTO,
     val pendingPage: SafPendingPage? = null,

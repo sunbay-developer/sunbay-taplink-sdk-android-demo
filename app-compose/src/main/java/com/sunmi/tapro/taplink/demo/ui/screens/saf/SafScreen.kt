@@ -329,18 +329,15 @@ private fun TerminalStateCard(
             )
         }
         HorizontalDivider()
-        val onlineStatus = state.terminalOnlineStatus
+        val networkStatus = state.networkStatus
         KeyValueRow(
-            label = "Online processing",
-            value = when (onlineStatus?.canProcessOnline) {
-                true -> "Available"
-                false -> "Unavailable"
-                null -> "Unknown"
+            label = "Terminal network",
+            value = when (networkStatus) {
+                "ONLINE" -> "Online"
+                "OFFLINE" -> "Offline"
+                else -> "Unknown"
             }
         )
-        onlineStatus?.reason?.takeIf(String::isNotBlank)?.let {
-            KeyValueRow(label = "Reason", value = it)
-        }
     }
 }
 

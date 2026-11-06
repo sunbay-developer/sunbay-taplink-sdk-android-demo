@@ -1,5 +1,6 @@
 package com.sunmi.tapro.taplink.demo.ui.screens.saf
 
+import com.sunmi.tapro.taplink.demo.service.networkStatusFor
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import com.sunmi.tapro.taplink.demo.di.DependencyProvider
@@ -22,7 +23,6 @@ import com.sunmi.tapro.taplink.demo.service.SafStatusOption
 import com.sunmi.tapro.taplink.demo.service.SafUploadModeOption
 import com.sunmi.tapro.taplink.demo.service.SafUploadSummary
 import com.sunmi.tapro.taplink.demo.service.SafUploadTask
-import com.sunmi.tapro.taplink.demo.service.TerminalOnlineStatusInfo
 import com.sunmi.tapro.taplink.demo.util.ErrorHandler
 import com.sunmi.tapro.taplink.demo.util.SafAmountFormatter
 import com.sunmi.tapro.taplink.demo.util.SafPreferences
@@ -119,8 +119,17 @@ class SafViewModel(
         paymentService.getOfflineMode(refreshCallback(generation, completeRequest) { value ->
             _state.update { it.copy(offlineModeEnabled = value) }
         })
-        paymentService.getTerminalOnlineStatus(refreshCallback(generation, completeRequest) { value ->
-            _state.update { it.copy(terminalOnlineStatus = value) }
+        val terminalSn = paymentService.getDefaultTerminalSn()
+        paymentService.getConnectedTerminals({ terminals ->
+            if (refreshGeneration.get() == generation) {
+                _state.update { it.copy(networkStatus = terminals.networkStatusFor(terminalSn)) }
+            }
+            completeRequest()
+        }, { _, _ ->
+            if (refreshGeneration.get() == generation) {
+                _state.update { it.copy(networkStatus = "UNKNOWN") }
+            }
+            completeRequest()
         })
         paymentService.getSafConfig(refreshCallback(generation, completeRequest) { value ->
             _state.update { it.copy(safConfig = value) }

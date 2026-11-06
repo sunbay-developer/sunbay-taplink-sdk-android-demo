@@ -451,10 +451,6 @@ interface PaymentService {
         callback.onFailure(SafOperationError("UNSUPPORTED", "SAF is not supported in this payment mode"))
     }
 
-    fun getTerminalOnlineStatus(callback: SafCallback<TerminalOnlineStatusInfo>) {
-        callback.onFailure(SafOperationError("UNSUPPORTED", "SAF is not supported in this payment mode"))
-    }
-
     fun getSafConfig(callback: SafCallback<SafConfig>) {
         callback.onFailure(SafOperationError("UNSUPPORTED", "SAF is not supported in this payment mode"))
     }
@@ -529,12 +525,6 @@ interface TerminalInfoCallback {
     fun onSuccess(info: TerminalInfo)
     fun onFailure(code: String, message: String)
 }
-
-data class TerminalOnlineStatusInfo(
-    val canProcessOnline: Boolean,
-    val offlineModeEnabled: Boolean,
-    val reason: String?
-)
 
 data class TerminalInfo(
     val merchantId: String?,
@@ -810,4 +800,9 @@ data class BatchCloseInfo(
 )
 
 /** A read-only SDK snapshot; unknown availability is displayed without assuming readiness. */
-data class DemoTerminal(val terminalSn: String, val state: String, val availability: String, val modes: List<String>)
+data class DemoTerminal(val terminalSn: String, val state: String, val availability: String, val modes: List<String>,
+    val networkStatus: String = "UNKNOWN")
+
+/** Select only the captured terminal; an absent terminal has no current network observation. */
+fun List<DemoTerminal>.networkStatusFor(terminalSn: String?): String =
+    firstOrNull { it.terminalSn == terminalSn }?.networkStatus ?: "UNKNOWN"

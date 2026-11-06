@@ -82,7 +82,7 @@ class TerminalDirectory(
             val new = after[sn]
             if (old == new) continue
             fun summary(device: DemoTerminal?) = device?.let {
-                "${it.state}/${it.availability} (${it.modes.joinToString()})"
+                "${it.state}/${it.availability}/network=${it.networkStatus} (${it.modes.joinToString()})"
             } ?: "absent"
             logChange("$sn: ${summary(old)} -> ${summary(new)}")
         }
