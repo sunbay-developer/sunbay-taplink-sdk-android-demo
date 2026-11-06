@@ -32,7 +32,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -206,15 +205,6 @@ private fun OrderWorkspace(
     Column(
         modifier = modifier.padding(horizontal = 16.dp),
     ) {
-        OutlinedTextField(
-            value = state.searchQuery,
-            onValueChange = { onIntent(RestaurantCheckoutIntent.SetSearchQuery(it)) },
-            modifier = Modifier.fillMaxWidth(),
-            leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
-            placeholder = { Text("Search menu") },
-            singleLine = true,
-        )
-        Spacer(Modifier.height(10.dp))
         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             items(RestaurantMenuCategory.entries) { category ->
                 FilterChip(
