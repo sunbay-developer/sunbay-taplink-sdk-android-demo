@@ -1,0 +1,7 @@
+light brandEmphasis / surface: 5.97:1
+light brandEmphasis / brandSurface: 5.46:1
+light brandEmphasis / primaryContainer: 5.17:1
+dark brandEmphasis / surface: 9.34:1
+dark brandEmphasis / brandSurface: 8.50:1
+dark brandEmphasis / primaryContainer: 5.85:1
+onPrimary / SUNMI orange: 5.38:1

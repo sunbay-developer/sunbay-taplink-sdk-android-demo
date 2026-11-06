@@ -1,11 +1,13 @@
 package com.sunmi.tapro.taplink.demo.ui.screens.list
 
+import com.sunmi.tapro.taplink.demo.ui.theme.brandEmphasis
+import com.sunmi.tapro.taplink.demo.ui.theme.brandSurface
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.rememberLazyListState
 import com.sunmi.tapro.taplink.demo.ui.components.HistoryWorkspace
 import com.sunmi.tapro.taplink.demo.ui.components.useHistoryTwoPanes
-import com.sunmi.tapro.taplink.demo.ui.utils.retainedHistorySelection
+import com.sunmi.tapro.taplink.demo.ui.components.rememberHistorySelection
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
@@ -100,21 +102,23 @@ fun TransactionListScreen(
     var topBarMenuExpanded by remember { mutableStateOf(false) }
     val split = useHistoryTwoPanes()
     val listScrollState = rememberLazyListState()
-    var selectedTransactionId by rememberSaveable { mutableStateOf<String?>(null) }
+    var selection by rememberHistorySelection()
     val displayList = state.getDisplayList()
 
     LaunchedEffect(cloudConnected) { if (!cloudConnected) showBatches = false }
 
-    val activeSelectedId = retainedHistorySelection(selectedTransactionId,
-        displayList.flatMap { order -> order.transactions.map { it.transactionRequestId } })
-    LaunchedEffect(activeSelectedId) { selectedTransactionId = activeSelectedId }
+    val resolvedSelection = selection.resolve(
+        displayList.map { it.primaryTransaction.transactionRequestId } +
+            displayList.flatMap { order -> order.transactions.map { it.transactionRequestId } }, split)
+    val activeSelectedId = resolvedSelection.selectedId
+    LaunchedEffect(resolvedSelection) { selection = resolvedSelection }
     fun goBack() {
         when {
             showBatches -> {
                 showBatches = false
                 cloudHistory?.handle(CloudHistoryIntent.Select(CloudQueryType.TRANSACTIONS))
             }
-            activeSelectedId != null -> selectedTransactionId = null
+            activeSelectedId != null -> selection = resolvedSelection.close()
             else -> viewModel.handleIntent(TransactionListIntent.NavigateBack)
         }
     }
@@ -217,8 +221,8 @@ fun TransactionListScreen(
                         }
                     },
                     colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = MaterialTheme.colorScheme.surface,
-                        titleContentColor = MaterialTheme.colorScheme.onSurface
+                        containerColor = MaterialTheme.colorScheme.brandSurface,
+                        titleContentColor = MaterialTheme.colorScheme.brandEmphasis
                     )
                 )
             }
@@ -248,12 +252,12 @@ fun TransactionListScreen(
                         }
                         items(displayList, key = { it.orderId }) { orderGroup ->
                             val isSelected = orderGroup.transactions.any {
-                                it.transactionRequestId == selectedTransactionId
+                                it.transactionRequestId == activeSelectedId
                             }
                             OrderCard(
                                 orderGroup = orderGroup,
                                 onTransactionClick = { transactionRequestId ->
-                                    selectedTransactionId = transactionRequestId
+                                    selection = resolvedSelection.select(transactionRequestId)
                                 },
                                 isSelected = isSelected,
                                 selectedTransactionId = activeSelectedId,
@@ -294,10 +298,10 @@ fun TransactionListScreen(
                             detailContent = { transactionId ->
                                 TransactionDetailScreen(
                                     transactionId = transactionId,
-                                    onNavigateBack = { selectedTransactionId = null },
+                                    onNavigateBack = { selection = resolvedSelection.close() },
                                     onNavigateToProgress = onNavigateToProgress,
                                     embeddedInMasterDetail = split,
-                                    onCloseDetail = { selectedTransactionId = null },
+                                    onCloseDetail = { selection = resolvedSelection.close() },
                                 )
                             },
                         )

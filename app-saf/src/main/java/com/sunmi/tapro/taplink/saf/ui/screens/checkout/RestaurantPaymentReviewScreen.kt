@@ -1,5 +1,8 @@
 package com.sunmi.tapro.taplink.saf.ui.screens.checkout
 
+import com.sunmi.tapro.taplink.demo.ui.theme.brandEmphasis
+import androidx.compose.material3.TopAppBarDefaults
+import com.sunmi.tapro.taplink.demo.ui.theme.brandSurface
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
@@ -12,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
@@ -110,9 +114,10 @@ internal fun RestaurantPaymentReviewContent(
         },
         topBar = {
             TopAppBar(
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.brandSurface),
                 title = {
                     Column {
-                        SafPageTitle(if (state.isPaying) "Payment in progress" else "Review Check")
+                        SafPageTitle(if (state.isPaying) "Payment in progress" else "Settle")
                         CheckoutStatusStrip(
                             connectionState = state.connectionState,
                         )
@@ -139,37 +144,35 @@ internal fun RestaurantPaymentReviewContent(
                 .padding(padding),
         ) {
             val progress = state.paymentProgress
-            if (state.isPaying && progress != null) {
-                RestaurantPaymentProgressContent(
+            val progressContent: @Composable () -> Unit = {
+                if (progress != null) RestaurantPaymentProgressContent(
                     progress = progress,
                     connected = state.connectionState is ConnectionState.Connected,
                     onCancel = { onIntent(RestaurantCheckoutIntent.RequestAbort) },
                     onQuery = { onIntent(RestaurantCheckoutIntent.QueryActivePayment) },
                 )
-            } else if (split) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(16.dp),
-                ) {
-                    CheckSummary(
-                        state = state,
-                        modifier = Modifier
-                            .weight(1f)
-                            .verticalScroll(rememberScrollState()),
-                    )
+            }
+            if (split) {
+                Row(Modifier.fillMaxSize().padding(16.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    CheckSummary(state, Modifier.width((window.width * 0.36f).coerceIn(240.dp, 380.dp))
+                        .verticalScroll(rememberScrollState()))
                     Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        PaymentOptions(
-                            state = state,
-                            onIntent = onIntent,
-                            onSubmit = { showPaymentConfirmation = true },
-                            modifier = Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()),
-                            showPayButton = false,
-                        )
-                        PayCheckButton(state, { showPaymentConfirmation = true }, Modifier.fillMaxWidth())
+                        if (state.isPaying && progress != null) {
+                            progressContent()
+                        } else {
+                            PaymentOptions(
+                                state = state,
+                                onIntent = onIntent,
+                                onSubmit = { showPaymentConfirmation = true },
+                                modifier = Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()),
+                                showPayButton = false,
+                            )
+                            PayCheckButton(state, { showPaymentConfirmation = true }, Modifier.fillMaxWidth())
+                        }
                     }
                 }
+            } else if (state.isPaying && progress != null) {
+                progressContent()
             } else {
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
@@ -348,7 +351,7 @@ private fun CheckSummary(
     modifier: Modifier,
 ) {
     Card(modifier = modifier,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.brandSurface),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         shape = MaterialTheme.shapes.large,
     ) {
@@ -464,6 +467,7 @@ private fun AmountRow(label: String, cents: Long, emphasized: Boolean = false) {
         Text(
             RestaurantAmount.formatCents(cents),
             fontWeight = if (emphasized) FontWeight.Bold else FontWeight.Normal,
+            color = if (emphasized) MaterialTheme.colorScheme.brandEmphasis else MaterialTheme.colorScheme.onSurface,
             style = (if (emphasized) MaterialTheme.typography.titleLarge else MaterialTheme.typography.bodyLarge).copy(fontFeatureSettings = "tnum"),
         )
     }

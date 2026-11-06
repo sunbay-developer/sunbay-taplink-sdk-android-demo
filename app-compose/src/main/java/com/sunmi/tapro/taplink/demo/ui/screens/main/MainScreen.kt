@@ -1,5 +1,7 @@
 package com.sunmi.tapro.taplink.demo.ui.screens.main
 
+import com.sunmi.tapro.taplink.demo.ui.theme.brandEmphasis
+import com.sunmi.tapro.taplink.demo.ui.theme.brandSurface
 import android.util.Log
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -388,7 +390,7 @@ internal fun ModernTopBar(
     onHistoryClick: () -> Unit,
     onSafClick: () -> Unit
 ) {
-    Surface(color = MaterialTheme.colorScheme.surface) {
+    Surface(color = MaterialTheme.colorScheme.brandSurface) {
         BoxWithConstraints(Modifier.fillMaxWidth().statusBarsPadding()) {
             val compact = maxWidth < 560.dp
             val markSize = if (maxWidth < 360.dp) 32.dp else 40.dp
@@ -397,7 +399,7 @@ internal fun ModernTopBar(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     TaplinkMark(Modifier.size(markSize))
-                    Text("TapLink", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge,
+                    Text("TapLink", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.brandEmphasis,
                         fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     if (!compact) ConnectionStatusIndicator(connectionState)
                     Row(horizontalArrangement = Arrangement.spacedBy(0.dp)) {
@@ -464,7 +466,7 @@ internal fun CheckoutWorkspace(
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text(AmountFormatter.format(state.totalAmount),
                 style = MaterialTheme.typography.headlineMedium.copy(fontFeatureSettings = "tnum"),
-                fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+                fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.brandEmphasis)
         }
         if (landscapeCheckout) {
             Button(
@@ -497,7 +499,7 @@ internal fun CheckoutWorkspace(
                     { onIntent(MainIntent.ShowAddProductDialog) }, Modifier.weight(1f), quantities)
                 VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 Surface(Modifier.width(orderPaneWidth).fillMaxHeight(),
-                    color = MaterialTheme.colorScheme.surfaceContainerLow) {
+                    color = MaterialTheme.colorScheme.brandSurface) {
                     Column {
                         Box(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp)) {
                             summary(Modifier.fillMaxWidth())
@@ -510,7 +512,7 @@ internal fun CheckoutWorkspace(
             Column(Modifier.fillMaxSize()) {
                 ProductGrid(state.products, { onIntent(MainIntent.AddProduct(it)) },
                     { onIntent(MainIntent.ShowAddProductDialog) }, Modifier.weight(1f), quantities)
-                Surface(color = MaterialTheme.colorScheme.surfaceContainerLow) {
+                Surface(color = MaterialTheme.colorScheme.brandSurface) {
                     Column {
                         Box(Modifier.heightIn(max = orderMaxHeight).verticalScroll(rememberScrollState())
                             .padding(horizontal = 16.dp, vertical = 8.dp)) {

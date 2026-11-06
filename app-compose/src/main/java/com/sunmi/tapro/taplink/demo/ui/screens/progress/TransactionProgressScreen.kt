@@ -1,5 +1,9 @@
 package com.sunmi.tapro.taplink.demo.ui.screens.progress
 
+import com.sunmi.tapro.taplink.demo.ui.theme.brandEmphasis
+import com.sunmi.tapro.taplink.demo.ui.theme.brandSurface
+import com.sunmi.tapro.taplink.demo.ui.components.PaymentProgressPresentation
+import com.sunmi.tapro.taplink.demo.ui.components.PaymentStage
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.widthIn
@@ -204,8 +208,8 @@ fun TransactionProgressScreen(
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surface,
-                    titleContentColor = MaterialTheme.colorScheme.onSurface
+                    containerColor = MaterialTheme.colorScheme.brandSurface,
+                    titleContentColor = MaterialTheme.colorScheme.brandEmphasis
                 )
             )
         }
@@ -453,7 +457,7 @@ fun TransactionProgressScreen(
 }
 
 @Composable
-private fun PortraitProgressLayout(
+internal fun PortraitProgressLayout(
     state: TransactionProgressState,
     canSwitchToManualEntry: Boolean,
     showInlineManualEntry: Boolean,
@@ -654,7 +658,7 @@ private fun AmountLine(
             text = AmountFormatter.format(amount),
             style = if (emphasize) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.titleMedium,
             fontWeight = if (emphasize) FontWeight.Bold else FontWeight.Medium,
-            color = if (highlight) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
+            color = if (highlight || emphasize) MaterialTheme.colorScheme.brandEmphasis else MaterialTheme.colorScheme.onSurface
         )
     }
 }
@@ -1008,36 +1012,16 @@ private fun SettleTransactionStatusContent(state: TransactionProgressState) {
     val successColor = Color(0xFF35A854)
     when {
         state.isPending() -> {
-            val isWaitingCard = state.headlessProgressEvent?.eventCode
-                ?.equals("WAITING_CARD", ignoreCase = true) == true ||
-                state.progressStatus.equals("WAITING_CARD", ignoreCase = true)
-
-            if (isWaitingCard) {
-                val cardTypeStrings = state.headlessProgressEvent?.waitingCardTypes ?: emptyList()
-                val animResId = com.sunmi.tapro.taplink.demo.device.getCardAnimationResIdFromStrings(cardTypeStrings)
-                CardReadAnimation(
-                    animationResId = animResId,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Spacer(modifier = Modifier.height(10.dp))
-                Text(
-                    text = state.getStatusDisplayText(),
-                    style = MaterialTheme.typography.titleMedium,
-                    textAlign = TextAlign.Center
-                )
-            } else {
-                CircularProgressIndicator(
-                    modifier = Modifier.size(68.dp),
-                    color = MaterialTheme.colorScheme.primary,
-                    strokeWidth = 6.dp
-                )
-                Spacer(modifier = Modifier.height(14.dp))
-                Text(
-                    text = state.getStatusDisplayText(),
-                    style = MaterialTheme.typography.titleLarge,
-                    textAlign = TextAlign.Center
-                )
-            }
+            val eventCode = state.headlessProgressEvent?.eventCode ?: state.progressStatus
+            val stage = if (eventCode.isNullOrBlank()) PaymentStage.STARTING else PaymentStage.fromEvent(eventCode)
+            PaymentProgressPresentation(
+                formattedAmount = AmountFormatter.format(state.amount),
+                stage = stage,
+                referenceOrderId = state.transaction?.referenceOrderId,
+                cancelling = state.isAborting,
+                instructionOverride = state.progressMessage,
+                modifier = Modifier.fillMaxSize(),
+            )
         }
         state.isSuccess() || state.isLocallyAccepted() -> {
             Icon(

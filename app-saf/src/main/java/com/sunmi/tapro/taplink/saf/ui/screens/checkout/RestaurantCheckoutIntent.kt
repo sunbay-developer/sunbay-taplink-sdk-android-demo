@@ -5,6 +5,9 @@ import com.sunmi.tapro.taplink.saf.model.RestaurantSaleMode
 import com.sunmi.tapro.taplink.saf.model.RestaurantMenuCategory
 
 sealed class RestaurantCheckoutIntent {
+    data object ShowAddProduct : RestaurantCheckoutIntent()
+    data object HideAddProduct : RestaurantCheckoutIntent()
+    data class AddProduct(val name: String, val price: java.math.BigDecimal) : RestaurantCheckoutIntent()
     data class ChangeQuantity(val itemId: String, val delta: Int) : RestaurantCheckoutIntent()
     data class RemoveItem(val itemId: String) : RestaurantCheckoutIntent()
     data class SetCategory(val value: RestaurantMenuCategory) : RestaurantCheckoutIntent()

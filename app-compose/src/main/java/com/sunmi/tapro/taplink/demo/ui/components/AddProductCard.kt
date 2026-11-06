@@ -1,5 +1,6 @@
 package com.sunmi.tapro.taplink.demo.ui.components
 
+import com.sunmi.tapro.taplink.demo.ui.theme.brandEmphasis
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
@@ -41,7 +42,7 @@ fun AddProductCard(
             verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
             horizontalAlignment = Alignment.CenterHorizontally) {
             Icon(Icons.Default.Add, contentDescription = null, Modifier.size(24.dp),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                tint = MaterialTheme.colorScheme.brandEmphasis)
             Text("Add product", style = MaterialTheme.typography.titleSmall,
                 color = MaterialTheme.colorScheme.onSurface)
         }

@@ -31,6 +31,8 @@ import com.sunmi.tapro.taplink.saf.model.MessageType
 import com.sunmi.tapro.taplink.saf.model.RestaurantOrderRecord
 import com.sunmi.tapro.taplink.saf.model.RestaurantPaymentStatus
 import com.sunmi.tapro.taplink.saf.model.TransactionStatus
+import com.sunmi.tapro.taplink.saf.model.RestaurantMenuCatalog
+import com.sunmi.tapro.taplink.saf.repository.RestaurantMenuPreferences
 import com.sunmi.tapro.taplink.saf.repository.RestaurantOrderRepository
 import com.sunmi.tapro.taplink.saf.repository.TransactionRepository
 import com.sunmi.tapro.taplink.saf.service.SafResultCoordinator
@@ -70,7 +72,10 @@ class RestaurantCheckoutViewModel(
         val terminalSn: String?,
     )
 
-    private val _state = MutableStateFlow(RestaurantCheckoutState())
+    private val menuPreferences = RestaurantMenuPreferences(application)
+    private val _state = MutableStateFlow(RestaurantCheckoutState(
+        menuItems = defaultRestaurantMenu + menuPreferences.load(),
+    ))
     val state: StateFlow<RestaurantCheckoutState> = _state.asStateFlow()
     private val paymentGeneration = AtomicInteger(0)
     private var activePaymentService: PaymentService? = null
@@ -114,6 +119,11 @@ class RestaurantCheckoutViewModel(
 
     fun handleIntent(intent: RestaurantCheckoutIntent) {
         when (intent) {
+            RestaurantCheckoutIntent.ShowAddProduct ->
+                _state.update { if (it.isPaying) it else it.copy(showAddProductDialog = true) }
+            RestaurantCheckoutIntent.HideAddProduct ->
+                _state.update { it.copy(showAddProductDialog = false) }
+            is RestaurantCheckoutIntent.AddProduct -> addProduct(intent.name, intent.price)
             is RestaurantCheckoutIntent.ChangeQuantity ->
                 changeQuantity(intent.itemId, intent.delta)
             is RestaurantCheckoutIntent.RemoveItem ->
@@ -167,6 +177,17 @@ class RestaurantCheckoutViewModel(
                     )
                 }
         }
+    }
+
+    private fun addProduct(name: String, price: BigDecimal) {
+        val current = _state.value
+        if (current.isPaying || !current.showAddProductDialog) return
+        val item = RestaurantMenuCatalog.create("custom-${UUID.randomUUID()}", name, price,
+            current.selectedCategory) ?: return
+        val items = current.menuItems + item
+        menuPreferences.save(items)
+        _state.update { it.copy(menuItems = items, selectedCategory = item.category,
+            searchQuery = "", showAddProductDialog = false) }
     }
 
     private fun changeQuantity(itemId: String, delta: Int) {

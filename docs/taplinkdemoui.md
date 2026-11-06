@@ -1,6 +1,6 @@
 # taplinkdemoui — TapLink Demo UI Standard
 
-Version: 1.3 · 2026-11-06 · Scope: `app-compose` and `app-saf`
+Version: 1.5 · 2026-11-06 · Scope: `app-compose` and `app-saf`
 
 ## Intent and authority
 
@@ -18,10 +18,20 @@ The implementation baseline is `app-compose` commit `9784937`. Both apps compile
 - Use the shared sans-serif type scale: 24–32 sp page/amount emphasis, 16–22 sp section titles, 14–16 sp body, 12–14 sp secondary labels. Use tabular figures for amounts. Support system font scaling; never ellipsize monetary totals or risk text.
 - Base spacing: 4 / 8 / 12 / 16 / 24 / 32 dp. Page gutters 16–24 dp; card padding 16–24 dp; card gaps 12–16 dp. Prefer quiet one-pixel outlines to stacked shadows. Shared corner radii: 8 / 12 / 18 / 24 / 28 dp.
 
+## Selective orange emphasis
+
+Maintainer direction (2026-11-06): add a little more SUNMI orange to reduce the neutral appearance, while keeping most content quiet.
+
+- Use `brandSurface` (8% primary composited over surface) for main checkout/history/payment headers and the current-order context. Keep product browsing and ordinary detail cards on neutral surfaces.
+- Use opaque `primaryContainer` for selected product/order cards, with SUNMI-orange quantity markers and selected category chips. Preserve selection marks, quantities and accessibility state.
+- Use `brandEmphasis` for key titles and monetary totals: `#AC4000` in light theme and `#FFB78F` in dark theme. On the supported surfaces these text colors meet 4.5:1 contrast. Keep ordinary item text and secondary values neutral.
+- Use exact `#FF6000` for the shared in-flight payment symbol, with charcoal `onPrimary` artwork. Keep success, failure, connectivity and SAF risk states on their semantic palettes.
+- Concentrate saturation around the current task and selected content. Avoid filling every card, utility control or description with orange.
+
 ## Composition and interaction
 
 1. Give each screen one clear purpose and one dominant next action. Organize checkout as menu → current check → review/payment. Show connection state near the page identity and keep amounts close to the action they describe.
-2. On narrow screens, separate the brand row from utility actions. Keep the cart total/action visible outside the scrolling menu. On wide screens, use a readable cart pane and an adaptive product grid. Layout depends on available width and font scale, including multi-window use.
+2. On narrow screens, separate the brand row from utility actions. Show the current order inline, with the cart total/action visible outside the scrolling menu. Both demos provide an Add product tile and retain custom products locally. On wide screens, use a readable cart pane and an adaptive product grid. Layout depends on available width and font scale, including multi-window use.
 3. All controls have at least 48 × 48 dp touch targets. Primary actions have a 56 dp minimum height and can grow with text. Quantity, delete, back and status controls need meaningful accessibility labels. Selected state must be visible through more than color.
 4. Use restrained press feedback (130 ms, scale 0.975), existing ripple, and short route transitions (140–220 ms). Loading state shows the current operation and disables duplicate submission. Honor the system animator duration scale; keep idle surfaces still.
 5. Preserve dark-theme parity, readable disabled states, keyboard/scroll access, empty states, loading states and errors. Keep payment abort, offline acceptance, refund/void and configuration authorization confirmations intact.
@@ -42,11 +52,11 @@ Maintainer direction (2026-11-06): **“Avoid unnecessary secondary labels and d
 
 Follow [Demo interaction flows](demo-interaction-flow.md) for the separate Compose / SAF portrait and landscape paths, settlement, history, Back and rotation behavior.
 
-- Keep connection-mode filtering in a secondary menu. Show the active mode only when it filters the list. Embedded master/detail content starts with transaction information; omit repeated page titles and place Close in that summary.
+- Keep connection-mode filtering in a secondary menu. Show the active mode only when it filters the list. Embedded master/detail content starts with transaction information; omit repeated page titles. Compose places Close in its transaction summary; SAF has no embedded Close action.
 - Choose list/detail panes from available width and font scale. Short landscape screens use a single history pane; a landscape flag alone is insufficient.
-- Keep selected transaction IDs and list scroll position through layout changes. Closing a detail must remain closed until an explicit selection.
+- On first entry into a two-pane history, select the first visible order once data arrives. Keep the selected ID and list scroll position through layout changes; refresh must not steal a manual selection. Explicitly closing a detail remains closed until another selection. SAF embedded detail shows content directly, without a Payment Result heading or Close button; wide-history Back leaves the page.
 - Rotate / resize without triggering payment. Preserve the current draft and split state, with a visible explicit next action.
-- Keep settlement and review primary actions outside scrolling content. Constrain split rows and detail content to their actual pane.
+- Keep settlement and review primary actions outside scrolling content. Constrain split rows and detail content to their actual pane. SAF wide payment retains its order-summary pane while progress replaces the options pane. Both demos reuse the same amount, stage symbol, terminal instruction and loading presentation; short landscape uses a compact progress body. Each app retains its existing cancellation and result-query rules.
 - Repeated-tap protection must not discard a different action, Back, or a payment-result transition.
 
 ## Eight-dimension acceptance checklist

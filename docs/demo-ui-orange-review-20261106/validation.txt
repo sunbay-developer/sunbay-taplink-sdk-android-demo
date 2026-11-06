@@ -1,0 +1,15 @@
+2026-11-06 — Selective SUNMI-orange verification
+
+Command: ./gradlew :app-compose:assembleDebug :app-compose:testDebugUnitTest :app-compose:lintDebug :app-saf:assembleDebug :app-saf:testDebugUnitTest :app-saf:lintDebug --offline --console=plain
+BUILD SUCCESSFUL in 5m 18s
+151 actionable tasks: 34 executed, 117 up-to-date
+
+app-compose: {'tests': 35, 'failures': 0, 'errors': 0, 'skipped': 0}; lint: {'Warning': 41} (0 errors)
+app-saf: {'tests': 42, 'failures': 0, 'errors': 0, 'skipped': 0}; lint: {'Warning': 44} (0 errors)
+
+52 Compose render configurations: 24 app-compose, 28 app-saf.
+Contrast: all added text pairs exceed 4.5:1; exact results in contrast.txt.
+Both Gradle files restored; temporary screenshot/contact-sheet/report files deleted.
+APK: app-compose/build/outputs/apk/debug/TaplinkPOS-debug-1.0.14.apk
+APK: app-saf/build/outputs/apk/debug/app-saf-debug.apk
+No new device interaction or payment execution was performed in this color-only pass.

@@ -21,7 +21,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.CloudQueue
 import androidx.compose.material.icons.filled.CreditCard
@@ -95,7 +94,6 @@ fun RestaurantPaymentResultScreen(
     transactionRequestId: String,
     onNavigateBack: () -> Unit,
     embedded: Boolean = false,
-    onClose: () -> Unit = {},
     viewModel: SafTransactionDetailViewModel = viewModel(
         // Keyed so that switching the selected transaction in the master-detail pane
         // creates a fresh ViewModel instead of reusing the previous one.
@@ -107,7 +105,7 @@ fun RestaurantPaymentResultScreen(
     ),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    RestaurantPaymentResultContent(state, transactionRequestId, viewModel::handleIntent, onNavigateBack, embedded, onClose)
+    RestaurantPaymentResultContent(state, transactionRequestId, viewModel::handleIntent, onNavigateBack, embedded)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -118,7 +116,6 @@ internal fun RestaurantPaymentResultContent(
     onIntent: (SafTransactionDetailIntent) -> Unit,
     onNavigateBack: () -> Unit,
     embedded: Boolean = false,
-    onClose: () -> Unit = {},
 ) {
     var showRefundDialog by remember { mutableStateOf(false) }
     var showVoidConfirmation by remember { mutableStateOf(false) }
@@ -291,19 +288,7 @@ internal fun RestaurantPaymentResultContent(
     }
 
     if (embedded) {
-        // Pane inside the landscape master-detail list: close icon instead of back.
-        Column(modifier = Modifier.fillMaxSize()) {
-            TopAppBar(
-                title = { SafPageTitle("Payment Result") },
-                windowInsets = androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0),
-                actions = {
-                    IconButton(onClick = rememberDebouncedClick(onClick = onClose)) {
-                        Icon(Icons.Default.Close, contentDescription = "Close")
-                    }
-                },
-            )
-            body(Modifier.weight(1f).fillMaxWidth())
-        }
+        body(Modifier.fillMaxSize())
     } else {
         BackHandler(onBack = onNavigateBack)
         Scaffold(

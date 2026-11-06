@@ -1,5 +1,6 @@
 package com.sunmi.tapro.taplink.saf.ui.components
 
+import com.sunmi.tapro.taplink.demo.ui.theme.brandEmphasis
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
@@ -73,6 +74,7 @@ internal fun SafPageTitle(title: String) {
     val compactTitle = safWindowSize().width < 360.dp && LocalDensity.current.fontScale > 1.3f
     Text(
         title,
+        color = MaterialTheme.colorScheme.brandEmphasis,
         style = if (compactTitle) {
             MaterialTheme.typography.titleMedium
         } else {

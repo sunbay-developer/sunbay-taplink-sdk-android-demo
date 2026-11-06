@@ -1,5 +1,6 @@
 package com.sunmi.tapro.taplink.demo.ui.components
 
+import com.sunmi.tapro.taplink.demo.ui.theme.brandEmphasis
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.tween
@@ -80,7 +81,7 @@ fun OrderCard(
         border = BorderStroke(1.dp, if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant),
         shape = MaterialTheme.shapes.medium,
         colors = CardDefaults.cardColors(
-            containerColor = if (isSelected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.3f)
+            containerColor = if (isSelected) MaterialTheme.colorScheme.primaryContainer
             else MaterialTheme.colorScheme.surface
         )
     ) {
@@ -103,7 +104,7 @@ fun OrderCard(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                if (isSelected) Icon(Icons.Default.Check, "Selected", Modifier.size(18.dp))
+                if (isSelected) Icon(Icons.Default.Check, "Selected", Modifier.size(18.dp), tint = MaterialTheme.colorScheme.brandEmphasis)
                 if (orderGroup.transactions.size > 1) {
                     Icon(
                         if (isExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
@@ -118,7 +119,8 @@ fun OrderCard(
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 AmountText(orderGroup.totalAmount, style = AmountStyle.Medium,
-                    currency = orderGroup.primaryTransaction.currency)
+                    currency = orderGroup.primaryTransaction.currency,
+                    color = if (isSelected) MaterialTheme.colorScheme.brandEmphasis else MaterialTheme.colorScheme.onSurface)
                 StatusBadge(status = status, size = BadgeSize.Small)
             }
             Spacer(Modifier.height(8.dp))

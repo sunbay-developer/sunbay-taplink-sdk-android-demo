@@ -1,5 +1,7 @@
 package com.sunmi.tapro.taplink.saf.ui.screens.checkout
 
+import com.sunmi.tapro.taplink.demo.ui.theme.brandEmphasis
+import com.sunmi.tapro.taplink.demo.ui.theme.brandSurface
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -14,13 +16,13 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Remove
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Usb
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -31,13 +33,10 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
@@ -46,10 +45,14 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.Dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.sunmi.tapro.taplink.demo.ui.components.AddProductCard
+import com.sunmi.tapro.taplink.demo.ui.components.AddProductDialog
+import com.sunmi.tapro.taplink.saf.model.RestaurantMenuCatalog
 import com.sunmi.tapro.taplink.demo.ui.components.PosProductTile
 import com.sunmi.tapro.taplink.demo.ui.components.TaplinkMark
 import com.sunmi.tapro.taplink.saf.model.RestaurantMenuCategory
@@ -96,18 +99,23 @@ internal fun RestaurantCheckoutContent(
     onOpenSettings: () -> Unit,
     onOpenUsbDevices: () -> Unit,
 ) {
-    var showCart by rememberSaveable { mutableStateOf(false) }
     val fontScale = LocalDensity.current.fontScale
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val split = fontScale <= 1.3f && (maxWidth >= 720.dp || (maxWidth >= 600.dp && maxHeight < 480.dp))
+        val split = if (fontScale > 1.3f) maxWidth >= 1000.dp
+            else maxWidth >= 720.dp || (maxWidth >= 600.dp && maxHeight < 480.dp)
         val cartWidth = if (maxWidth >= 900.dp) 340.dp else 280.dp
         Scaffold(
             topBar = {
                 CheckoutHeader(state, onOpenRecentChecks, onOpenSafQueue, onOpenSettings, onOpenUsbDevices)
             },
             bottomBar = {
-                if (!split) MobileCartBar(state.quantities.values.sum(), state.subtotalCents,
-                    state.subtotalCents > 0, onOpenCart = { showCart = true })
+                if (!split) {
+                    Surface(color = MaterialTheme.colorScheme.brandSurface) {
+                        CartContent(state, onIntent, onReviewCheck,
+                            Modifier.navigationBarsPadding().padding(16.dp),
+                            itemsMaxHeight = (maxHeight * 0.22f).coerceAtMost(180.dp))
+                    }
+                }
             },
             containerColor = MaterialTheme.colorScheme.background,
         ) { padding ->
@@ -122,25 +130,12 @@ internal fun RestaurantCheckoutContent(
             }
         }
 
-        if (showCart && !split) {
-            ModalBottomSheet(
-                onDismissRequest = { showCart = false },
-                sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-            ) {
-                CartContent(
-                    state = state,
-                    onIntent = onIntent,
-                    onReviewCheck = {
-                        showCart = false
-                        onReviewCheck()
-                    },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .fillMaxHeight(0.82f)
-                        .padding(horizontal = 20.dp)
-                        .padding(bottom = 24.dp),
-                )
-            }
+        if (state.showAddProductDialog) {
+            AddProductDialog(
+                onDismiss = { onIntent(RestaurantCheckoutIntent.HideAddProduct) },
+                onConfirm = { name, price -> onIntent(RestaurantCheckoutIntent.AddProduct(name, price)) },
+                priceValidator = RestaurantMenuCatalog::acceptsPrice,
+            )
         }
     }
 }
@@ -154,7 +149,7 @@ private fun CheckoutHeader(
     onOpenSettings: () -> Unit,
     onOpenUsbDevices: () -> Unit,
 ) {
-    Surface(color = MaterialTheme.colorScheme.background) {
+    Surface(color = MaterialTheme.colorScheme.brandSurface) {
         BoxWithConstraints(Modifier.fillMaxWidth().statusBarsPadding()) {
             val compact = maxWidth < 600.dp || LocalDensity.current.fontScale > 1.3f
             val stackedStatus = maxWidth < 360.dp && LocalDensity.current.fontScale > 1.3f
@@ -172,7 +167,7 @@ private fun CheckoutHeader(
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     TaplinkMark()
                     Column(Modifier.weight(1f)) {
-                        Text("Sunbay Bistro", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                        Text("Sunbay Bistro", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.brandEmphasis)
                         if (!compact) CheckoutStatusStrip(state.connectionState)
                     }
                     if (!compact) actions()
@@ -204,6 +199,11 @@ private fun OrderWorkspace(
             items(RestaurantMenuCategory.entries) { category ->
                 FilterChip(
                     selected = state.selectedCategory == category,
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = MaterialTheme.colorScheme.primary,
+                        selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
+                        selectedLeadingIconColor = MaterialTheme.colorScheme.onPrimary,
+                    ),
                     onClick = {
                         onIntent(RestaurantCheckoutIntent.SetCategory(category))
                     },
@@ -224,42 +224,19 @@ private fun OrderWorkspace(
             }
         }
         Spacer(Modifier.height(10.dp))
-        if (state.visibleMenuItems.isEmpty()) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(32.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Icon(
-                        Icons.Default.Search,
-                        contentDescription = null,
-                        modifier = Modifier.size(40.dp),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Text("No menu items found", fontWeight = FontWeight.SemiBold)
-                }
+        LazyVerticalGrid(
+            columns = GridCells.Adaptive(if (LocalDensity.current.fontScale > 1.3f) 200.dp else 140.dp),
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(bottom = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            items(state.visibleMenuItems, key = { it.id }) { menuItem ->
+                MenuProductCard(menuItem, state.quantities[menuItem.id] ?: 0,
+                    onAdd = { onIntent(RestaurantCheckoutIntent.ChangeQuantity(menuItem.id, 1)) })
             }
-        } else {
-            LazyVerticalGrid(
-                columns = GridCells.Adaptive(if (LocalDensity.current.fontScale > 1.3f) 200.dp else 140.dp),
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(bottom = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                items(state.visibleMenuItems, key = { it.id }) { menuItem ->
-                    MenuProductCard(
-                        item = menuItem,
-                        quantity = state.quantities[menuItem.id] ?: 0,
-                        onAdd = {
-                            onIntent(
-                                RestaurantCheckoutIntent.ChangeQuantity(menuItem.id, 1)
-                            )
-                        },
-                    )
-                }
+            item(key = "add-product") {
+                AddProductCard(onClick = { onIntent(RestaurantCheckoutIntent.ShowAddProduct) })
             }
         }
     }
@@ -290,7 +267,7 @@ private fun CartPanel(
     Surface(
         modifier = modifier,
         shape = MaterialTheme.shapes.large,
-        color = MaterialTheme.colorScheme.surface,
+        color = MaterialTheme.colorScheme.brandSurface,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
     ) {
         CartContent(
@@ -308,28 +285,15 @@ internal fun CartContent(
     onIntent: (RestaurantCheckoutIntent) -> Unit,
     onReviewCheck: () -> Unit,
     modifier: Modifier,
+    itemsMaxHeight: Dp? = null,
 ) {
     val selectedItems = state.menuItems.filter { (state.quantities[it.id] ?: 0) > 0 }
     Column(modifier = modifier) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(
-                Icons.Default.ShoppingCart,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-            )
-            Spacer(Modifier.size(8.dp))
-            Text(
-                "Current Check",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-            )
-        }
-        HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp))
+        val itemsModifier = if (itemsMaxHeight == null) Modifier.weight(1f)
+            else Modifier.heightIn(max = itemsMaxHeight)
         if (selectedItems.isEmpty()) {
             Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth(),
+                modifier = itemsModifier.fillMaxWidth().heightIn(min = 48.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -339,12 +303,12 @@ internal fun CartContent(
                         modifier = Modifier.size(44.dp),
                         tint = MaterialTheme.colorScheme.outline,
                     )
-                    Text("Your check is empty", fontWeight = FontWeight.SemiBold)
+                    Text("Your order is empty", fontWeight = FontWeight.SemiBold)
                 }
             }
         } else {
             LazyColumn(
-                modifier = Modifier.weight(1f),
+                modifier = itemsModifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 items(selectedItems, key = { it.id }) { item ->
@@ -373,6 +337,7 @@ internal fun CartContent(
             Text(
                 RestaurantAmount.formatCents(state.subtotalCents),
                 style = MaterialTheme.typography.headlineSmall,
+                color = MaterialTheme.colorScheme.brandEmphasis,
                 fontWeight = FontWeight.Bold,
             )
         }
@@ -383,7 +348,7 @@ internal fun CartContent(
             modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
             shape = MaterialTheme.shapes.medium,
         ) {
-            Text("Review Check")
+            Text("Continue to payment")
         }
     }
 }
@@ -410,43 +375,6 @@ private fun CartLineItem(
             IconButton(onClick = onDelete) { Icon(Icons.Default.DeleteOutline, "Remove ${item.name}", tint = MaterialTheme.colorScheme.error) }
         }
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-    }
-}
-
-@Composable
-private fun MobileCartBar(
-    itemCount: Int,
-    subtotalCents: Long,
-    enabled: Boolean,
-    onOpenCart: () -> Unit,
-) {
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-    ) {
-        Row(
-            modifier = Modifier.navigationBarsPadding().padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    if (itemCount == 1) "1 item" else "$itemCount items",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Text(
-                    RestaurantAmount.formatCents(subtotalCents),
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold,
-                )
-            }
-            Button(onClick = onOpenCart, enabled = enabled, modifier = Modifier.heightIn(min = 56.dp), shape = MaterialTheme.shapes.medium) {
-                Icon(Icons.Default.ShoppingCart, contentDescription = null)
-                Spacer(Modifier.size(8.dp))
-                Text("View Cart")
-            }
-        }
     }
 }
 

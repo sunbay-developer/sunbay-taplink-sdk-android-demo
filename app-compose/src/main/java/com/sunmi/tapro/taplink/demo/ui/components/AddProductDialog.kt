@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -24,12 +25,13 @@ import java.math.BigDecimal
 @Composable
 fun AddProductDialog(
     onDismiss: () -> Unit,
-    onConfirm: (String, BigDecimal) -> Unit
+    onConfirm: (String, BigDecimal) -> Unit,
+    priceValidator: (BigDecimal) -> Boolean = { true },
 ) {
-    var productName by remember { mutableStateOf("") }
-    var priceText by remember { mutableStateOf("") }
-    var nameError by remember { mutableStateOf(false) }
-    var priceError by remember { mutableStateOf(false) }
+    var productName by rememberSaveable { mutableStateOf("") }
+    var priceText by rememberSaveable { mutableStateOf("") }
+    var nameError by rememberSaveable { mutableStateOf(false) }
+    var priceError by rememberSaveable { mutableStateOf(false) }
 
     PosDialog(
         onDismissRequest = onDismiss,
@@ -39,7 +41,8 @@ fun AddProductDialog(
             val isNameValid = productName.isNotBlank()
             val isPriceValid = priceText.isNotBlank() &&
                 priceText.toBigDecimalOrNull() != null &&
-                priceText.toBigDecimal() > BigDecimal.ZERO
+                priceText.toBigDecimal() > BigDecimal.ZERO &&
+                priceValidator(priceText.toBigDecimal())
             nameError = !isNameValid
             priceError = !isPriceValid
             if (isNameValid && isPriceValid) {

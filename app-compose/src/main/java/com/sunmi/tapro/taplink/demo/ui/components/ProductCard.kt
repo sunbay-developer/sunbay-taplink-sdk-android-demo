@@ -1,5 +1,6 @@
 package com.sunmi.tapro.taplink.demo.ui.components
 
+import com.sunmi.tapro.taplink.demo.ui.theme.brandEmphasis
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
@@ -51,7 +52,7 @@ internal fun PosProductTile(
         interactionSource = interaction,
         modifier = modifier.fillMaxWidth().posPressFeedback(interaction)
             .semantics { stateDescription = quantityDescription },
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        colors = CardDefaults.cardColors(containerColor = if (quantity > 0) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface),
         shape = MaterialTheme.shapes.medium,
         border = BorderStroke(1.dp, if (quantity > 0) MaterialTheme.colorScheme.primary
             else MaterialTheme.colorScheme.outlineVariant),
@@ -68,13 +69,13 @@ internal fun PosProductTile(
                     style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
                     fontWeight = FontWeight.SemiBold)
                 if (quantity > 0) {
-                    Surface(color = MaterialTheme.colorScheme.primaryContainer, shape = MaterialTheme.shapes.small) {
+                    Surface(color = MaterialTheme.colorScheme.primary, shape = MaterialTheme.shapes.small) {
                         Text(quantity.toString(), Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                             style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer)
+                            color = MaterialTheme.colorScheme.onPrimary)
                     }
                 } else {
-                    Icon(Icons.Default.Add, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurface)
+                    Icon(Icons.Default.Add, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.brandEmphasis)
                 }
             }
         }

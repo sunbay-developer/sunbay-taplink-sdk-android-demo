@@ -1,5 +1,8 @@
 package com.sunmi.tapro.taplink.demo.ui.theme
 
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.ui.graphics.Color
@@ -134,3 +137,10 @@ val DarkColorScheme = darkColorScheme(
     inversePrimary = PrimaryOrange,
     surfaceTint = SunmiOrange
 )
+
+/** Restrained brand surfaces and readable orange emphasis for both demos. */
+internal val ColorScheme.brandSurface: Color
+    get() = primary.copy(alpha = 0.08f).compositeOver(surface)
+
+internal val ColorScheme.brandEmphasis: Color
+    get() = if (surface.luminance() > 0.5f) Color(0xFFAC4000) else PrimaryOrangeLight

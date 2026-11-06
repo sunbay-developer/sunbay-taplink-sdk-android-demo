@@ -1,12 +1,15 @@
 package com.sunmi.tapro.taplink.saf.ui.screens.checkout
 
+import com.sunmi.tapro.taplink.demo.ui.theme.brandEmphasis
+import androidx.compose.material3.TopAppBarDefaults
+import com.sunmi.tapro.taplink.demo.ui.theme.brandSurface
 import com.sunmi.tapro.taplink.saf.ui.components.SafPageTitle
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.LaunchedEffect
 import com.sunmi.tapro.taplink.demo.ui.components.HistoryWorkspace
 import com.sunmi.tapro.taplink.demo.ui.components.useHistoryTwoPanes
-import com.sunmi.tapro.taplink.demo.ui.utils.retainedHistorySelection
+import com.sunmi.tapro.taplink.demo.ui.components.rememberHistorySelection
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.Arrangement
@@ -64,7 +67,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -107,6 +109,9 @@ internal fun RecentChecksContent(
     onIntent: (RestaurantCheckoutIntent) -> Unit,
     onBack: () -> Unit,
     onOpenResult: (String) -> Unit,
+    detailContent: @Composable (String, Boolean, () -> Unit) -> Unit = { id, embedded, back ->
+        RestaurantPaymentResultScreen(transactionRequestId = id, onNavigateBack = back, embedded = embedded)
+    },
 ) {
     val split = useHistoryTwoPanes()
     val listScrollState = rememberLazyListState()
@@ -118,17 +123,18 @@ internal fun RecentChecksContent(
         !state.isPaying && !state.isBatchClosing && !state.isLoadingSafPending &&
         !state.showBatchCloseResultDialog
 
-    var selectedId by rememberSaveable { mutableStateOf<String?>(null) }
-    val activeSelectedId = retainedHistorySelection(selectedId,
-        state.recentOrders.map { it.transactionRequestId })
-    LaunchedEffect(activeSelectedId) { selectedId = activeSelectedId }
+    var selection by rememberHistorySelection()
+    val resolvedSelection = selection.resolve(state.recentOrders.map { it.transactionRequestId }, split)
+    val activeSelectedId = resolvedSelection.selectedId
+    LaunchedEffect(resolvedSelection) { selection = resolvedSelection }
     fun goBack() {
-        if (activeSelectedId != null) selectedId = null else onBack()
+        if (activeSelectedId != null && !split) selection = resolvedSelection.close() else onBack()
     }
     BackHandler(onBack = ::goBack)
     Scaffold(
         topBar = {
             if (split || activeSelectedId == null) TopAppBar(
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.brandSurface),
                 title = {
                     val count = state.recentOrders.size
                     SafPageTitle(if (count > 0) "Recent Checks ($count)" else "Recent Checks")
@@ -270,18 +276,13 @@ internal fun RecentChecksContent(
                                     selected = order.transactionRequestId == activeSelectedId,
                                     compact = split,
                                 ) {
-                                    selectedId = order.transactionRequestId
+                                    selection = resolvedSelection.select(order.transactionRequestId)
                                 }
                             }
                         }
                     },
                     detailContent = { id ->
-                        RestaurantPaymentResultScreen(
-                            transactionRequestId = id,
-                            onNavigateBack = { selectedId = null },
-                            embedded = split,
-                            onClose = { selectedId = null },
-                        )
+                        detailContent(id, split) { selection = resolvedSelection.close() }
                     },
                 )
             }
@@ -462,7 +463,7 @@ internal fun RecentCheckCard(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        if (selected) Icon(Icons.Default.Check, "Selected", Modifier.size(16.dp))
+                        if (selected) Icon(Icons.Default.Check, "Selected", Modifier.size(16.dp), tint = MaterialTheme.colorScheme.brandEmphasis)
                         Text(
                             order.tableName,
                             style = MaterialTheme.typography.titleMedium,
@@ -484,6 +485,7 @@ internal fun RecentCheckCard(
                         order.finalTotalCents ?: order.estimatedTotalCents
                     ),
                     style = MaterialTheme.typography.titleMedium,
+                    color = if (selected) MaterialTheme.colorScheme.brandEmphasis else MaterialTheme.colorScheme.onSurface,
                     fontWeight = FontWeight.Bold,
                 )
             }

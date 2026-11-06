@@ -1,0 +1,69 @@
+package com.sunmi.tapro.taplink.demo.ui
+import app.cash.paparazzi.DeviceConfig
+import app.cash.paparazzi.Paparazzi
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalInspectionMode
+import androidx.compose.ui.unit.dp
+import com.android.resources.Density
+import com.android.resources.ScreenOrientation
+import com.sunmi.tapro.taplink.demo.ui.theme.TaplinkTheme
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.junit.runners.Parameterized
+import java.math.BigDecimal
+import com.sunmi.tapro.taplink.demo.model.*
+import com.sunmi.tapro.taplink.demo.ui.components.*
+import com.sunmi.tapro.taplink.demo.ui.screens.list.*
+import com.sunmi.tapro.taplink.demo.ui.screens.list.components.FilterType
+import com.sunmi.tapro.taplink.demo.ui.screens.detail.*
+import com.sunmi.tapro.taplink.demo.ui.screens.progress.*
+import com.sunmi.tapro.taplink.demo.ui.screens.progress.table.*
+import com.sunmi.tapro.taplink.demo.service.SafStatusOption
+
+@RunWith(Parameterized::class)
+class ProgressAlignmentVisualTest(val label: String, val page: String, val width: Int, val height: Int, val dark: Boolean, val fontScale: Float) {
+    @get:Rule val paparazzi = Paparazzi(deviceConfig = DeviceConfig(
+        screenWidth = width, screenHeight = height, density = Density.MEDIUM,
+        xdpi = 160, ydpi = 160, fontScale = fontScale,
+        orientation = if (width > height) ScreenOrientation.LANDSCAPE else ScreenOrientation.PORTRAIT,
+        softButtons = false), theme = "android:Theme.Material.Light.NoActionBar")
+    @OptIn(ExperimentalMaterial3Api::class)
+    @Test fun render() {
+        val tx = Transaction("demo-request-1042", referenceOrderId="ORDER-1042", type=TransactionType.SALE,
+            amount=BigDecimal("40.88"), totalAmount=BigDecimal("40.88"), currency="USD",
+            status=TransactionStatus.SUCCESS, timestamp=1793926800000, connectionMode=ConnectionMode.CABLE)
+        val orders = (0..7).map { i -> val t = tx.copy(transactionRequestId="demo-request-$i", referenceOrderId="ORDER-$i",
+            status=if(i==1) TransactionStatus.PROCESSING else if(i==2) TransactionStatus.FAILED else TransactionStatus.SUCCESS)
+            OrderGroup("ORDER-$i",listOf(t),t,t.amount,t.timestamp) }
+        val selected = if(page=="selected") "demo-request-0" else null
+        val state = TransactionProgressState(transactionId=tx.transactionRequestId, transaction=tx.copy(status=TransactionStatus.PENDING,progressStatus=if(page=="pin") "WAITING_PIN" else if(page=="finishing") "COMPLETED" else "WAITING_CARD"),
+            transactionType="Sale", amount=tx.amount, status=TransactionStatus.PENDING, progressStatus=if(page=="pin") "WAITING_PIN" else if(page=="finishing") "COMPLETED" else "WAITING_CARD",isLoading=false,
+            orderItems=listOf(OrderItem(Product("p1","Classic Burger",BigDecimal("18.00")),2)),
+            isSplitMode=page=="split", splitLines=if(page=="split") listOf(SplitLine(amountInput="20.44"),SplitLine(amountInput="20.44")) else emptyList())
+        paparazzi.snapshot(label) { CompositionLocalProvider(LocalInspectionMode provides true) { TaplinkTheme(darkTheme=dark) {
+            Scaffold(topBar = { TopAppBar(title = { Text("Settle") }) }) { padding ->
+                Box(Modifier.fillMaxSize().padding(padding)) {
+                    if (width > height) {
+                        TransactionProgressTableScreen(state,false,false,{},{},{},{},{},{},{},{},{},{_,_->},{_,_->},{},{},false,{},false)
+                    } else {
+                        PortraitProgressLayout(state = state, canSwitchToManualEntry = false, showInlineManualEntry = false,
+                            onAbort = {}, onSwitchToManualEntry = {}, onRetry = {}, onQuery = {}, onCheckOut = {},
+                            onDone = {}, onSelectPaymentOption = {}, onStartPayment = {}, onToggleSplit = {}, onSplitAmountChange = {})
+                    }
+                }
+            }
+        } } }
+    }
+    companion object { @JvmStatic @Parameterized.Parameters(name="{0}") fun configs(): List<Array<Any>> {
+        val sizes = listOf(arrayOf<Any>("phone",360,800,false,1f), arrayOf<Any>("short",640,360,false,1f),
+            arrayOf<Any>("tablet",1024,720,false,1f), arrayOf<Any>("wide",1280,800,false,1f),
+            arrayOf<Any>("large",320,640,false,1.5f), arrayOf<Any>("dark",1024,720,true,1f), arrayOf<Any>("wide-large",1280,800,false,1.5f))
+        return listOf("progress","pin","finishing").flatMap { page -> sizes.map { size -> arrayOf("$page-${size[0]}",page,*size.drop(1).toTypedArray()) } }
+    } }
+}

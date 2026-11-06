@@ -22,6 +22,7 @@ data class RestaurantCheckoutState(
     val quantities: Map<String, Int> = emptyMap(),
     val selectedCategory: RestaurantMenuCategory = RestaurantMenuCategory.ALL,
     val searchQuery: String = "",
+    val showAddProductDialog: Boolean = false,
     val tableName: String = "Current Order",
     val diningMode: DiningMode = DiningMode.TAKEOUT,
     val taxInput: String = "0.00",
