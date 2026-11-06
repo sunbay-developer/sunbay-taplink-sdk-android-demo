@@ -3,7 +3,6 @@ package com.sunmi.tapro.taplink.demo.ui.screens.settings
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import com.sunmi.tapro.taplink.demo.ui.components.PosSectionHeading
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -13,11 +12,11 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Calculate
+import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Wifi
-import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -34,7 +33,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.sunmi.tapro.taplink.demo.model.ConnectionMode
 import com.sunmi.tapro.taplink.demo.model.MessageAction
 import com.sunmi.tapro.taplink.demo.ui.components.MessageCard
 import com.sunmi.tapro.taplink.demo.ui.screens.settings.table.SettingsTableScreen
@@ -223,7 +221,7 @@ private fun getSectionName(section: SettingsSection): String = when (section) {
     SettingsSection.TAX -> "Tax"
     SettingsSection.PARAMETERS -> "Receipts, Signature and Staff"
     SettingsSection.DIAGNOSTICS -> "Diagnostics"
-    SettingsSection.SAF -> "Store-and-Forward"
+    SettingsSection.SAF -> "Store and Forward"
 }
 
 private fun getSectionIcon(section: SettingsSection): ImageVector = when (section) {
@@ -377,8 +375,6 @@ internal fun PortraitSettingsList(
                 .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            PosSectionHeading("Make it yours", "Connections, payment preferences and device tools.",
-                Modifier.padding(top = 8.dp, bottom = 12.dp))
             SettingsSection.values().forEach { section ->
                 PortraitSettingsListItem(
                     section = section,
@@ -419,14 +415,12 @@ private fun PortraitSettingsListItem(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 14.dp),
+                .heightIn(min = 64.dp)
+                .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Surface(color = MaterialTheme.colorScheme.primaryContainer, shape = MaterialTheme.shapes.small) {
-                Icon(imageVector = getSectionIcon(section), contentDescription = null,
-                    modifier = Modifier.padding(12.dp).size(22.dp),
-                    tint = MaterialTheme.colorScheme.onPrimaryContainer)
-            }
+            Icon(imageVector = getSectionIcon(section), contentDescription = null,
+                modifier = Modifier.size(24.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(modifier = Modifier.width(14.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(

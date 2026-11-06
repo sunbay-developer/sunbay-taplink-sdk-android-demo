@@ -1,13 +1,6 @@
 package com.sunmi.tapro.taplink.demo.ui.screens.progress.table
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -15,7 +8,13 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Button
 import androidx.compose.material3.Text
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.runtime.Composable
+import androidx.compose.foundation.layout.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
+
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
@@ -48,16 +47,13 @@ fun TransactionProgressTableScreen(
     onDone: () -> Unit = {},
     onCancelOrder: () -> Unit = {}
 ) {
-    Row(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(8.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
+    var showSummary by rememberSaveable { mutableStateOf(false) }
+    val fontScale = LocalDensity.current.fontScale
+    @Composable
+    fun Summary() {
         Card(
             modifier = Modifier
-                .fillMaxHeight()
-                .weight(0.38f),
+                .fillMaxSize(),
             shape = RoundedCornerShape(14.dp),
             colors = CardDefaults.cardColors(containerColor = Color.Transparent),
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
@@ -95,36 +91,49 @@ fun TransactionProgressTableScreen(
                 }
             }
         }
-
-        Card(
-            modifier = Modifier
-                .fillMaxHeight()
-                .weight(0.62f),
-            shape = RoundedCornerShape(14.dp),
-            colors = CardDefaults.cardColors(containerColor = Color.Transparent),
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
-        ) {
-            SettleRightPanel(
-                state = state,
-                canSwitchToManualEntry = canSwitchToManualEntry,
-                showInlineManualEntry = showInlineManualEntry,
-                onAbort = onAbort,
-                onSwitchToManualEntry = onSwitchToManualEntry,
-                onRetry = onRetry,
-                onQuery = onQuery,
-                onSelectPaymentOption = onSelectPaymentOption,
-                onStartPayment = onStartPayment,
-                onToggleSplit = onToggleSplit,
-                onSplitAmountChange = onSplitAmountChange,
-                onSplitCountChange = onSplitCountChange,
-                onSplitLinePaymentOptionChange = onSplitLinePaymentOptionChange,
-                onSplitLineAmountChange = onSplitLineAmountChange,
-                onStartSplitLinePayment = onStartSplitLinePayment,
-                onDone = onDone,
-                onCancelOrder = onCancelOrder,
-                useTableSplitUi = true
-            )
+    }
+    @Composable
+    fun Payment(compact: Boolean = false) {
+        SettleRightPanel(
+            state = state,
+            canSwitchToManualEntry = canSwitchToManualEntry,
+            showInlineManualEntry = showInlineManualEntry,
+            onAbort = onAbort,
+            onSwitchToManualEntry = onSwitchToManualEntry,
+            onRetry = onRetry,
+            onQuery = onQuery,
+            onSelectPaymentOption = onSelectPaymentOption,
+            onStartPayment = onStartPayment,
+            onToggleSplit = onToggleSplit,
+            onSplitAmountChange = onSplitAmountChange,
+            onSplitCountChange = onSplitCountChange,
+            onSplitLinePaymentOptionChange = onSplitLinePaymentOptionChange,
+            onSplitLineAmountChange = onSplitLineAmountChange,
+            onStartSplitLinePayment = onStartSplitLinePayment,
+            onDone = onDone,
+            onCancelOrder = onCancelOrder,
+            useTableSplitUi = true,
+            onShowSummary = if (compact) ({ showSummary = true }) else null
+        )
+    }
+    BoxWithConstraints(Modifier.fillMaxSize().imePadding()) {
+        val summaryWidth = (maxWidth * 0.36f).coerceIn(280.dp, 380.dp)
+        val split = maxWidth >= if (fontScale > 1.3f) 1000.dp else 720.dp
+        if (split) {
+            Row(Modifier.fillMaxSize().padding(16.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                Box(Modifier.width(summaryWidth).fillMaxHeight()) { Summary() }
+                Box(Modifier.weight(1f).fillMaxHeight()) { Payment() }
+            }
+        } else {
+            Payment(compact = true)
+            if (showSummary) {
+                AlertDialog(
+                    onDismissRequest = { showSummary = false },
+                    title = { Text("Order summary") },
+                    text = { Box(Modifier.fillMaxWidth().heightIn(max = maxHeight * 0.65f)) { Summary() } },
+                    confirmButton = { TextButton(onClick = { showSummary = false }) { Text("Done") } },
+                )
+            }
         }
     }
 }

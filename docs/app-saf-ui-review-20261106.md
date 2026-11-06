@@ -16,7 +16,7 @@ Standard: [taplinkdemoui](taplinkdemoui.md). Shared Compose baseline: `9784937`.
 
 Real Android Compose rendering with Paparazzi `2.0.0-alpha02` (local JVM/layoutlib, mdpi). The fixtures call the same state-driven composables used by each runtime screen. All terminal IDs, amounts and orders in evidence are synthetic fixtures. No terminal or SDK operation was invoked.
 
-The [render fixture](app-saf-ui-review-20261106/SafVisualTest.kt) and [SHA-256 manifest](app-saf-ui-review-20261106/manifest.json) accompany **43 final screenshots**. The Paparazzi plugin/source directory was attached temporarily, then the original `app-saf/build.gradle.kts` was restored byte-for-byte. Rendering dependencies are absent from production configuration.
+The [render fixture](app-saf-ui-review-20261106/SafVisualTest.kt) records the **43 final render cases**. Screenshot files and their image manifest were deleted locally at the maintainer's request on 2026-11-06. The Paparazzi plugin/source directory was attached temporarily, then the original `app-saf/build.gradle.kts` was restored byte-for-byte. Rendering dependencies are absent from production configuration.
 
 | Coverage | Dimensions / states |
 |---|---|
@@ -60,36 +60,10 @@ Production configuration restored; final validation completed successfully ([bui
 - `app-saf`: compilation passed; **37 tests / 12 suites**, zero failures/errors/skips.
 - `app-compose`: compilation passed; **19 tests / 5 suites**, zero failures/errors/skips (unchanged main app).
 - SAF lint: **0 errors, 44 warnings, 1 hint**. Remaining categories include dependency suggestions, existing screen-size helpers, modifier ordering, certificate-manager checks and resource recommendations; full details remain in `app-saf/build/reports/lint-results-debug.html`.
-- Rendering: **43 fixtures passed** after the final window-size change; final PNG hashes match the stored manifest.
+- Rendering: **43 fixtures passed** after the final window-size change; PNG hashes were verified against the image manifest before the requested capture cleanup.
 - `git diff --check`: passed. Production Gradle file restored byte-for-byte; the original logo match was verified.
 - No ViewModel, state, intent, repository, service or SDK contract changes. No new production dependency.
 
 Device gesture behavior, TalkBack traversal, keyboard interactions, animation smoothness and terminal/payment flows await device validation. The local renders and unit tests cover the evidence described above.
 
 To reproduce the visual matrix, temporarily apply `id("app.cash.paparazzi") version "2.0.0-alpha02"` to `app-saf`, add this directory's `SafVisualTest.kt` as a temporary test source, and run `:app-saf:testDebugUnitTest --tests '*SafVisualTest*'`. Restore the module build file before the normal test/lint run. The fixture specifies every viewport, theme, font scale and synthetic state.
-
-## Selected evidence
-
-### Checkout — tablet
-
-![Checkout tablet](app-saf-ui-review-20261106/checkout-tablet.png)
-
-### Checkout — phone and short landscape
-
-![Checkout phone](app-saf-ui-review-20261106/checkout-phone.png)
-
-![Checkout short landscape](app-saf-ui-review-20261106/checkout-landscape.png)
-
-### SAF management — tablet
-
-![SAF management tablet](app-saf-ui-review-20261106/saf-tablet.png)
-
-### Review and pending outcome
-
-![Review phone](app-saf-ui-review-20261106/review-phone.png)
-
-![Pending outcome](app-saf-ui-review-20261106/result-phone.png)
-
-### Large-text authorization
-
-![SAF authorization, 320 dp, font scale 1.5](app-saf-ui-review-20261106/saf-prompt-large-type.png)

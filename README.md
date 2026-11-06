@@ -292,7 +292,8 @@ set. Collection options continue to require an absent `tipAmount`.
 
 ## UI design standard
 
-Both Compose apps follow [taplinkdemoui](docs/taplinkdemoui.md): SUNMI orange, the original TapLink logo, shared theme tokens, accessible actions and eight-dimension visual review. See the [SAF UI review](docs/app-saf-ui-review-20261106.md) for render coverage and verification.
+Both Compose apps follow [taplinkdemoui](docs/taplinkdemoui.md): SUNMI orange, the original TapLink logo, shared theme tokens, accessible actions and eight-dimension visual review. See the [layout simplification review](docs/demo-ui-layout-review-20261106.md) for the latest render coverage and verification, and the [SAF UI review](docs/app-saf-ui-review-20261106.md) for the earlier visual baseline.
+- [Portrait / landscape interaction flows](docs/demo-interaction-flow.md) · [UI flow review](docs/demo-ui-flow-review-20261106.md)
 
 ## Restaurant SAF demo
 

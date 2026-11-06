@@ -1,6 +1,5 @@
 package com.sunmi.tapro.taplink.saf.ui.screens.checkout
 
-import com.sunmi.tapro.taplink.saf.ui.components.SafPageTitle
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
@@ -9,19 +8,19 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -29,13 +28,13 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -48,7 +47,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import com.sunmi.tapro.taplink.saf.ui.components.safWindowSize
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -57,7 +56,8 @@ import com.sunmi.tapro.taplink.demo.service.ConnectionState
 import com.sunmi.tapro.taplink.saf.model.MessageAction
 import com.sunmi.tapro.taplink.saf.model.RestaurantSaleMode
 import com.sunmi.tapro.taplink.saf.ui.components.MessageCard
-import com.sunmi.tapro.taplink.saf.ui.components.useSafSplitLayout
+import com.sunmi.tapro.taplink.saf.ui.components.SafPageTitle
+import com.sunmi.tapro.taplink.saf.ui.components.safWindowSize
 import com.sunmi.tapro.taplink.saf.ui.utils.rememberDebouncedClick
 import com.sunmi.tapro.taplink.saf.util.RestaurantAmount
 
@@ -80,7 +80,10 @@ internal fun RestaurantPaymentReviewContent(
     onBack: () -> Unit,
     onOpenResult: (String) -> Unit,
 ) {
-    val split = useSafSplitLayout()
+    val window = safWindowSize()
+    val fontScale = androidx.compose.ui.platform.LocalDensity.current.fontScale
+    val split = if (fontScale > 1.3f) window.width >= 1000.dp else
+        window.width >= 720.dp || (window.width >= 600.dp && window.height < 480.dp)
     val dialogBodyMaxHeight = safWindowSize().height * 0.45f
     var showPaymentConfirmation by remember { mutableStateOf(false) }
 
@@ -156,14 +159,16 @@ internal fun RestaurantPaymentReviewContent(
                             .weight(1f)
                             .verticalScroll(rememberScrollState()),
                     )
-                    PaymentOptions(
-                        state = state,
-                        onIntent = onIntent,
-                        onSubmit = { showPaymentConfirmation = true },
-                        modifier = Modifier
-                            .weight(1f)
-                            .verticalScroll(rememberScrollState()),
-                    )
+                    Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        PaymentOptions(
+                            state = state,
+                            onIntent = onIntent,
+                            onSubmit = { showPaymentConfirmation = true },
+                            modifier = Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()),
+                            showPayButton = false,
+                        )
+                        PayCheckButton(state, { showPaymentConfirmation = true }, Modifier.fillMaxWidth())
+                    }
                 }
             } else {
                 LazyColumn(
@@ -348,7 +353,7 @@ private fun CheckSummary(
         shape = MaterialTheme.shapes.large,
     ) {
         Column(
-            modifier = Modifier.padding(20.dp),
+            modifier = Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             Text(
@@ -383,7 +388,7 @@ private fun CheckSummary(
 }
 
 @Composable
-private fun PaymentOptions(
+internal fun PaymentOptions(
     state: RestaurantCheckoutState,
     onIntent: (RestaurantCheckoutIntent) -> Unit,
     onSubmit: () -> Unit,
@@ -396,7 +401,7 @@ private fun PaymentOptions(
         shape = MaterialTheme.shapes.large,
     ) {
         Column(
-            modifier = Modifier.padding(20.dp),
+            modifier = Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             OutlinedTextField(
@@ -411,18 +416,28 @@ private fun PaymentOptions(
                 modifier = Modifier.fillMaxWidth(),
             )
             Text("Processing route", fontWeight = FontWeight.SemiBold)
-            RestaurantSaleMode.entries.forEach { mode ->
-                FilterChip(
-                    selected = state.saleMode == mode,
-                    onClick = {
-                        onIntent(RestaurantCheckoutIntent.SetSaleMode(mode))
-                    },
-                    label = { Text(mode.displayName) },
-                    leadingIcon = { Icon(if (state.saleMode == mode) Icons.Default.CheckCircle else Icons.Default.RadioButtonUnchecked,
-                        null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurface) },
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-                    enabled = !state.isPaying,
-                )
+            Surface(
+                shape = MaterialTheme.shapes.medium,
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            ) {
+                Column(Modifier.selectableGroup()) {
+                    RestaurantSaleMode.entries.forEachIndexed { index, mode ->
+                        if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        Row(
+                            Modifier.fillMaxWidth()
+                                .selectable(selected = state.saleMode == mode, enabled = !state.isPaying,
+                                    role = Role.RadioButton,
+                                    onClick = { onIntent(RestaurantCheckoutIntent.SetSaleMode(mode)) })
+                                .heightIn(min = 56.dp).padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            RadioButton(selected = state.saleMode == mode, onClick = null, enabled = !state.isPaying)
+                            Text(mode.displayName, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                        }
+                    }
+                }
             }
             if (showPayButton) PayCheckButton(state, onSubmit, Modifier.fillMaxWidth())
         }

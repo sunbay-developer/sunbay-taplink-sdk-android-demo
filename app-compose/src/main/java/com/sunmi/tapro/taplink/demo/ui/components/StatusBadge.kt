@@ -17,15 +17,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.sunmi.tapro.taplink.demo.model.TransactionStatus
-import com.sunmi.tapro.taplink.demo.ui.theme.ErrorRed
-import com.sunmi.tapro.taplink.demo.ui.theme.OnPrimaryOrange
-import com.sunmi.tapro.taplink.demo.ui.theme.PrimaryOrange
-import com.sunmi.tapro.taplink.demo.ui.theme.TertiaryGreen
 
 /**
  * Badge size enum for StatusBadge component
@@ -55,34 +52,37 @@ fun StatusBadge(
     modifier: Modifier = Modifier,
     size: BadgeSize = BadgeSize.Medium
 ) {
+    val warning = if (MaterialTheme.colorScheme.surface.luminance() < 0.5f) Color(0xFFEFC078) else Color(0xFF805008)
+    val success = MaterialTheme.colorScheme.tertiary
+    val failure = MaterialTheme.colorScheme.error
     val (backgroundColor, textColor, icon, text) = when (status) {
         TransactionStatus.LOCALLY_ACCEPTED -> StatusConfig(
-            backgroundColor = TertiaryGreen,
-            textColor = Color.White,
-            icon = Icons.Default.CheckCircle,
+            backgroundColor = warning.copy(alpha = 0.12f),
+            textColor = warning,
+            icon = Icons.Default.Refresh,
             text = "Accepted offline"
         )
         TransactionStatus.SUCCESS -> StatusConfig(
-            backgroundColor = TertiaryGreen,
-            textColor = Color.White,
+            backgroundColor = success.copy(alpha = 0.12f),
+            textColor = success,
             icon = Icons.Default.CheckCircle,
             text = "Success"
         )
         TransactionStatus.FAILED -> StatusConfig(
-            backgroundColor = ErrorRed,
-            textColor = Color.White,
+            backgroundColor = failure.copy(alpha = 0.12f),
+            textColor = failure,
             icon = Icons.Default.Close,
             text = "Failed"
         )
         TransactionStatus.PENDING -> StatusConfig(
-            backgroundColor = PrimaryOrange,
-            textColor = OnPrimaryOrange,
+            backgroundColor = warning.copy(alpha = 0.12f),
+            textColor = warning,
             icon = Icons.Default.Refresh,
             text = "Pending"
         )
         TransactionStatus.PROCESSING -> StatusConfig(
-            backgroundColor = PrimaryOrange,
-            textColor = OnPrimaryOrange,
+            backgroundColor = warning.copy(alpha = 0.12f),
+            textColor = warning,
             icon = Icons.Default.Refresh,
             text = "Processing"
         )

@@ -2,6 +2,12 @@ package com.sunmi.tapro.taplink.demo.ui.screens.detail.components
 
 import android.annotation.SuppressLint
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import com.sunmi.tapro.taplink.demo.ui.utils.rememberDebouncedClick
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -20,7 +26,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.sunmi.tapro.taplink.demo.model.Transaction
-import com.sunmi.tapro.taplink.demo.model.TransactionStatus
 import com.sunmi.tapro.taplink.demo.ui.components.AmountText
 import com.sunmi.tapro.taplink.demo.ui.components.AmountStyle
 import com.sunmi.tapro.taplink.demo.ui.components.BadgeSize
@@ -39,14 +44,10 @@ import java.util.Locale
 fun TransactionHeader(
     transaction: Transaction,
     compact: Boolean = false,
-    @SuppressLint("ModifierParameter") modifier: Modifier = Modifier
+    @SuppressLint("ModifierParameter") modifier: Modifier = Modifier,
+    onClose: (() -> Unit)? = null,
 ) {
-    val backgroundColor = when (transaction.status) {
-        TransactionStatus.SUCCESS -> MaterialTheme.colorScheme.tertiaryContainer
-        TransactionStatus.FAILED -> MaterialTheme.colorScheme.errorContainer
-        TransactionStatus.LOCALLY_ACCEPTED, TransactionStatus.PENDING, TransactionStatus.PROCESSING ->
-            MaterialTheme.colorScheme.primaryContainer
-    }
+    val backgroundColor = MaterialTheme.colorScheme.surfaceContainerLow
 
     if (compact) {
         Row(
@@ -73,6 +74,7 @@ fun TransactionHeader(
             Spacer(modifier = Modifier.width(12.dp))
             AmountText(
                 amount = transaction.getDisplayAmount(),
+            currency = transaction.currency,
                 style = AmountStyle.Medium,
                 color = MaterialTheme.colorScheme.onSurface
             )
@@ -81,6 +83,11 @@ fun TransactionHeader(
                 status = transaction.status,
                 size = BadgeSize.Small
             )
+            onClose?.let { close ->
+                IconButton(onClick = rememberDebouncedClick(onClick = close)) {
+                    Icon(Icons.Default.Close, contentDescription = "Close transaction details")
+                }
+            }
         }
         return
     }
@@ -92,12 +99,21 @@ fun TransactionHeader(
             .padding(24.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Text(
-            text = "#${getOrderNumber(transaction)}",
-            fontSize = 24.sp,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onSurface
-        )
+        Box(Modifier.fillMaxWidth()) {
+            Text(
+                text = "#${getOrderNumber(transaction)}",
+                fontSize = 24.sp,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.align(Alignment.Center),
+            )
+            onClose?.let { close ->
+                IconButton(onClick = rememberDebouncedClick(onClick = close),
+                    modifier = Modifier.align(Alignment.CenterEnd)) {
+                    Icon(Icons.Default.Close, contentDescription = "Close transaction details")
+                }
+            }
+        }
         Spacer(modifier = Modifier.height(8.dp))
         Row(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -124,6 +140,7 @@ fun TransactionHeader(
         Spacer(modifier = Modifier.height(20.dp))
         AmountText(
             amount = transaction.getDisplayAmount(),
+            currency = transaction.currency,
             style = AmountStyle.ExtraLarge,
             color = MaterialTheme.colorScheme.onSurface
         )

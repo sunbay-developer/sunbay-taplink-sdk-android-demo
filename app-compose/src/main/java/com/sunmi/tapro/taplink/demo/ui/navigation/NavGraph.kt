@@ -7,10 +7,7 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -24,8 +21,6 @@ import com.sunmi.tapro.taplink.demo.ui.screens.detail.TransactionDetailScreen
 import com.sunmi.tapro.taplink.demo.ui.screens.settings.SettingsScreen
 import com.sunmi.tapro.taplink.demo.ui.screens.saf.SafScreen
 
-private const val NAVIGATION_LOCK_DURATION_MS = 700L
-
 /**
  * Main navigation graph for the application.
  * Defines all screen destinations and their navigation relationships.
@@ -38,17 +33,10 @@ fun NavGraph(
     navController: NavHostController = rememberNavController(),
     startDestination: String = Screen.Main.route
 ) {
-    var navigationLockedUntil by remember { mutableStateOf(0L) }
-
-    fun beginNavigation(): Boolean {
-        val now = SystemClock.elapsedRealtime()
-        if (now < navigationLockedUntil) return false
-        navigationLockedUntil = now + NAVIGATION_LOCK_DURATION_MS
-        return true
-    }
+    val navigationGate = remember { NavigationGate() }
 
     fun navigateOnce(route: String) {
-        if (navController.currentDestination?.route != route && beginNavigation()) {
+        if (navController.currentDestination?.route != route && navigationGate.accept("open:$route", SystemClock.elapsedRealtime())) {
             navController.navigate(route) {
                 launchSingleTop = true
                 restoreState = true
@@ -57,10 +45,8 @@ fun NavGraph(
     }
 
     fun popBackStackOnce() {
-        if (beginNavigation()) {
-            if (!navController.popBackStack()) {
-                navigationLockedUntil = 0L
-            }
+        if (navigationGate.accept("back", SystemClock.elapsedRealtime())) {
+            navController.popBackStack()
         }
     }
 
@@ -107,11 +93,9 @@ fun NavGraph(
                 },
                 onNavigateToDetail = { id ->
                     // Replace progress so back from detail returns to the previous list/main screen.
-                    if (beginNavigation()) {
-                        navController.navigate(Screen.TransactionDetail.createRoute(id)) {
-                            popUpTo(Screen.TransactionProgress.route) { inclusive = true }
-                            launchSingleTop = true
-                        }
+                    navController.navigate(Screen.TransactionDetail.createRoute(id)) {
+                        popUpTo(Screen.TransactionProgress.route) { inclusive = true }
+                        launchSingleTop = true
                     }
                 }
             )

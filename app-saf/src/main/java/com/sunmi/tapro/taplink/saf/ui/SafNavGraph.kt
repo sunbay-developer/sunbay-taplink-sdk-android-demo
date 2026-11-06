@@ -1,5 +1,6 @@
 package com.sunmi.tapro.taplink.saf.ui
 
+import com.sunmi.tapro.taplink.demo.ui.navigation.NavigationGate
 import android.net.Uri
 import android.os.SystemClock
 import androidx.compose.animation.core.tween
@@ -8,10 +9,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavType
@@ -28,8 +26,6 @@ import com.sunmi.tapro.taplink.saf.ui.screens.checkout.RestaurantPaymentReviewSc
 import com.sunmi.tapro.taplink.saf.ui.screens.detail.RestaurantPaymentResultScreen
 import com.sunmi.tapro.taplink.saf.ui.screens.saf.SafScreen
 import com.sunmi.tapro.taplink.saf.ui.screens.usb.UsbDeviceScreen
-
-private const val NAVIGATION_LOCK_DURATION_MS = 700L
 
 private object Routes {
     const val CHECKOUT = "restaurant-checkout"
@@ -51,17 +47,10 @@ fun SafNavGraph() {
     val checkoutViewModel: RestaurantCheckoutViewModel = viewModel(
         factory = RestaurantCheckoutViewModelFactory(application),
     )
-    var navigationLockedUntil by remember { mutableLongStateOf(0L) }
-
-    fun beginNavigation(): Boolean {
-        val now = SystemClock.elapsedRealtime()
-        if (now < navigationLockedUntil) return false
-        navigationLockedUntil = now + NAVIGATION_LOCK_DURATION_MS
-        return true
-    }
+    val navigationGate = remember { NavigationGate() }
 
     fun navigateOnce(route: String) {
-        if (navController.currentDestination?.route != route && beginNavigation()) {
+        if (navController.currentDestination?.route != route && navigationGate.accept("open:$route", SystemClock.elapsedRealtime())) {
             navController.navigate(route) {
                 launchSingleTop = true
                 restoreState = true
@@ -70,8 +59,8 @@ fun SafNavGraph() {
     }
 
     fun popBackStackOnce() {
-        if (beginNavigation() && !navController.popBackStack()) {
-            navigationLockedUntil = 0L
+        if (navigationGate.accept("back", SystemClock.elapsedRealtime())) {
+            navController.popBackStack()
         }
     }
 
@@ -98,11 +87,9 @@ fun SafNavGraph() {
                 viewModel = checkoutViewModel,
                 onBack = ::popBackStackOnce,
                 onOpenResult = { requestId ->
-                    if (beginNavigation()) {
-                        navController.navigate(Routes.result(requestId)) {
-                            popUpTo(Routes.CHECKOUT)
-                            launchSingleTop = true
-                        }
+                    navController.navigate(Routes.result(requestId)) {
+                        popUpTo(Routes.CHECKOUT)
+                        launchSingleTop = true
                     }
                 },
             )

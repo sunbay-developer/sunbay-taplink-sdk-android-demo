@@ -8,14 +8,20 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material3.Card
@@ -27,7 +33,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -52,9 +57,10 @@ fun OrderCard(
     orderGroup: OrderGroup,
     onTransactionClick: (String) -> Unit,
     isSelected: Boolean = false,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    selectedTransactionId: String? = null,
 ) {
-    var isExpanded by remember { mutableStateOf(false) }
+    var isExpanded by rememberSaveable(orderGroup.orderId) { mutableStateOf(false) }
     val status = orderGroup.getOrderStatus()
 
     val onCardClick = {
@@ -68,6 +74,7 @@ fun OrderCard(
     Card(
         modifier = modifier
             .fillMaxWidth()
+            .semantics { selected = isSelected }
             .clickable(onClick = rememberDebouncedClick(onClick = onCardClick)),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
         border = BorderStroke(1.dp, if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant),
@@ -78,56 +85,65 @@ fun OrderCard(
         )
     ) {
         Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .animateContentSize(animationSpec = tween(durationMillis = 200))
-                    .padding(16.dp)
+            modifier = Modifier
+                .fillMaxWidth()
+                .animateContentSize(animationSpec = tween(durationMillis = 200))
+                .padding(16.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(
-                            text = "#${orderGroup.getOrderNumber()}" +
-                                if (orderGroup.transactions.size > 1) " (${orderGroup.transactions.size})" else "",
-                            style = MaterialTheme.typography.titleMedium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            text = orderGroup.transactions.map { it.connectionMode?.displayName() ?: "Unknown" }
-                                .distinct().joinToString(" · "),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                        Text(
-                            text = buildString {
-                                append(orderGroup.primaryTransaction.getDisplayName())
-                                orderGroup.primaryTransaction.safStatus?.let { append(" · SAF ${it.name}") }
-                                if (orderGroup.primaryTransaction.offlineApproved) append(" · Offline")
-                                append(" · ${formatTime(orderGroup.latestTimestamp)}")
-                            },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        AmountText(orderGroup.totalAmount, style = AmountStyle.Medium,
-                            currency = orderGroup.primaryTransaction.currency)
-                        StatusBadge(status = status, size = BadgeSize.Small)
-                    }
-                    if (orderGroup.transactions.size > 1) {
-                        Icon(
-                            imageVector = if (isExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
-                            contentDescription = if (isExpanded) "Collapse" else "Expand"
-                        )
-                    }
+                Text(
+                    text = "#${orderGroup.getOrderNumber()}" +
+                        if (orderGroup.transactions.size > 1) " (${orderGroup.transactions.size})" else "",
+                    modifier = Modifier.weight(1f),
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (isSelected) Icon(Icons.Default.Check, "Selected", Modifier.size(18.dp))
+                if (orderGroup.transactions.size > 1) {
+                    Icon(
+                        if (isExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                        contentDescription = if (isExpanded) "Collapse transactions" else "Expand transactions",
+                    )
                 }
+            }
+            Spacer(Modifier.height(8.dp))
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                AmountText(orderGroup.totalAmount, style = AmountStyle.Medium,
+                    currency = orderGroup.primaryTransaction.currency)
+                StatusBadge(status = status, size = BadgeSize.Small)
+            }
+            Spacer(Modifier.height(8.dp))
+            Text(
+                text = buildString {
+                    append(orderGroup.primaryTransaction.getDisplayName())
+                    append(" · ")
+                    append(orderGroup.transactions.map { it.connectionMode?.displayName() ?: "Unknown" }
+                        .distinct().joinToString(" / "))
+                    append(" · ${formatTime(orderGroup.latestTimestamp)}")
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            val safInfo = buildList {
+                orderGroup.primaryTransaction.safStatus?.let { add("SAF ${it.name}") }
+                if (orderGroup.primaryTransaction.offlineApproved) add("Offline approved")
+            }
+            if (safInfo.isNotEmpty()) {
+                Text(safInfo.joinToString(" · "), style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
 
-                // Expanded transactions list
-                AnimatedVisibility(
+            // Expanded transactions list
+            AnimatedVisibility(
                 visible = isExpanded && orderGroup.transactions.size > 1,
                 enter = expandVertically(animationSpec = tween(durationMillis = 200)),
                 exit = shrinkVertically(animationSpec = tween(durationMillis = 200))
@@ -148,6 +164,7 @@ fun OrderCard(
                     orderGroup.transactions.forEachIndexed { index, transaction ->
                         TransactionRow(
                             transaction = transaction,
+                            isSelected = transaction.transactionRequestId == selectedTransactionId,
                             onClick = rememberDebouncedClick { onTransactionClick(transaction.transactionRequestId) }
                         )
                         
@@ -157,10 +174,9 @@ fun OrderCard(
                     }
                 }
             }
-            }
         }
     }
-
+}
 
 /**
  * Transaction row within an order card
@@ -169,18 +185,20 @@ fun OrderCard(
 private fun TransactionRow(
     transaction: Transaction,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    isSelected: Boolean = false,
 ) {
-    Row(
+    Column(
         modifier = modifier
             .fillMaxWidth()
-            .clickable(onClick = rememberDebouncedClick(onClick = onClick))
-            .padding(vertical = 4.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
+            .heightIn(min = 48.dp)
+            .semantics { selected = isSelected }
+            .clickable(onClick = onClick)
+            .padding(vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         // Transaction type and time
-        Column(modifier = Modifier.weight(1f)) {
+        Column(modifier = Modifier.fillMaxWidth()) {
             Text(
                 text = buildString {
                     append(transaction.getDisplayName())
@@ -188,7 +206,7 @@ private fun TransactionRow(
                     if (transaction.offlineApproved) append(" · Offline approved")
                 },
                 fontSize = 14.sp,
-                fontWeight = FontWeight.Medium,
+                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
                 color = MaterialTheme.colorScheme.onSurface
             )
             Text(
@@ -199,21 +217,12 @@ private fun TransactionRow(
             )
         }
         
-        Spacer(modifier = Modifier.width(8.dp))
-        
-        AmountText(
-            amount = transaction.getDisplayAmount(),
-            currency = transaction.currency,
-            style = AmountStyle.Medium,
-            color = MaterialTheme.colorScheme.onSurface
-        )
-        
-        Spacer(modifier = Modifier.width(8.dp))
-        
-        StatusBadge(
-            status = transaction.status,
-            size = BadgeSize.Small
-        )
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            AmountText(transaction.getDisplayAmount(), currency = transaction.currency,
+                style = AmountStyle.Medium, color = MaterialTheme.colorScheme.onSurface)
+            StatusBadge(status = transaction.status, size = BadgeSize.Small)
+        }
     }
 }
 

@@ -1,0 +1,22 @@
+[
+  {
+    "name": "com.sunmi.tapro.taplink.demo.ui.FlowVisualTest",
+    "tests": "28",
+    "skipped": "0",
+    "failures": "0",
+    "errors": "0",
+    "timestamp": "2026-11-06T07:49:04.165Z",
+    "hostname": "SM20774.local",
+    "time": "8.395"
+  },
+  {
+    "name": "com.sunmi.tapro.taplink.demo.ui.screens.main.CheckoutVisualTest",
+    "tests": "8",
+    "skipped": "0",
+    "failures": "0",
+    "errors": "0",
+    "timestamp": "2026-11-06T07:49:12.565Z",
+    "hostname": "SM20774.local",
+    "time": "0.805"
+  }
+]

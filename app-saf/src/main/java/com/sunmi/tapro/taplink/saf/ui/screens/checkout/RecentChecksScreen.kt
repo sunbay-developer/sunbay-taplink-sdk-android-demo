@@ -2,7 +2,13 @@ package com.sunmi.tapro.taplink.saf.ui.screens.checkout
 
 import com.sunmi.tapro.taplink.saf.ui.components.SafPageTitle
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.LaunchedEffect
+import com.sunmi.tapro.taplink.demo.ui.components.HistoryWorkspace
+import com.sunmi.tapro.taplink.demo.ui.components.useHistoryTwoPanes
+import com.sunmi.tapro.taplink.demo.ui.utils.retainedHistorySelection
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,6 +30,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
 import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.CloudQueue
 import androidx.compose.material.icons.filled.DeleteSweep
@@ -51,7 +60,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -73,7 +81,6 @@ import com.sunmi.tapro.taplink.saf.model.RestaurantRelatedTransactionType
 import com.sunmi.tapro.taplink.saf.model.restaurantStatusDisplay
 import com.sunmi.tapro.taplink.saf.ui.components.MessageCard
 import com.sunmi.tapro.taplink.saf.ui.components.safStatusColor
-import com.sunmi.tapro.taplink.saf.ui.components.useSafSplitLayout
 import com.sunmi.tapro.taplink.saf.ui.screens.detail.RestaurantPaymentResultScreen
 import com.sunmi.tapro.taplink.saf.util.AmountFormatter
 import com.sunmi.tapro.taplink.saf.util.RestaurantAmount
@@ -101,7 +108,8 @@ internal fun RecentChecksContent(
     onBack: () -> Unit,
     onOpenResult: (String) -> Unit,
 ) {
-    val split = useSafSplitLayout()
+    val split = useHistoryTwoPanes()
+    val listScrollState = rememberLazyListState()
     var menuExpanded by remember { mutableStateOf(false) }
     var showBatchCloseConfirmation by remember { mutableStateOf(false) }
     var showClearConfirmation by remember { mutableStateOf(false) }
@@ -110,24 +118,23 @@ internal fun RecentChecksContent(
         !state.isPaying && !state.isBatchClosing && !state.isLoadingSafPending &&
         !state.showBatchCloseResultDialog
 
-    // Landscape master-detail selection; ignored (and dropped) when the order disappears
-    // (e.g. after Clear) or in portrait, where the detail opens via navigation.
     var selectedId by rememberSaveable { mutableStateOf<String?>(null) }
-    val activeSelectedId = selectedId?.takeIf { id ->
-        split && state.recentOrders.any { it.transactionRequestId == id }
+    val activeSelectedId = retainedHistorySelection(selectedId,
+        state.recentOrders.map { it.transactionRequestId })
+    LaunchedEffect(activeSelectedId) { selectedId = activeSelectedId }
+    fun goBack() {
+        if (activeSelectedId != null) selectedId = null else onBack()
     }
-
-    BackHandler(onBack = onBack)
-    BackHandler(enabled = activeSelectedId != null) { selectedId = null }
+    BackHandler(onBack = ::goBack)
     Scaffold(
         topBar = {
-            TopAppBar(
+            if (split || activeSelectedId == null) TopAppBar(
                 title = {
                     val count = state.recentOrders.size
                     SafPageTitle(if (count > 0) "Recent Checks ($count)" else "Recent Checks")
                 },
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
+                    IconButton(onClick = ::goBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
                     }
                 },
@@ -237,7 +244,7 @@ internal fun RecentChecksContent(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(padding),
+                .padding(padding).consumeWindowInsets(padding),
         ) {
             if (state.recentOrders.isEmpty()) {
                 EmptyRecentChecks(
@@ -248,11 +255,11 @@ internal fun RecentChecksContent(
                     modifier = Modifier.fillMaxSize(),
                 )
             } else {
-                RecentChecksMasterDetail(
-                    split = split,
+                HistoryWorkspace(
                     selectedId = activeSelectedId,
                     listContent = {
                         LazyColumn(
+                            state = listScrollState,
                             modifier = Modifier.fillMaxSize(),
                             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
                             verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -261,15 +268,9 @@ internal fun RecentChecksContent(
                                 RecentCheckCard(
                                     order = order,
                                     selected = order.transactionRequestId == activeSelectedId,
+                                    compact = split,
                                 ) {
-                                    if (split) {
-                                        // Toggle inline selection instead of navigating.
-                                        selectedId = order.transactionRequestId.takeUnless {
-                                            it == selectedId
-                                        }
-                                    } else {
-                                        onOpenResult(order.transactionRequestId)
-                                    }
+                                    selectedId = order.transactionRequestId
                                 }
                             }
                         }
@@ -278,7 +279,7 @@ internal fun RecentChecksContent(
                         RestaurantPaymentResultScreen(
                             transactionRequestId = id,
                             onNavigateBack = { selectedId = null },
-                            embedded = true,
+                            embedded = split,
                             onClose = { selectedId = null },
                         )
                     },
@@ -428,51 +429,10 @@ private fun EmptyRecentChecks(
 }
 
 @Composable
-private fun RecentChecksMasterDetail(
-    split: Boolean,
-    selectedId: String?,
-    listContent: @Composable () -> Unit,
-    detailContent: @Composable (String) -> Unit,
-) {
-    if (!split) {
-        // Portrait: the list fills the screen; taps navigate to the detail route.
-        Box(modifier = Modifier.fillMaxSize()) { listContent() }
-        return
-    }
-    Row(modifier = Modifier.fillMaxSize()) {
-        Box(modifier = Modifier.weight(0.40f).fillMaxHeight()) { listContent() }
-        VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-        Box(modifier = Modifier.weight(0.60f).fillMaxHeight()) {
-            if (selectedId == null) {
-                // Empty state: icon + short label only.
-                Column(
-                    modifier = Modifier.fillMaxSize(),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center,
-                ) {
-                    Icon(
-                        Icons.Default.ReceiptLong,
-                        contentDescription = null,
-                        modifier = Modifier.size(48.dp),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Text(
-                        "Select a transaction",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            } else {
-                detailContent(selectedId)
-            }
-        }
-    }
-}
-
-@Composable
-private fun RecentCheckCard(
+internal fun RecentCheckCard(
     order: RestaurantOrderRecord,
     selected: Boolean = false,
+    compact: Boolean = false,
     onClick: () -> Unit,
 ) {
     val relatedTransactions = order.relatedTransactions.orEmpty()
@@ -480,7 +440,7 @@ private fun RecentCheckCard(
     val statusColor = safStatusColor(display.status)
     Card(
         onClick = onClick,
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().semantics { this.selected = selected },
         shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(
             containerColor = if (selected) {
@@ -498,15 +458,19 @@ private fun RecentCheckCard(
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        order.tableName,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        if (selected) Icon(Icons.Default.Check, "Selected", Modifier.size(16.dp))
+                        Text(
+                            order.tableName,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                     Text(
                         order.referenceOrderId,
                         style = MaterialTheme.typography.bodySmall,
@@ -550,7 +514,7 @@ private fun RecentCheckCard(
                 )
             }
 
-            if (order.lineSummary.isNotBlank()) {
+            if (!compact && order.lineSummary.isNotBlank()) {
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 Text(
                     order.lineSummary,

@@ -40,10 +40,11 @@ fun TransactionDetailTableScreen(
     onQueryTransaction: () -> Unit,
     terminalSelector: @Composable () -> Unit,
     onUploadSaf: () -> Unit,
-    onVoidSaf: () -> Unit
+    onVoidSaf: () -> Unit,
+    onCloseDetail: (() -> Unit)? = null,
 ) {
     Column(modifier = Modifier.fillMaxSize()) {
-        TransactionHeader(transaction = transaction, compact = true)
+        TransactionHeader(transaction = transaction, compact = true, onClose = onCloseDetail)
         Column(
             modifier = Modifier
                 .weight(1f)

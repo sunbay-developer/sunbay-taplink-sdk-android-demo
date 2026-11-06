@@ -1,6 +1,5 @@
 package com.sunmi.tapro.taplink.saf.ui.screens.detail
 
-import com.sunmi.tapro.taplink.saf.ui.components.SafPageTitle
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -58,6 +57,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
@@ -77,6 +78,7 @@ import com.sunmi.tapro.taplink.saf.model.restaurantStatusDisplay
 import com.sunmi.tapro.taplink.saf.model.toRestaurantPaymentAmounts
 import com.sunmi.tapro.taplink.saf.ui.components.LoadingButton
 import com.sunmi.tapro.taplink.saf.ui.components.MessageCard
+import com.sunmi.tapro.taplink.saf.ui.components.SafPageTitle
 import com.sunmi.tapro.taplink.saf.ui.components.SafPanel
 import com.sunmi.tapro.taplink.saf.ui.components.safStatusColor
 import com.sunmi.tapro.taplink.saf.ui.components.useSafSplitLayout
@@ -293,6 +295,7 @@ internal fun RestaurantPaymentResultContent(
         Column(modifier = Modifier.fillMaxSize()) {
             TopAppBar(
                 title = { SafPageTitle("Payment Result") },
+                windowInsets = androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0),
                 actions = {
                     IconButton(onClick = rememberDebouncedClick(onClick = onClose)) {
                         Icon(Icons.Default.Close, contentDescription = "Close")
@@ -390,7 +393,10 @@ private fun TransactionStatusCard(
                 color = presentation.color,
                 textAlign = TextAlign.Center,
             )
-            presentation.guidance?.let {
+            // The pending title already states that final approval is outstanding.
+            presentation.guidance?.takeUnless {
+                display.status == RestaurantPaymentStatus.LOCALLY_ACCEPTED
+            }?.let {
                 Text(
                     it,
                     style = MaterialTheme.typography.bodyMedium,
@@ -424,17 +430,15 @@ private fun TransactionStatusCard(
             }
             Text(
                 totalAmountCents?.let(RestaurantAmount::formatCents) ?: "Unavailable",
+                modifier = Modifier.semantics {
+                    contentDescription = "Transaction total: " + (totalAmountCents?.let(RestaurantAmount::formatCents) ?: "Unavailable")
+                },
                 style = if (compact) {
                     MaterialTheme.typography.headlineMedium
                 } else {
                     MaterialTheme.typography.displaySmall
                 },
                 fontWeight = FontWeight.Bold,
-            )
-            Text(
-                "Transaction total",
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             updatedAt?.let {
                 Text(

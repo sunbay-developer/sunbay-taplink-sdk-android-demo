@@ -1,7 +1,6 @@
 package com.sunmi.tapro.taplink.saf.ui.screens.checkout
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -14,17 +13,13 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.History
-import androidx.compose.material.icons.filled.LocalCafe
 import androidx.compose.material.icons.filled.Remove
-import androidx.compose.material.icons.filled.Restaurant
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Usb
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -36,6 +31,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -44,11 +40,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import com.sunmi.tapro.taplink.saf.ui.components.safWindowSize
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -56,8 +50,8 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.sunmi.tapro.taplink.demo.ui.components.PosProductTile
 import com.sunmi.tapro.taplink.demo.ui.components.TaplinkMark
-import com.sunmi.tapro.taplink.demo.ui.components.posPressFeedback
 import com.sunmi.tapro.taplink.saf.model.RestaurantMenuCategory
 import com.sunmi.tapro.taplink.saf.model.RestaurantMenuItem
 import com.sunmi.tapro.taplink.saf.ui.theme.SafDemoTheme
@@ -102,7 +96,7 @@ internal fun RestaurantCheckoutContent(
     onOpenSettings: () -> Unit,
     onOpenUsbDevices: () -> Unit,
 ) {
-    var showCart by remember { mutableStateOf(false) }
+    var showCart by rememberSaveable { mutableStateOf(false) }
     val fontScale = LocalDensity.current.fontScale
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val split = fontScale <= 1.3f && (maxWidth >= 720.dp || (maxWidth >= 600.dp && maxHeight < 480.dp))
@@ -127,29 +121,30 @@ internal fun RestaurantCheckoutContent(
                 OrderWorkspace(state, onIntent, Modifier.fillMaxSize().padding(padding))
             }
         }
-    }
 
-    if (showCart) {
-        ModalBottomSheet(
-            onDismissRequest = { showCart = false },
-            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        ) {
-            CartContent(
-                state = state,
-                onIntent = onIntent,
-                onReviewCheck = {
-                    showCart = false
-                    onReviewCheck()
-                },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .fillMaxHeight(0.82f)
-                    .padding(horizontal = 20.dp)
-                    .padding(bottom = 24.dp),
-            )
+        if (showCart && !split) {
+            ModalBottomSheet(
+                onDismissRequest = { showCart = false },
+                sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            ) {
+                CartContent(
+                    state = state,
+                    onIntent = onIntent,
+                    onReviewCheck = {
+                        showCart = false
+                        onReviewCheck()
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .fillMaxHeight(0.82f)
+                        .padding(horizontal = 20.dp)
+                        .padding(bottom = 24.dp),
+                )
+            }
         }
     }
 }
+
 
 @Composable
 private fun CheckoutHeader(
@@ -276,45 +271,13 @@ private fun MenuProductCard(
     quantity: Int,
     onAdd: () -> Unit,
 ) {
-    val interactionSource = remember { MutableInteractionSource() }
-    val compact = safWindowSize().height < 480.dp
-    Card(
+    PosProductTile(
+        name = item.name,
+        price = RestaurantAmount.formatCents(item.priceCents),
+        quantity = quantity,
+        quantityDescription = "$quantity in check",
         onClick = onAdd,
-        modifier = Modifier.fillMaxWidth().posPressFeedback(interactionSource).semantics {
-            stateDescription = "$quantity in check"
-        },
-        interactionSource = interactionSource,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, if (quantity > 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant),
-        shape = MaterialTheme.shapes.large,
-    ) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            if (!compact) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Surface(shape = MaterialTheme.shapes.small, color = MaterialTheme.colorScheme.surfaceContainer) {
-                    Icon(if (item.category == RestaurantMenuCategory.DRINKS) Icons.Default.LocalCafe else Icons.Default.Restaurant,
-                        null, Modifier.padding(10.dp).size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                Spacer(Modifier.weight(1f))
-                if (quantity > 0) {
-                    Surface(color = MaterialTheme.colorScheme.primaryContainer, shape = MaterialTheme.shapes.small) {
-                        Row(Modifier.padding(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Default.Check, null, Modifier.size(14.dp))
-                            Text(quantity.toString(), style = MaterialTheme.typography.labelMedium)
-                        }
-                    }
-                }
-            }
-            Text(item.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.heightIn(min = 44.dp))
-            if (!compact) Text(item.description, style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.heightIn(min = 48.dp))
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(RestaurantAmount.formatCents(item.priceCents), Modifier.weight(1f),
-                    style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"), fontWeight = FontWeight.Bold)
-                Icon(Icons.Default.Add, "Add ${item.name}", Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurface)
-            }
-        }
-    }
+    )
 }
 
 @Composable

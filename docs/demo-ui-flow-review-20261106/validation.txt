@@ -1,0 +1,7 @@
+Command: ./gradlew :app-compose:assembleDebug :app-compose:testDebugUnitTest :app-compose:lintDebug :app-saf:assembleDebug :app-saf:testDebugUnitTest :app-saf:lintDebug --offline --console=plain
+BUILD SUCCESSFUL in 2m 18s
+151 actionable tasks: 33 executed, 118 up-to-date
+app-compose: {'tests': 28, 'failures': 0, 'errors': 0, 'skipped': 0}; lint={'Warning': 41}
+APK: app-compose/build/outputs/apk/debug/TaplinkPOS-debug-1.0.14.apk (39409111 bytes)
+app-saf: {'tests': 37, 'failures': 0, 'errors': 0, 'skipped': 0}; lint={'Warning': 44}
+APK: app-saf/build/outputs/apk/debug/app-saf-debug.apk (40346373 bytes)

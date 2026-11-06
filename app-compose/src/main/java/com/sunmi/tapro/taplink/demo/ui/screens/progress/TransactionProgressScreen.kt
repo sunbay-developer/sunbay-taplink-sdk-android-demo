@@ -1,5 +1,9 @@
 package com.sunmi.tapro.taplink.demo.ui.screens.progress
 
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.horizontalScroll
@@ -122,6 +126,9 @@ fun TransactionProgressScreen(
     )
 ) {
     val state by viewModel.state.collectAsState()
+    androidx.activity.compose.BackHandler {
+        if (state.canNavigateBack) viewModel.handleIntent(TransactionProgressIntent.NavigateBack)
+    }
     val connectionState by DependencyProvider.connectionManager.connectionState.collectAsState()
     var showManualEntryInputs by rememberSaveable(transactionId) { mutableStateOf(false) }
     val secondaryScreenScope = rememberCoroutineScope()
@@ -225,19 +232,12 @@ fun TransactionProgressScreen(
             }
         }
 
-        // Portrait safeguard: if a READY_TO_PAY draft is opened, start SDK payment immediately.
-        LaunchedEffect(screenConfig.isLandscape, state.isReadyForPaymentSelection(), state.isStartingPayment) {
-            if (!screenConfig.isLandscape && state.isReadyForPaymentSelection() && !state.isStartingPayment) {
-                viewModel.handleIntent(TransactionProgressIntent.StartSelectedPayment)
-            }
-        }
-
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
         ) {
-            if (screenConfig.isLandscape) {
+            if (screenConfig.isLandscape || state.isReadyForPaymentSelection() || state.isSplitMode) {
                 TransactionProgressTableScreen(
                     state = state,
                     showMemberInputButton = isSubScreenConnected,
@@ -678,7 +678,8 @@ internal fun SettleRightPanel(
     onSplitLinePaymentOptionChange: (Int, PaymentOption) -> Unit = { _, _ -> },
     onSplitLineAmountChange: (Int, String) -> Unit = { _, _ -> },
     onStartSplitLinePayment: (Int) -> Unit = {},
-    useTableSplitUi: Boolean = false
+    useTableSplitUi: Boolean = false,
+    onShowSummary: (() -> Unit)? = null,
 ) {
     Column(
         modifier = Modifier
@@ -700,6 +701,7 @@ internal fun SettleRightPanel(
                 state.isReadyForPaymentSelection() -> SettlePaymentSelectionContent(
                     state = state,
                     useTableSplitUi = useTableSplitUi,
+                    onShowSummary = onShowSummary,
                     onSelectPaymentOption = onSelectPaymentOption,
                     onToggleSplit = onToggleSplit,
                     onSplitCountChange = onSplitCountChange,
@@ -730,6 +732,7 @@ internal fun SettleRightPanel(
 private fun SettlePaymentSelectionContent(
     state: TransactionProgressState,
     useTableSplitUi: Boolean,
+    onShowSummary: (() -> Unit)?,
     onSelectPaymentOption: (PaymentOption) -> Unit,
     onToggleSplit: () -> Unit,
     onSplitCountChange: (Int) -> Unit,
@@ -744,22 +747,22 @@ private fun SettlePaymentSelectionContent(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 24.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+            .padding(horizontal = 4.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         com.sunmi.tapro.taplink.demo.ui.components.TerminalSelection(enabled = !state.isStartingPayment)
         // Top bar: payment option switch (left) + split toggle (right)
-        Row(
+        FlowRow(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Box {
                 OutlinedButton(
                     onClick = { paymentOptionsExpanded = true },
                     modifier = Modifier
-                        .width(220.dp)
-                        .height(46.dp),
+                        .widthIn(max = 200.dp)
+                        .heightIn(min = 48.dp),
                     shape = RoundedCornerShape(12.dp),
                     colors = ButtonDefaults.outlinedButtonColors(
                         containerColor = MaterialTheme.colorScheme.surfaceContainerLow
@@ -793,7 +796,7 @@ private fun SettlePaymentSelectionContent(
             if (useTableSplitUi && !allSplitPaid) {
                 OutlinedButton(
                     onClick = rememberDebouncedClick(onClick = onToggleSplit),
-                    modifier = Modifier.height(42.dp),
+                    modifier = Modifier.heightIn(min = 48.dp),
                     shape = RoundedCornerShape(10.dp),
                     border = BorderStroke(
                         1.dp,
@@ -801,8 +804,11 @@ private fun SettlePaymentSelectionContent(
                         else MaterialTheme.colorScheme.outline
                     )
                 ) {
-                    Text(if (state.isSplitMode) "Cancel" else "Split")
+                    Text(if (state.isSplitMode) "End split" else "Split")
                 }
+            }
+            onShowSummary?.let { action ->
+                TextButton(onClick = action) { Text("Order summary", color = MaterialTheme.colorScheme.onSurface) }
             }
         }
 
@@ -843,7 +849,7 @@ private fun ColumnScope.SettleSplitModeContent(
             .weight(1f),
         verticalArrangement = Arrangement.SpaceBetween
     ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.fillMaxWidth().weight(1f)) {
             // Split count control: - N +
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -862,9 +868,10 @@ private fun ColumnScope.SettleSplitModeContent(
                 }
                 Text(
                     text = if (state.splitCount == 1) "1 payment" else "${state.splitCount} payments",
-                    style = MaterialTheme.typography.headlineMedium,
+                    style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold,
-                    modifier = Modifier.padding(horizontal = 16.dp)
+                    modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
+                    textAlign = TextAlign.Center
                 )
                 IconButton(
                     onClick = rememberDebouncedClick { onSplitCountChange(state.splitCount + 1) },
@@ -884,6 +891,7 @@ private fun ColumnScope.SettleSplitModeContent(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .weight(1f)
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
@@ -921,51 +929,27 @@ private fun ColumnScope.SettleNonSplitModeContent(
     onStartPayment: () -> Unit,
     onCancelOrder: () -> Unit,
 ) {
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .weight(1f)
-    ) {
-        Text(
-            text = AmountFormatter.format(state.amount),
-            style = MaterialTheme.typography.displayMedium,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.align(Alignment.Center)
-        )
-        if (useTableSplitUi) {
-            SettleCancelPaymentRow(
-                isStartingPayment = state.isStartingPayment,
-                onStartPayment = onStartPayment,
-                onCancelOrder = onCancelOrder,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .align(Alignment.BottomCenter),
+    Column(Modifier.fillMaxWidth().weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(
+            Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+        ) {
+            Text(
+                text = AmountFormatter.format(state.amount),
+                style = MaterialTheme.typography.headlineLarge,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface,
             )
+        }
+        if (useTableSplitUi) {
+            SettleCancelPaymentRow(state.isStartingPayment, onStartPayment, onCancelOrder)
         } else {
             Button(
                 onClick = rememberDebouncedClick(onClick = onStartPayment),
                 enabled = !state.isStartingPayment,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .align(Alignment.BottomCenter)
-                    .height(52.dp),
-                shape = RoundedCornerShape(10.dp)
-            ) {
-                if (state.isStartingPayment) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(18.dp),
-                        color = MaterialTheme.colorScheme.onPrimary,
-                        strokeWidth = 2.dp
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                }
-                Text(
-                    text = if (state.isStartingPayment) "Starting..." else "Payment",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold
-                )
-            }
+                modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
+            ) { Text(if (state.isStartingPayment) "Starting..." else "Pay") }
         }
     }
 }
@@ -985,7 +969,7 @@ private fun SettleCancelPaymentRow(
             onClick = rememberDebouncedClick(onClick = onCancelOrder),
             modifier = Modifier
                 .weight(1f)
-                .height(52.dp),
+                .heightIn(min = 56.dp),
             shape = RoundedCornerShape(10.dp)
         ) {
             Text(
@@ -998,8 +982,8 @@ private fun SettleCancelPaymentRow(
             onClick = rememberDebouncedClick(onClick = onStartPayment),
             enabled = !isStartingPayment,
             modifier = Modifier
-                .weight(2f)
-                .height(52.dp),
+                .weight(1f)
+                .heightIn(min = 56.dp),
             shape = RoundedCornerShape(10.dp)
         ) {
             if (isStartingPayment) {
@@ -1011,7 +995,7 @@ private fun SettleCancelPaymentRow(
                 Spacer(modifier = Modifier.width(8.dp))
             }
             Text(
-                text = if (isStartingPayment) "Starting..." else "Payment",
+                text = if (isStartingPayment) "Starting..." else "Pay",
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold
             )
@@ -1265,74 +1249,64 @@ private fun SplitLineRow(
 ) {
     var expanded by rememberSaveable { mutableStateOf(false) }
 
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        // Payment option dropdown
-        Box(modifier = Modifier.weight(0.40f)) {
+    @Composable
+    fun Method(modifier: Modifier) {
+        Box(modifier) {
             OutlinedButton(
                 onClick = { expanded = true },
-                enabled = !isPaid,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(50.dp),
-                shape = RoundedCornerShape(10.dp),
-                colors = ButtonDefaults.outlinedButtonColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-                )
+                enabled = !isPaid && !isStartingPayment,
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
             ) {
-                Icon(
-                    imageVector = Icons.Default.ArrowDropDown,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(20.dp)
-                )
-                Spacer(modifier = Modifier.width(4.dp))
-                Text(
-                    text = line.paymentOption.label.substringBefore(" -"),
-                    maxLines = 1,
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.Medium
-                )
+                Text("${index + 1}. ${line.paymentOption.label.substringBefore(" -")}",
+                    Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                Icon(Icons.Default.ArrowDropDown, "Select payment option")
             }
-            PaymentOptionMenu(
-                expanded = expanded,
-                selectedOption = line.paymentOption,
-                onDismiss = { expanded = false },
-                onSelect = onPaymentOptionChange
-            )
+            PaymentOptionMenu(expanded, line.paymentOption, { expanded = false }, onPaymentOptionChange)
         }
-
-        // Amount input
+    }
+    @Composable
+    fun Amount(modifier: Modifier) {
         OutlinedTextField(
             value = line.amountInput,
             onValueChange = { input ->
-                val sanitized = input.filterIndexed { idx, ch ->
+                onAmountChange(input.filterIndexed { idx, ch ->
                     ch.isDigit() || (ch == '.' && input.indexOf('.') == idx)
-                }
-                onAmountChange(sanitized)
+                })
             },
-            enabled = !isPaid,
-            modifier = Modifier
-                .weight(0.32f)
-                .height(50.dp),
+            enabled = !isPaid && !isStartingPayment,
+            modifier = modifier,
             singleLine = true,
+            label = { Text("Amount") },
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-            prefix = { Text("$") }
+            prefix = { Text("$") },
         )
-
-        // Charge button
+    }
+    @Composable
+    fun Charge() {
         Button(
             onClick = rememberDebouncedClick(onClick = onCharge),
             enabled = !isStartingPayment && !isPaid,
-            modifier = Modifier
-                .weight(0.28f)
-                .height(50.dp),
-            shape = RoundedCornerShape(10.dp)
-        ) {
-            Text(if (isPaid) "Paid" else "Charge", fontWeight = FontWeight.Bold)
+            modifier = Modifier.heightIn(min = 56.dp),
+        ) { Text(if (isPaid) "Paid" else "Charge", fontWeight = FontWeight.Bold) }
+    }
+    val fontScale = androidx.compose.ui.platform.LocalDensity.current.fontScale
+    BoxWithConstraints(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+        if (maxWidth >= 480.dp && fontScale <= 1.3f) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                Method(Modifier.weight(1.1f))
+                Amount(Modifier.weight(1f))
+                Charge()
+            }
+        } else {
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Method(Modifier.fillMaxWidth())
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Amount(Modifier.weight(1f))
+                    Charge()
+                }
+            }
         }
     }
 }

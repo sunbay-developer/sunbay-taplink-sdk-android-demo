@@ -1,6 +1,6 @@
 # taplinkdemoui — TapLink Demo UI Standard
 
-Version: 1.0 · 2026-11-06 · Scope: `app-compose` and `app-saf`
+Version: 1.3 · 2026-11-06 · Scope: `app-compose` and `app-saf`
 
 ## Intent and authority
 
@@ -27,6 +27,28 @@ The implementation baseline is `app-compose` commit `9784937`. Both apps compile
 5. Preserve dark-theme parity, readable disabled states, keyboard/scroll access, empty states, loading states and errors. Keep payment abort, offline acceptance, refund/void and configuration authorization confirmations intact.
 6. Distinctiveness comes from SUNMI orange, the real TapLink mark, warm surfaces, disciplined type and clear POS workflows. Avoid decorative dashboards, fabricated operational metrics or generic gradients that compete with the task.
 
+## Content economy and layout clarity
+
+Maintainer direction (2026-11-06): **“Avoid unnecessary secondary labels and descriptions. Let the layout do the explaining.”**
+
+- Show each page/section purpose once. Remove introductory slogans, repeated subtitles, generic product initials/icons and decorative descriptions that add no decision value.
+- Product tiles prioritize name, price and quantity feedback. The SAF catalog uses category filters without a search field. Preserve accessibility labels even when visible explanatory copy is removed.
+- Keep actual connection mode, transaction status, amounts/units, field labels, timeout guidance and risk/authorization notices. They support decisions and are not decorative descriptions.
+- Use alignment, spacing and grouped controls to express relationships. Present mutually exclusive payment routes as one radio group. Avoid a card or badge around every label.
+- Give each pane one scrolling container. Avoid an independently scrolling item list inside an already scrolling order summary. Keep primary payment actions outside the scrolling area.
+- Review empty and populated states at narrow, wide and large-font sizes; reducing copy should reduce wasted height rather than leave empty placeholders.
+
+## Orientation and task continuity
+
+Follow [Demo interaction flows](demo-interaction-flow.md) for the separate Compose / SAF portrait and landscape paths, settlement, history, Back and rotation behavior.
+
+- Keep connection-mode filtering in a secondary menu. Show the active mode only when it filters the list. Embedded master/detail content starts with transaction information; omit repeated page titles and place Close in that summary.
+- Choose list/detail panes from available width and font scale. Short landscape screens use a single history pane; a landscape flag alone is insufficient.
+- Keep selected transaction IDs and list scroll position through layout changes. Closing a detail must remain closed until an explicit selection.
+- Rotate / resize without triggering payment. Preserve the current draft and split state, with a visible explicit next action.
+- Keep settlement and review primary actions outside scrolling content. Constrain split rows and detail content to their actual pane.
+- Repeated-tap protection must not discard a different action, Back, or a payment-result transition.
+
 ## Eight-dimension acceptance checklist
 
 | Dimension | Required evidence / repair trigger |
@@ -46,6 +68,6 @@ Visual benchmarks: [Monopo London — Awwwards SOTD](https://www.awwwards.com/si
 
 `READ actual rendered UI → COMPARE all eight dimensions → PATCH observed gaps → REBUILD / RENDER → repeat`.
 
-Use real Compose renders, not HTML approximations. Cover each changed page and meaningful state, including checkout, review, recent checks, transaction result, SAF management and diagnostics. Save selected evidence and a short review under `docs/`. Record the viewport, theme, font scale, render method, defects found and subsequent repairs. Completion means no unresolved visible defects in the declared matrix; distinguish static evidence from device interaction and payment validation.
+Use real Compose renders, not HTML approximations. Cover each changed page and meaningful state, including checkout, review, recent checks, transaction result, SAF management and diagnostics. Save source fixtures, verification results and a short review under `docs/`. Rendered screenshots may be removed at the maintainer's request; retain the text review and remove stale image links. Record the viewport, theme, font scale, render method, defects found and subsequent repairs. Completion means no unresolved visible defects in the declared matrix; distinguish static evidence from device interaction and payment validation.
 
 Before delivery run affected-module Kotlin compilation, applicable unit tests and Android lint. Record exact results, warnings and pending device checks. Keep temporary rendering dependencies and test fixtures out of production build configuration. Future visual changes must reference this standard and repeat the affected checks.

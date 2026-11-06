@@ -1,0 +1,145 @@
+> Task :app-compose:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :app-compose:preBuild UP-TO-DATE
+> Task :app-compose:preDebugBuild UP-TO-DATE
+> Task :app-compose:compileDebugAidl NO-SOURCE
+> Task :app-compose:generateDebugBuildConfig UP-TO-DATE
+> Task :lib_service:preBuild UP-TO-DATE
+> Task :lib_service:preDebugBuild UP-TO-DATE
+> Task :lib_service:writeDebugAarMetadata UP-TO-DATE
+> Task :app-compose:checkDebugAarMetadata UP-TO-DATE
+> Task :lib_service:processDebugNavigationResources UP-TO-DATE
+> Task :app-compose:processDebugNavigationResources UP-TO-DATE
+> Task :app-compose:compileDebugNavigationResources UP-TO-DATE
+> Task :app-compose:generateDebugResValues UP-TO-DATE
+> Task :lib_service:generateDebugResValues UP-TO-DATE
+> Task :lib_service:generateDebugResources UP-TO-DATE
+> Task :lib_service:packageDebugResources UP-TO-DATE
+> Task :app-compose:mapDebugSourceSetPaths UP-TO-DATE
+> Task :app-compose:generateDebugResources UP-TO-DATE
+> Task :app-compose:mergeDebugResources UP-TO-DATE
+> Task :app-compose:packageDebugResources UP-TO-DATE
+> Task :app-compose:parseDebugLocalResources UP-TO-DATE
+> Task :app-compose:createDebugCompatibleScreenManifests UP-TO-DATE
+> Task :app-compose:extractDeepLinksDebug UP-TO-DATE
+> Task :lib_service:extractDeepLinksDebug UP-TO-DATE
+> Task :lib_service:processDebugManifest UP-TO-DATE
+> Task :app-compose:processDebugMainManifest UP-TO-DATE
+> Task :app-compose:processDebugManifest UP-TO-DATE
+> Task :app-compose:processDebugManifestForPackage UP-TO-DATE
+> Task :lib_service:compileDebugLibraryResources UP-TO-DATE
+> Task :lib_service:parseDebugLocalResources UP-TO-DATE
+> Task :lib_service:generateDebugRFile UP-TO-DATE
+> Task :app-compose:processDebugResources UP-TO-DATE
+> Task :lib_service:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :lib_service:generateDebugBuildConfig UP-TO-DATE
+> Task :lib_service:compileDebugKotlin UP-TO-DATE
+> Task :lib_service:javaPreCompileDebug UP-TO-DATE
+> Task :lib_service:compileDebugJavaWithJavac UP-TO-DATE
+> Task :lib_service:bundleLibCompileToJarDebug UP-TO-DATE
+> Task :app-compose:compileDebugKotlin UP-TO-DATE
+> Task :app-compose:javaPreCompileDebug UP-TO-DATE
+> Task :app-compose:compileDebugJavaWithJavac UP-TO-DATE
+> Task :app-compose:bundleDebugClassesToRuntimeJar UP-TO-DATE
+> Task :app-compose:bundleDebugClassesToCompileJar UP-TO-DATE
+> Task :app-compose:preDebugUnitTestBuild UP-TO-DATE
+> Task :app-compose:javaPreCompileDebugUnitTest UP-TO-DATE
+> Task :app-compose:processDebugJavaRes UP-TO-DATE
+> Task :lib_service:bundleLibRuntimeToJarDebug UP-TO-DATE
+> Task :lib_service:processDebugJavaRes UP-TO-DATE
+> Task :lib_service:checkDebugAarMetadata UP-TO-DATE
+> Task :lib_service:mergeDebugJniLibFolders UP-TO-DATE
+> Task :lib_service:mergeDebugNativeLibs NO-SOURCE
+> Task :lib_service:stripDebugDebugSymbols NO-SOURCE
+> Task :lib_service:copyDebugJniLibsProjectAndLocalJars UP-TO-DATE
+> Task :lib_service:extractDebugAnnotations UP-TO-DATE
+> Task :lib_service:extractDeepLinksForAarDebug UP-TO-DATE
+> Task :lib_service:mergeDebugShaders UP-TO-DATE
+> Task :lib_service:compileDebugShaders NO-SOURCE
+> Task :lib_service:generateDebugAssets UP-TO-DATE
+> Task :lib_service:mergeDebugAssets UP-TO-DATE
+> Task :lib_service:mergeDebugGeneratedProguardFiles UP-TO-DATE
+> Task :lib_service:mergeDebugConsumerProguardFiles UP-TO-DATE
+> Task :lib_service:prepareDebugArtProfile UP-TO-DATE
+> Task :lib_service:prepareLintJarForPublish UP-TO-DATE
+> Task :lib_service:mergeDebugJavaResource UP-TO-DATE
+> Task :lib_service:syncDebugLibJars UP-TO-DATE
+> Task :lib_service:bundleDebugLocalLintAar UP-TO-DATE
+> Task :app-compose:preDebugAndroidTestBuild SKIPPED
+> Task :app-compose:generateDebugAndroidTestResValues UP-TO-DATE
+> Task :lib_service:createFullJarDebug UP-TO-DATE
+> Task :lib_service:writeDebugLintModelMetadata UP-TO-DATE
+> Task :app-compose:extractProguardFiles UP-TO-DATE
+> Task :lib_service:extractProguardFiles UP-TO-DATE
+> Task :app-compose:generateDebugAndroidTestLintModel
+> Task :lib_service:generateDebugLintModel UP-TO-DATE
+> Task :app-compose:generateDebugLintReportModel
+> Task :app-compose:generateDebugUnitTestLintModel
+> Task :lib_service:lintAnalyzeDebug UP-TO-DATE
+> Task :lib_service:preDebugAndroidTestBuild UP-TO-DATE
+> Task :lib_service:generateDebugAndroidTestResValues UP-TO-DATE
+> Task :lib_service:generateDebugAndroidTestLintModel UP-TO-DATE
+> Task :lib_service:preDebugUnitTestBuild UP-TO-DATE
+> Task :lib_service:generateDebugUnitTestLintModel UP-TO-DATE
+> Task :app-saf:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :app-saf:preBuild UP-TO-DATE
+> Task :app-saf:preDebugBuild UP-TO-DATE
+> Task :app-saf:compileDebugAidl NO-SOURCE
+> Task :app-saf:generateDebugBuildConfig UP-TO-DATE
+> Task :app-saf:checkDebugAarMetadata UP-TO-DATE
+> Task :app-saf:processDebugNavigationResources UP-TO-DATE
+> Task :app-saf:compileDebugNavigationResources UP-TO-DATE
+> Task :app-saf:generateDebugResValues UP-TO-DATE
+> Task :app-saf:mapDebugSourceSetPaths UP-TO-DATE
+> Task :app-saf:generateDebugResources UP-TO-DATE
+> Task :app-saf:mergeDebugResources UP-TO-DATE
+> Task :app-saf:packageDebugResources UP-TO-DATE
+> Task :app-saf:parseDebugLocalResources UP-TO-DATE
+> Task :app-saf:createDebugCompatibleScreenManifests UP-TO-DATE
+> Task :app-saf:extractDeepLinksDebug UP-TO-DATE
+> Task :app-saf:processDebugMainManifest UP-TO-DATE
+> Task :app-saf:processDebugManifest UP-TO-DATE
+> Task :app-saf:processDebugManifestForPackage UP-TO-DATE
+> Task :app-saf:processDebugResources UP-TO-DATE
+> Task :app-saf:javaPreCompileDebug UP-TO-DATE
+> Task :app-saf:preDebugUnitTestBuild UP-TO-DATE
+> Task :app-saf:javaPreCompileDebugUnitTest UP-TO-DATE
+> Task :app-saf:preDebugAndroidTestBuild SKIPPED
+> Task :app-saf:generateDebugAndroidTestResValues UP-TO-DATE
+> Task :app-saf:extractProguardFiles UP-TO-DATE
+> Task :app-compose:compileDebugUnitTestKotlin
+> Task :app-compose:compileDebugUnitTestJavaWithJavac NO-SOURCE
+> Task :app-compose:processDebugUnitTestJavaRes UP-TO-DATE
+> Task :app-saf:compileDebugKotlin
+> Task :app-compose:testDebugUnitTest
+> Task :app-saf:compileDebugJavaWithJavac UP-TO-DATE
+> Task :app-saf:processDebugJavaRes UP-TO-DATE
+> Task :app-saf:generateDebugLintReportModel
+> Task :app-saf:bundleDebugClassesToRuntimeJar
+> Task :app-saf:bundleDebugClassesToCompileJar
+> Task :app-saf:generateDebugAndroidTestLintModel
+> Task :app-saf:generateDebugUnitTestLintModel
+> Task :app-saf:compileDebugUnitTestKotlin
+> Task :app-saf:compileDebugUnitTestJavaWithJavac NO-SOURCE
+> Task :app-saf:processDebugUnitTestJavaRes UP-TO-DATE
+> Task :app-saf:testDebugUnitTest
+> Task :app-compose:lintAnalyzeDebugAndroidTest
+> Task :lib_service:lintAnalyzeDebugAndroidTest UP-TO-DATE
+> Task :lib_service:lintAnalyzeDebugUnitTest UP-TO-DATE
+> Task :app-compose:lintAnalyzeDebugUnitTest
+> Task :app-saf:lintAnalyzeDebugAndroidTest
+> Task :app-saf:lintAnalyzeDebugUnitTest
+> Task :app-compose:lintAnalyzeDebug
+> Task :app-saf:lintAnalyzeDebug
+
+> Task :app-compose:lintReportDebug
+Wrote HTML report to file:///Users/sm4306/StudioProjects/taplinkdemo/app-compose/build/reports/lint-results-debug.html
+
+> Task :app-compose:lintDebug
+
+> Task :app-saf:lintReportDebug
+Wrote HTML report to file:///Users/sm4306/StudioProjects/taplinkdemo/app-saf/build/reports/lint-results-debug.html
+
+> Task :app-saf:lintDebug
+
+BUILD SUCCESSFUL in 1m 5s
+113 actionable tasks: 23 executed, 90 up-to-date

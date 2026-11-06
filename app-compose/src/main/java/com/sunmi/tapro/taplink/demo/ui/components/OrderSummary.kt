@@ -6,16 +6,13 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
@@ -46,11 +43,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.TextFieldValue
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.sunmi.tapro.taplink.demo.model.OrderItem
-import com.sunmi.tapro.taplink.demo.util.AmountFormatter
 import com.sunmi.tapro.taplink.demo.ui.utils.rememberDebouncedClick
+import com.sunmi.tapro.taplink.demo.util.AmountFormatter
 import java.math.BigDecimal
 
 /**
@@ -104,27 +100,16 @@ fun OrderSummary(
         ) {
             if (orderItems.isEmpty()) {
                 Text(
-                    text = "Your order starts here",
+                    text = "Order is empty",
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.onSurface
                 )
-                Spacer(Modifier.height(6.dp))
-                Text("Choose a product to begin checkout.", style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant)
             } else {
-                val count = orderItems.sumOf { it.quantity }
-                Text(
-                    text = if (count == 1) "Current order · 1 item" else "Current order · $count items",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-                // Scrollable order items; the 120dp viewport keeps larger touch targets usable.
+                // The checkout pane owns scrolling, so totals and controls share one scroll surface.
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(max = 120.dp)
-                        .verticalScroll(rememberScrollState())
+
                 ) {
                     orderItems.forEach { orderItem ->
                         OrderItemRow(
@@ -133,8 +118,6 @@ fun OrderSummary(
                         )
                     }
                 }
-                
-                Spacer(modifier = Modifier.height(12.dp))
                 
                 // Subtotal (items only or editable)
                 val itemsSubtotal = subtotalAmount
@@ -234,25 +217,12 @@ private fun OrderItemRow(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        // Quantity
         Text(
-            text = "${orderItem.quantity}x",
+            text = "${orderItem.quantity} × ${orderItem.product.name}",
             style = MaterialTheme.typography.bodyMedium,
-            fontWeight = FontWeight.Bold,
-            modifier = Modifier.width(32.dp)
+            modifier = Modifier.weight(1f).padding(end = 12.dp),
         )
-        
-        // Product name - takes available space
-        Text(
-            text = orderItem.product.name,
-            style = MaterialTheme.typography.bodyMedium,
-            modifier = Modifier
-                .weight(1f)
-                .padding(horizontal = 4.dp),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
-        
+
         // Subtotal
         Text(
             text = AmountFormatter.format(orderItem.calculateSubtotal()),

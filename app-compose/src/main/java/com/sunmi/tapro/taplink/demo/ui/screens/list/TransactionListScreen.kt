@@ -1,6 +1,11 @@
 package com.sunmi.tapro.taplink.demo.ui.screens.list
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.rememberLazyListState
+import com.sunmi.tapro.taplink.demo.ui.components.HistoryWorkspace
+import com.sunmi.tapro.taplink.demo.ui.components.useHistoryTwoPanes
+import com.sunmi.tapro.taplink.demo.ui.utils.retainedHistorySelection
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
@@ -33,10 +38,7 @@ import com.sunmi.tapro.taplink.demo.ui.components.PosDialog
 import com.sunmi.tapro.taplink.demo.util.AmountFormatter
 import com.sunmi.tapro.taplink.demo.ui.screens.detail.TransactionDetailScreen
 import com.sunmi.tapro.taplink.demo.ui.screens.list.components.EmptyState
-import com.sunmi.tapro.taplink.demo.ui.screens.list.table.TransactionListTableScreen
 import com.sunmi.tapro.taplink.demo.ui.utils.rememberDebouncedClick
-import com.sunmi.tapro.taplink.demo.ui.utils.ScreenSize
-import com.sunmi.tapro.taplink.demo.ui.utils.rememberScreenConfig
 import com.sunmi.tapro.taplink.sdk.enums.PrintReceipt
 import com.sunmi.tapro.taplink.sdk.model.common.PaymentCategory
 
@@ -96,49 +98,40 @@ fun TransactionListScreen(
         cloudHistory?.handle(intent)
     }
     var topBarMenuExpanded by remember { mutableStateOf(false) }
-    val screenConfig = rememberScreenConfig()
-    var selectedTransactionId by remember { mutableStateOf<String?>(null) }
+    val split = useHistoryTwoPanes()
+    val listScrollState = rememberLazyListState()
+    var selectedTransactionId by rememberSaveable { mutableStateOf<String?>(null) }
     val displayList = state.getDisplayList()
 
     LaunchedEffect(cloudConnected) { if (!cloudConnected) showBatches = false }
 
-    // In landscape master-detail mode, default to the first transaction and
-    // keep the selection valid when filters/data change.
-    LaunchedEffect(screenConfig.isLandscape, displayList, selectedTransactionId) {
-        if (!screenConfig.isLandscape) return@LaunchedEffect
-
-        val firstTransactionId = displayList
-            .firstOrNull()
-            ?.transactions
-            ?.firstOrNull()
-            ?.transactionRequestId
-
-        val selectedStillExists = selectedTransactionId != null && displayList.any { orderGroup ->
-            orderGroup.transactions.any { it.transactionRequestId == selectedTransactionId }
-        }
-
-        if (!selectedStillExists) {
-            selectedTransactionId = firstTransactionId
+    val activeSelectedId = retainedHistorySelection(selectedTransactionId,
+        displayList.flatMap { order -> order.transactions.map { it.transactionRequestId } })
+    LaunchedEffect(activeSelectedId) { selectedTransactionId = activeSelectedId }
+    fun goBack() {
+        when {
+            showBatches -> {
+                showBatches = false
+                cloudHistory?.handle(CloudHistoryIntent.Select(CloudQueryType.TRANSACTIONS))
+            }
+            activeSelectedId != null -> selectedTransactionId = null
+            else -> viewModel.handleIntent(TransactionListIntent.NavigateBack)
         }
     }
+    BackHandler(enabled = showBatches || activeSelectedId != null, onBack = ::goBack)
 
     Scaffold(
         topBar = {
-            Column(modifier = Modifier.fillMaxWidth()) {
+            if (split || activeSelectedId == null || showBatches) Column(modifier = Modifier.fillMaxWidth()) {
                 TopAppBar(
                     title = { Text(if (showBatches) "Batches" else "Orders") },
                     navigationIcon = {
-                        IconButton(onClick = rememberDebouncedClick {
-                            if (showBatches) {
-                                showBatches = false
-                                cloudHistory?.handle(CloudHistoryIntent.Select(CloudQueryType.TRANSACTIONS))
-                            } else viewModel.handleIntent(TransactionListIntent.NavigateBack)
-                        }) {
+                        IconButton(onClick = rememberDebouncedClick { goBack() }) {
                             Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
                         }
                     },
                     actions = {
-                        if (screenConfig.isLandscape && screenConfig.widthSize != ScreenSize.Compact) {
+                        if (split) {
                             Row(
                                 horizontalArrangement = Arrangement.spacedBy(4.dp),
                                 verticalAlignment = Alignment.CenterVertically
@@ -234,25 +227,13 @@ fun TransactionListScreen(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(padding)
+                .padding(padding).consumeWindowInsets(padding)
         ) {
             @Composable
             fun ListContentColumn() {
                 Column(modifier = Modifier.fillMaxSize()) {
-                    TransactionListControls(
-                        selectedMode = state.connectionModeFilter,
-                        unknownOnly = state.unknownModeOnly,
-                        batchNo = state.cloudBatchFilter,
-                        selectedFilter = state.selectedFilter,
-                        cloudState = historyState?.takeIf { it.request.type == CloudQueryType.TRANSACTIONS },
-                        onMode = { mode, unknown ->
-                            viewModel.handleIntent(TransactionListIntent.SelectMode(mode, unknown))
-                        },
-                        onClearBatch = { viewModel.handleIntent(TransactionListIntent.SelectCloudBatch(null)) },
-                        onFilter = { viewModel.handleIntent(TransactionListIntent.SelectFilter(it)) },
-                        onCloudIntent = ::handleCloudIntent,
-                    )
                     LazyColumn(
+                        state = listScrollState,
                         modifier = Modifier.weight(1f),
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
@@ -266,19 +247,16 @@ fun TransactionListScreen(
                             }
                         }
                         items(displayList, key = { it.orderId }) { orderGroup ->
-                            val isSelected = screenConfig.isLandscape && orderGroup.transactions.any {
+                            val isSelected = orderGroup.transactions.any {
                                 it.transactionRequestId == selectedTransactionId
                             }
                             OrderCard(
                                 orderGroup = orderGroup,
                                 onTransactionClick = { transactionRequestId ->
-                                    if (screenConfig.isLandscape) {
-                                        selectedTransactionId = transactionRequestId
-                                    } else {
-                                        viewModel.handleIntent(TransactionListIntent.NavigateToDetail(transactionRequestId))
-                                    }
+                                    selectedTransactionId = transactionRequestId
                                 },
-                                isSelected = isSelected
+                                isSelected = isSelected,
+                                selectedTransactionId = activeSelectedId,
                             )
                         }
                     }
@@ -292,22 +270,39 @@ fun TransactionListScreen(
                     onCloseBatch = { viewModel.handleIntent(TransactionListIntent.ShowBatchCloseDialog) },
                     operationInProgress = state.isAnyOperationInProgress()
                 )
-            } else if (screenConfig.isLandscape) {
-                TransactionListTableScreen(
-                    selectedTransactionId = selectedTransactionId,
-                    listContent = { ListContentColumn() },
-                    detailContent = { transactionId ->
-                        TransactionDetailScreen(
-                            transactionId = transactionId,
-                            onNavigateBack = { selectedTransactionId = null },
-                            onNavigateToProgress = onNavigateToProgress,
-                            embeddedInMasterDetail = true,
-                            onCloseDetail = { selectedTransactionId = null }
+            } else {
+                Column(Modifier.fillMaxSize()) {
+                    if (split || activeSelectedId == null) {
+                        TransactionListControls(
+                            selectedMode = state.connectionModeFilter,
+                            unknownOnly = state.unknownModeOnly,
+                            batchNo = state.cloudBatchFilter,
+                            selectedFilter = state.selectedFilter,
+                            cloudState = historyState?.takeIf { it.request.type == CloudQueryType.TRANSACTIONS },
+                            onMode = { mode, unknown ->
+                                viewModel.handleIntent(TransactionListIntent.SelectMode(mode, unknown))
+                            },
+                            onClearBatch = { viewModel.handleIntent(TransactionListIntent.SelectCloudBatch(null)) },
+                            onFilter = { viewModel.handleIntent(TransactionListIntent.SelectFilter(it)) },
+                            onCloudIntent = ::handleCloudIntent,
                         )
                     }
-                )
-            } else {
-                ListContentColumn()
+                    Box(Modifier.weight(1f)) {
+                        HistoryWorkspace(
+                            selectedId = activeSelectedId,
+                            listContent = { ListContentColumn() },
+                            detailContent = { transactionId ->
+                                TransactionDetailScreen(
+                                    transactionId = transactionId,
+                                    onNavigateBack = { selectedTransactionId = null },
+                                    onNavigateToProgress = onNavigateToProgress,
+                                    embeddedInMasterDetail = split,
+                                    onCloseDetail = { selectedTransactionId = null },
+                                )
+                            },
+                        )
+                    }
+                }
             }
 
             if (state.queryInProgress) CircularProgressIndicator(Modifier.align(Alignment.Center))

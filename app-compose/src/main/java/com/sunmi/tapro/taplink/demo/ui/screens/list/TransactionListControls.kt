@@ -7,7 +7,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.HorizontalDivider
@@ -46,40 +47,43 @@ internal fun TransactionListControls(
 ) {
     Column(modifier.fillMaxWidth()) {
         BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)) {
-            val compact = maxWidth < 480.dp
-            val stackCloudControls = maxWidth < 280.dp
+            val fontScale = LocalDensity.current.fontScale
+            val inlineCloud = maxWidth >= if (fontScale > 1.3f) 1000.dp else 600.dp
+            val compactCloud = maxWidth < 840.dp || fontScale > 1.3f
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    ModeFilterRow(
-                        selectedMode = selectedMode,
-                        unknownOnly = unknownOnly,
-                        onMode = onMode,
-                        modifier = if (cloudState == null || stackCloudControls) {
-                            Modifier.widthIn(max = 280.dp).fillMaxWidth()
-                        } else Modifier.weight(1f),
-                    )
-                    if (!stackCloudControls) cloudState?.let {
-                        CloudSyncControls(it, onCloudIntent, compact = compact)
+                    QuickFilterChips(selectedFilter, onFilter, Modifier.weight(1f))
+                    if (inlineCloud) cloudState?.let {
+                        CloudSyncControls(it, onCloudIntent, compact = compactCloud)
+                    }
+                    ModeFilterMenu(selectedMode, unknownOnly, onMode)
+                }
+                if (!inlineCloud) cloudState?.let {
+                    CloudSyncControls(it, onCloudIntent, compact = compactCloud,
+                        modifier = Modifier.align(Alignment.End))
+                }
+                if (selectedMode != null || unknownOnly || batchNo != null) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (selectedMode != null || unknownOnly) {
+                        InputChip(
+                            selected = true,
+                            onClick = { onMode(null, false) },
+                            label = { Text(if (unknownOnly) "Unknown mode" else selectedMode?.displayName().orEmpty()) },
+                            trailingIcon = { Icon(Icons.Default.Close, "Clear connection mode filter", Modifier.size(16.dp)) },
+                        )
+                    }
+                    batchNo?.let {
+                        InputChip(
+                            selected = true,
+                            onClick = onClearBatch,
+                            label = { Text("Batch $it", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                            trailingIcon = { Icon(Icons.Default.Close, "Clear batch filter", Modifier.size(16.dp)) },
+                        )
                     }
                 }
-                if (stackCloudControls) cloudState?.let {
-                    CloudSyncControls(it, onCloudIntent, compact = true)
-                }
-                batchNo?.let {
-                    InputChip(
-                        selected = true,
-                        onClick = onClearBatch,
-                        label = { Text("Batch $it", maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                        trailingIcon = {
-                            Icon(Icons.Default.Close, "Clear batch filter", Modifier.size(16.dp))
-                        },
-                    )
-                }
-                QuickFilterChips(selectedFilter, onFilter, modifier = Modifier.fillMaxWidth())
                 cloudState?.error?.let {
                     Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                 }

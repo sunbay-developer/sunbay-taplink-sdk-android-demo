@@ -29,7 +29,6 @@ import com.sunmi.tapro.taplink.demo.ui.screens.detail.components.CardInfoSection
 import com.sunmi.tapro.taplink.demo.ui.screens.detail.components.OperationPanel
 import com.sunmi.tapro.taplink.demo.ui.screens.detail.components.SignatureSection
 import com.sunmi.tapro.taplink.demo.ui.screens.detail.table.TransactionDetailTableScreen
-import com.sunmi.tapro.taplink.demo.ui.utils.rememberScreenConfig
 import com.sunmi.tapro.taplink.demo.ui.utils.rememberDebouncedClick
 import com.sunmi.tapro.taplink.demo.util.AmountFormatter
 import java.text.SimpleDateFormat
@@ -58,7 +57,7 @@ import java.util.*
  * @param transactionId Transaction ID to display
  * @param onNavigateBack Callback to navigate back
  * @param onNavigateToProgress Callback to navigate to progress screen for follow-up operations
- * @param embeddedInMasterDetail When true, renders as a panel (e.g. right side in landscape list) with close instead of back
+ * @param embeddedInMasterDetail When true, renders the detail body with close in its transaction header
  * @param onCloseDetail When embedded, called when user closes the detail panel
  * @param viewModel ViewModel instance (injected via factory)
  */
@@ -71,6 +70,7 @@ fun TransactionDetailScreen(
     embeddedInMasterDetail: Boolean = false,
     onCloseDetail: () -> Unit = {},
     viewModel: TransactionDetailViewModel = viewModel(
+        key = "order-detail-$transactionId",
         factory = TransactionDetailViewModelFactory(
             context = LocalContext.current
         )
@@ -102,13 +102,12 @@ fun TransactionDetailScreen(
             navigationIcon = {
                 IconButton(
                     onClick = rememberDebouncedClick {
-                        if (embeddedInMasterDetail) onCloseDetail()
-                        else viewModel.handleIntent(TransactionDetailIntent.NavigateBack)
+                        viewModel.handleIntent(TransactionDetailIntent.NavigateBack)
                     }
                 ) {
                     Icon(
-                        imageVector = if (embeddedInMasterDetail) Icons.Default.Close else Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = if (embeddedInMasterDetail) "Close" else "Back"
+                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = "Back"
                     )
                 }
             },
@@ -120,12 +119,7 @@ fun TransactionDetailScreen(
     }
 
     if (embeddedInMasterDetail) {
-        Column(modifier = Modifier.fillMaxSize()) {
-            topBar()
-            Box(modifier = Modifier.fillMaxSize()) {
-                TransactionDetailScreenContent(state, viewModel)
-            }
-        }
+        TransactionDetailScreenContent(state, viewModel, onCloseDetail)
     } else {
         Scaffold(topBar = topBar) { paddingValues ->
             Box(
@@ -195,7 +189,8 @@ fun TransactionDetailScreen(
 @Composable
 private fun TransactionDetailScreenContent(
     state: TransactionDetailState,
-    viewModel: TransactionDetailViewModel
+    viewModel: TransactionDetailViewModel,
+    onCloseDetail: (() -> Unit)? = null,
 ) {
     Box(modifier = Modifier.fillMaxSize()) {
         when {
@@ -223,7 +218,16 @@ private fun TransactionDetailScreenContent(
                     onQueryTransaction = {
                         viewModel.handleIntent(TransactionDetailIntent.QueryTransaction)
                     },
-                    viewModel = viewModel
+                    onIntent = viewModel::handleIntent,
+                    onCloseDetail = onCloseDetail,
+                    terminalSelector = {
+                        val transaction = state.transaction
+                        if (transaction.terminalSn != null || DependencyProvider.paymentService === DependencyProvider.taplinkPaymentService) {
+                            FollowUpTerminalSelector(state) { sn ->
+                                viewModel.handleIntent(TransactionDetailIntent.SelectFollowUpTerminal(sn))
+                            }
+                        }
+                    },
                 )
             }
 
@@ -300,27 +304,23 @@ private fun FollowUpTerminalSelector(state: TransactionDetailState, select: (Str
  * Landscape: compact header at top, then two columns in one scroll with divider.
  */
 @Composable
-private fun TransactionDetailContent(
+internal fun TransactionDetailContent(
     state: TransactionDetailState,
     onPerformOperation: (TransactionType) -> Unit,
     onDismissMessage: () -> Unit,
     onQueryTransaction: () -> Unit,
-    viewModel: TransactionDetailViewModel
+    onIntent: (TransactionDetailIntent) -> Unit,
+    terminalSelector: @Composable () -> Unit,
+    onCloseDetail: (() -> Unit)? = null,
 ) {
     val transaction = state.transaction ?: return
-    val screenConfig = rememberScreenConfig()
+    val fontScale = androidx.compose.ui.platform.LocalDensity.current.fontScale
 
-    val terminalSelector: @Composable () -> Unit = {
-        if (transaction.terminalSn != null || DependencyProvider.paymentService === DependencyProvider.taplinkPaymentService) {
-            FollowUpTerminalSelector(state) { sn ->
-                viewModel.handleIntent(TransactionDetailIntent.SelectFollowUpTerminal(sn))
-            }
-        }
-    }
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-        if (screenConfig.isLandscape && maxWidth >= 600.dp) {
+        if (com.sunmi.tapro.taplink.demo.ui.utils.historyUsesTwoPanes(maxWidth.value, fontScale)) {
             TransactionDetailTableScreen(
                 terminalSelector = terminalSelector,
+                onCloseDetail = onCloseDetail,
                 transaction = transaction,
                 orderItems = state.orderItems,
                 isCardInfoExpanded = state.isCardInfoExpanded,
@@ -331,25 +331,26 @@ private fun TransactionDetailContent(
                 isSafOperationInProgress = state.isSafOperationInProgress,
                 labelOverrides = buildTipLabelOverride(transaction),
                 onToggleCardInfo = {
-                    viewModel.handleIntent(TransactionDetailIntent.ToggleCardInfoExpanded)
+                    onIntent(TransactionDetailIntent.ToggleCardInfoExpanded)
                 },
                 onPerformOperation = onPerformOperation,
                 onQueryTransaction = onQueryTransaction,
                 onUploadSaf = {
-                    viewModel.handleIntent(TransactionDetailIntent.UploadSafTransaction)
+                    onIntent(TransactionDetailIntent.UploadSafTransaction)
                 },
                 onVoidSaf = {
-                    viewModel.handleIntent(TransactionDetailIntent.RequestVoidSafTransaction)
+                    onIntent(TransactionDetailIntent.RequestVoidSafTransaction)
                 }
             )
         } else {
+            val compactHeader = maxWidth >= 480.dp && fontScale <= 1.3f
             Column(
                 modifier = Modifier
                     .fillMaxSize()
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                TransactionHeader(transaction = transaction)
+                TransactionHeader(transaction = transaction, compact = compactHeader, onClose = onCloseDetail)
 
                 OrderInfoSection(
                     transaction = transaction,
@@ -364,7 +365,7 @@ private fun TransactionDetailContent(
                 CardInfoSection(
                     transaction = transaction,
                     isExpanded = state.isCardInfoExpanded,
-                    onToggleExpanded = { viewModel.handleIntent(TransactionDetailIntent.ToggleCardInfoExpanded) },
+                    onToggleExpanded = { onIntent(TransactionDetailIntent.ToggleCardInfoExpanded) },
                     modifier = Modifier.padding(horizontal = 16.dp)
                 )
                 SignatureSection(
@@ -389,10 +390,10 @@ private fun TransactionDetailContent(
                         showSafActions = state.canManagePendingSaf(),
                         isSafOperationInProgress = state.isSafOperationInProgress,
                         onUploadSaf = {
-                            viewModel.handleIntent(TransactionDetailIntent.UploadSafTransaction)
+                            onIntent(TransactionDetailIntent.UploadSafTransaction)
                         },
                         onVoidSaf = {
-                            viewModel.handleIntent(TransactionDetailIntent.RequestVoidSafTransaction)
+                            onIntent(TransactionDetailIntent.RequestVoidSafTransaction)
                         },
                         modifier = Modifier.padding(horizontal = 16.dp)
                     )

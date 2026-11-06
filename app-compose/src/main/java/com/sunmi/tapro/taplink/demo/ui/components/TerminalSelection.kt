@@ -35,6 +35,7 @@ internal fun observeTerminals(pollAvailability: Boolean = false): com.sunmi.tapr
 
 @Composable
 fun TerminalSelection(enabled: Boolean = true) {
+    if (androidx.compose.ui.platform.LocalInspectionMode.current) return
     if (ConnectionPreferences.getConnectionMode(DependencyProvider.requireContext()) == ConnectionMode.CLOUD) return
     val state = observeTerminals()
     var expanded by remember { mutableStateOf(false) }
