@@ -55,26 +55,3 @@ fun TerminalSelection(enabled: Boolean = true) {
         }
     }
 }
-
-@Composable
-fun ConnectedDevicesSection() {
-    val state = observeTerminals(pollAvailability = true)
-    val directory = DependencyProvider.terminalDirectory
-    Card(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Connected devices", style = MaterialTheme.typography.titleMedium)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TextButton(onClick = { directory.refresh(manual = true) }) { Text("Refresh") }
-                TextButton(onClick = directory::disconnectAll) { Text("Disconnect all") }
-            }
-            state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-            if (state.terminals.isEmpty()) Text("No registered terminals")
-            state.terminals.forEach { terminal ->
-                Text(terminal.terminalSn, style = MaterialTheme.typography.titleSmall)
-                Text("${terminal.state} / ${terminal.availability} / ${terminal.modes.joinToString()}")
-                Text("Network: ${terminal.networkStatus}")
-                TextButton(onClick = { directory.disconnect(terminal.terminalSn) }) { Text("Disconnect") }
-            }
-        }
-    }
-}

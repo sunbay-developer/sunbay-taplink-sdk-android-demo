@@ -1,0 +1,24 @@
+2026-11-06 - Connected devices UI verification
+
+./gradlew :app-compose:assembleDebug :app-compose:testDebugUnitTest :app-compose:lintDebug :app-saf:assembleDebug :app-saf:testDebugUnitTest :app-saf:lintDebug --offline --console=plain
+Result: BUILD SUCCESSFUL in 3m 7s; 151 actionable tasks: 35 executed, 116 up-to-date.
+
+app-compose: tests=38, failures=0, errors=0, skipped=0
+  Lint: 0 errors, 48 warnings (unchanged count from the pre-change check).
+  ConnectedDevicesSection.kt: no lint findings.
+app-saf: tests=43, failures=0, errors=0, skipped=0
+  Lint: 0 errors, 51 warnings (unchanged count from the pre-change check).
+  ConnectedDevicesSection.kt: no lint findings.
+
+Rendering (temporary Paparazzi 2.0.0-alpha02 configuration):
+./gradlew :app-compose:testDebugUnitTest --tests '*ConnectedDevicesVisualTest*' --offline --console=plain
+  Initial 28 renders: passed in 19s.
+  Final 28 renders after serial emphasis adjustment: passed in 39s.
+./gradlew :app-compose:testDebugUnitTest --tests '*ConnectedDevicesVisualTest*bottom*' --offline --console=plain
+  Additional 2 bottom-of-scroll renders: passed in 22s.
+  Final matrix: 30 inspected configurations. Shared production component also compiles in app-saf.
+
+Temporary Gradle changes restored before build/regression/lint verification.
+Generated render screenshots, contact sheets and Paparazzi report directories deleted after inspection.
+Static code review: directory callbacks/polling unchanged; icon accessibility descriptions and 48dp targets present.
+Device QA pending: actual terminal operations, touch/scroll feedback and TalkBack traversal.

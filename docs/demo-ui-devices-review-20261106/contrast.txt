@@ -1,0 +1,9 @@
+Text contrast against the actual composited status/header surfaces (WCAG relative luminance):
+Light Ready: 5.15:1
+Light Busy / recovering / not ready: 5.85:1
+Light Unknown: 7.78:1
+Light header: 5.46:1
+Dark Ready: 7.44:1
+Dark Busy / recovering / not ready: 7.52:1
+Dark Unknown: 7.53:1
+Dark header: 8.50:1

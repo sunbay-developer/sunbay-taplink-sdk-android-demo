@@ -1,6 +1,6 @@
 # taplinkdemoui — TapLink Demo UI Standard
 
-Version: 1.6 · 2026-11-06 · Scope: `app-compose` and `app-saf`
+Version: 1.7 · 2026-11-06 · Scope: `app-compose` and `app-saf`
 
 ## Intent and authority
 
@@ -58,6 +58,14 @@ Follow [Demo interaction flows](demo-interaction-flow.md) for the separate Compo
 - Rotate / resize without triggering payment. Preserve the current draft and split state, with a visible explicit next action.
 - Keep settlement and review primary actions outside scrolling content. Constrain split rows and detail content to their actual pane. SAF wide payment retains its order-summary pane while progress replaces the options pane. Both demos reuse the same amount, stage symbol, terminal instruction and loading presentation; short landscape uses a compact progress body. Each app retains its existing cancellation and result-query rules.
 - Repeated-tap protection must not discard a different action, Back, or a payment-result transition.
+
+## Connected devices in settings
+
+- Share the same device section across both demos. Use a quiet outlined list with a warm header; put the serial number first, with transport and connection state beneath it.
+- Show availability as a compact semantic badge and terminal Internet status as a separate text/icon pair. Preserve `Unknown`, `Not ready` and `Recovering`; a connected transport does not establish readiness or Internet access. Humanize SDK enum labels without changing their meaning.
+- Keep Refresh in the header, Disconnect beside its device, and Disconnect all in the header overflow. Preserve the bulk action for legacy connections even when the registered-device list is empty. Icon controls require descriptive accessibility labels and 48 dp targets.
+- Wide rows align identity, status and actions. Narrow panes and large fonts stack status below identity and wrap long serials. Use the settings page's existing scroll container; avoid nested scrolling and fixed row heights.
+- Keep lifecycle polling, snapshot errors and all connection operations in the existing directory. Status refreshes should not animate or reorder the interface gratuitously.
 
 ## Eight-dimension acceptance checklist
 
