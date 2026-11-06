@@ -1,6 +1,6 @@
 # taplinkdemoui — TapLink Demo UI Standard
 
-Version: 1.5 · 2026-11-06 · Scope: `app-compose` and `app-saf`
+Version: 1.6 · 2026-11-06 · Scope: `app-compose` and `app-saf`
 
 ## Intent and authority
 
@@ -54,7 +54,7 @@ Follow [Demo interaction flows](demo-interaction-flow.md) for the separate Compo
 
 - Keep connection-mode filtering in a secondary menu. Show the active mode only when it filters the list. Embedded master/detail content starts with transaction information; omit repeated page titles. Compose places Close in its transaction summary; SAF has no embedded Close action.
 - Choose list/detail panes from available width and font scale. Short landscape screens use a single history pane; a landscape flag alone is insufficient.
-- On first entry into a two-pane history, select the first visible order once data arrives. Keep the selected ID and list scroll position through layout changes; refresh must not steal a manual selection. Explicitly closing a detail remains closed until another selection. SAF embedded detail shows content directly, without a Payment Result heading or Close button; wide-history Back leaves the page.
+- On first entry into a two-pane history, select the first visible order once data arrives. Keep the selected ID and list scroll position through layout changes; refresh must not steal a manual selection. Explicitly closing a detail remains closed until another selection. The history page Back button and system Back return directly home in both demos when the list is visible, even with a selected detail. Compose Close clears only the embedded detail. Compact full-screen detail Back returns to the list. SAF embedded detail shows content directly, without a Payment Result heading or Close button.
 - Rotate / resize without triggering payment. Preserve the current draft and split state, with a visible explicit next action.
 - Keep settlement and review primary actions outside scrolling content. Constrain split rows and detail content to their actual pane. SAF wide payment retains its order-summary pane while progress replaces the options pane. Both demos reuse the same amount, stage symbol, terminal instruction and loading presentation; short landscape uses a compact progress body. Each app retains its existing cancellation and result-query rules.
 - Repeated-tap protection must not discard a different action, Back, or a payment-result transition.

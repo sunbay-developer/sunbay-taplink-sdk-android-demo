@@ -118,7 +118,8 @@ fun TransactionListScreen(
                 showBatches = false
                 cloudHistory?.handle(CloudHistoryIntent.Select(CloudQueryType.TRANSACTIONS))
             }
-            activeSelectedId != null -> selection = resolvedSelection.close()
+            // Only a full-screen detail consumes Back; the two-pane list returns home.
+            activeSelectedId != null && !split -> selection = resolvedSelection.close()
             else -> viewModel.handleIntent(TransactionListIntent.NavigateBack)
         }
     }

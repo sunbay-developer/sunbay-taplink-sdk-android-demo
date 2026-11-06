@@ -26,9 +26,10 @@ Date: 2026-11-06 · Applies to `app-compose` and `app-saf` · Companion to [tapl
 | Available width | Layout | Forward and back behavior |
 |---|---|---|
 | Below 840 dp, including 640 × 360 and 800 × 480 landscape | Full-width list, then full-width detail | Tap a transaction to inspect it. Back returns to the list at its retained scroll position. A further Back returns to the previous screen. |
-| At least 840 dp; at least 1000 dp when font scale exceeds 1.3 | List and detail side by side | First entry selects the first visible order after data arrives. Tapping another row changes detail. Compose Close / Back clears detail; another Back leaves history. SAF displays detail without a heading or Close button; Back leaves history. |
+| At least 840 dp; at least 1000 dp when font scale exceeds 1.3 | List and detail side by side | First entry selects the first visible order after data arrives. Tapping another row changes detail. The history page Back button and system Back return directly home in both demos, including when an order is selected. Compose Close clears only the detail. SAF displays detail without a heading or Close button. |
 | Resized / rotated with a selection | The same transaction, adapted to one or two panes | Selection does not depend on orientation. Clear / filtering away the selected item closes it without automatically selecting another row. |
 
+- History page navigation and detail closure are separate actions. Selecting a row or automatically selecting the first order must not consume the history page Back action. Compact full-screen detail Back continues returning to the list; the cloud Batches subpage continues returning to transactions.
 - The list pane is 38% of the available width, bounded to 340–420 dp (up to 460 dp for large text). Its width stays stable while opening or closing detail.
 - Main-demo status filters lead the workspace toolbar; cloud synchronization sits at the trailing edge. Connection mode is a secondary overflow menu, with a removable chip only when an explicit mode filter is active.
 - Rows emphasize order identity, amount and status. Connection mode, time and SAF state remain available. SAF omits item previews in the two-pane list because the selected detail provides them.
@@ -48,3 +49,12 @@ Date: 2026-11-06 · Applies to `app-compose` and `app-saf` · Companion to [tapl
 Regression cases cover initial history selection after delayed loading, selection retained across refresh/rotation, product cents validation and persistence serialization, shared terminal-stage mapping, rapid return after opening a screen, a different destination during the same interval, duplicate taps, re-opening after Back, explicit detail closure, reordered data, deleted/filtered selections and width/font breakpoints.
 
 Visual evidence and exact build results are in [the interaction review](demo-ui-flow-review-20261106.md) and [the SAF/Compose alignment review](demo-ui-alignment-review-20261106.md). Device rotation, hardware Back, IME behavior, motion timing and connected-terminal payment transitions remain part of the on-device acceptance pass.
+
+
+### History Back correction — 2026-11-06
+
+The Compose list previously consumed Back whenever a transaction was selected, including the automatically selected first order in a two-pane layout. Detail closure now applies only when the detail occupies the single pane. A two-pane history Back reaches the existing `ToMain` navigation event; the app bar and system Back share that handler. SAF already uses the same width-sensitive rule.
+
+Source-traced acceptance cases: selected or unselected wide history returns home; compact full-screen detail returns to its list; explicit Compose Close clears the detail; the cloud Batches subpage returns to transactions. This callback-only correction changes no rendered layout or colors, so no new screenshots were generated.
+
+Validation: `:app-compose:assembleDebug :app-compose:testDebugUnitTest :app-saf:assembleDebug :app-saf:testDebugUnitTest --offline --console=plain` passed in 8 s (38 Compose + 43 SAF tests, zero failures/errors/skips). `:app-compose:lintDebug :app-saf:lintDebug --offline --console=plain` passed in 44 s (zero errors; 48 Compose / 51 SAF warnings). `git diff --check` passed. Device Back-button interaction was not exercised in this pass.
