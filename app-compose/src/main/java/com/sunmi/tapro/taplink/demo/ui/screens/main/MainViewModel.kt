@@ -5,6 +5,7 @@ import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.sunmi.tapro.taplink.demo.di.DependencyProvider
+import com.sunmi.tapro.taplink.demo.model.ConnectionMode
 import com.sunmi.tapro.taplink.demo.model.Message
 import com.sunmi.tapro.taplink.demo.model.MessageAction
 import com.sunmi.tapro.taplink.demo.model.MessageType
@@ -252,26 +253,34 @@ class MainViewModel(
 
     private fun refreshSafOfflineMode() {
         val generation = safModeGeneration.incrementAndGet()
-        if (_state.value.connectionStatus !is ConnectionState.Connected) {
+        val connection = _state.value.connectionStatus as? ConnectionState.Connected
+        if (connection == null || connection.mode == ConnectionMode.CLOUD) {
             _state.update { it.copy(safOfflineModeEnabled = null) }
             return
         }
-        paymentService.getOfflineMode(object : SafCallback<Boolean> {
-            override fun onSuccess(result: Boolean) {
-                if (safModeGeneration.get() == generation &&
-                    _state.value.connectionStatus is ConnectionState.Connected
-                ) {
-                    _state.update { it.copy(safOfflineModeEnabled = result) }
+        DependencyProvider.safResultCoordinator.feature.refresh(
+            connectionManager.connectionGeneration to connection,
+            callback = object : SafCallback<Boolean> {
+                override fun onSuccess(result: Boolean) {
+                    viewModelScope.launch {
+                        if (safModeGeneration.get() == generation &&
+                            _state.value.connectionStatus is ConnectionState.Connected
+                        ) {
+                            _state.update { it.copy(safOfflineModeEnabled = result) }
+                        }
+                    }
                 }
-            }
 
-            override fun onFailure(error: SafOperationError) {
-                if (safModeGeneration.get() == generation) {
-                    Log.w(TAG, "Unable to refresh SAF offline mode: ${error.code} ${error.message}")
-                    _state.update { it.copy(safOfflineModeEnabled = null) }
+                override fun onFailure(error: SafOperationError) {
+                    viewModelScope.launch {
+                        if (safModeGeneration.get() == generation) {
+                            Log.w(TAG, "Unable to refresh SAF offline mode: ${error.code} ${error.message}")
+                            _state.update { it.copy(safOfflineModeEnabled = null) }
+                        }
+                    }
                 }
-            }
-        })
+            },
+        )
     }
 
     private fun clearSafOfflineMode() {

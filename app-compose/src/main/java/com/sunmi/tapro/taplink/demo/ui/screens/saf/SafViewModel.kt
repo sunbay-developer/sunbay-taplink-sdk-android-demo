@@ -109,16 +109,42 @@ class SafViewModel(
 
     private fun refresh() {
         val generation = refreshGeneration.incrementAndGet()
-        val remaining = AtomicInteger(5)
+        _state.update { it.copy(isLoading = true) }
+        val manager = DependencyProvider.connectionManager
+        safResultCoordinator.feature.refresh(
+            manager.connectionGeneration to manager.connectionState.value,
+            force = true,
+            callback = callback(
+                onSuccess = { enabled ->
+                    if (refreshGeneration.get() != generation) return@callback
+                    _state.update { it.copy(offlineModeEnabled = enabled) }
+                    if (enabled) {
+                        refreshSafData(generation)
+                    } else {
+                        taskPollingJob?.cancel()
+                        taskGeneration.invalidate()
+                        _state.update { it.copy(isLoading = false, isAutoPollingTask = false) }
+                    }
+                },
+                onFailure = { error ->
+                    if (refreshGeneration.get() == generation) {
+                        taskPollingJob?.cancel()
+                        taskGeneration.invalidate()
+                        _state.update { it.copy(offlineModeEnabled = false, isAutoPollingTask = false) }
+                        showError(error)
+                    }
+                },
+            ),
+        )
+    }
+
+    private fun refreshSafData(generation: Int) {
+        val remaining = AtomicInteger(4)
         val completeRequest = {
             if (refreshGeneration.get() == generation && remaining.decrementAndGet() == 0) {
                 _state.update { it.copy(isLoading = false) }
             }
         }
-        _state.update { it.copy(isLoading = true) }
-        paymentService.getOfflineMode(refreshCallback(generation, completeRequest) { value ->
-            _state.update { it.copy(offlineModeEnabled = value) }
-        })
         val terminalSn = paymentService.getDefaultTerminalSn()
         paymentService.getConnectedTerminals({ terminals ->
             if (refreshGeneration.get() == generation) {
@@ -180,15 +206,26 @@ class SafViewModel(
         }
 
     private fun setOfflineMode(enabled: Boolean) {
+        val manager = DependencyProvider.connectionManager
+        val session = manager.connectionGeneration to manager.connectionState.value
         _state.update { it.copy(isLoading = true) }
         paymentService.setOfflineMode(enabled, callback { value ->
+            if (session != (manager.connectionGeneration to manager.connectionState.value)) return@callback
+            refreshGeneration.incrementAndGet()
+            safResultCoordinator.feature.updateEnabled(value)
+            if (!value) {
+                taskPollingJob?.cancel()
+                taskGeneration.invalidate()
+            }
             _state.update {
                 it.copy(
                     offlineModeEnabled = value,
                     isLoading = false,
+                    isAutoPollingTask = if (value) it.isAutoPollingTask else false,
                     message = successMessage("Offline mode updated")
                 )
             }
+            if (value) refresh()
         })
     }
 
@@ -450,13 +487,17 @@ class SafViewModel(
     ): SafCallback<T> =
         object : SafCallback<T> {
             override fun onSuccess(result: T) {
-                onSuccess(result)
-                onComplete()
+                viewModelScope.launch {
+                    onSuccess(result)
+                    onComplete()
+                }
             }
 
             override fun onFailure(error: SafOperationError) {
-                onFailure(error)
-                onComplete()
+                viewModelScope.launch {
+                    onFailure(error)
+                    onComplete()
+                }
             }
         }
 

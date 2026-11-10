@@ -100,7 +100,7 @@ class TerminalDirectory(
         refresh()
     }
 
-    // An empty registry includes legacy App-to-App/Cable connections. The SDK owns that default route.
+    // An empty registry includes legacy LAN/App-to-App/Cable connections. The SDK owns that default route.
     fun targetForNewTransaction(): String? = state.value.selectedSn
 
     fun beginCheckout() {

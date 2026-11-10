@@ -11,6 +11,7 @@ import com.sunmi.tapro.taplink.demo.model.MessageAction
 import com.sunmi.tapro.taplink.demo.model.MessageType
 import com.sunmi.tapro.taplink.demo.service.ConnectionManager
 import com.sunmi.tapro.taplink.demo.service.ConnectionState
+import com.sunmi.tapro.taplink.demo.repository.lanStatus
 import com.sunmi.tapro.taplink.demo.service.LocalSaleTipPreferences
 import com.sunmi.tapro.taplink.demo.service.TaplinkPaymentService
 import com.sunmi.tapro.taplink.demo.service.TerminalInfo
@@ -120,6 +121,8 @@ class SettingsViewModel(
                 updateSignatureThresholdEnabled(intent.enabled)
             is SettingsIntent.UpdateSignatureThreshold ->
                 updateSignatureThreshold(intent.threshold)
+            is SettingsIntent.UpdateSignatureSkipOption ->
+                updateSignatureSkipOption(intent.option)
             is SettingsIntent.UpdateSecondaryDisplayAdEnabled ->
                 updateSecondaryDisplayAdEnabled(intent.enabled)
             is SettingsIntent.UpdateSdkAppId -> updateSdkAppId(intent.appId)
@@ -180,7 +183,13 @@ class SettingsViewModel(
             is SettingsIntent.DisconnectEndpoint -> {
                 val key = intent.endpoint.normalized()
                 try {
-                    DependencyProvider.terminalDirectory.disconnectEndpoint(key)
+                    val directory = DependencyProvider.terminalDirectory
+                    if (directory.state.value.lanStatus(key, connectionManager.connectionState.value).connectedWithoutDetails) {
+                        // The public SDK can release an unidentified legacy connection through disconnect-all.
+                        connectionManager.disconnect()
+                    } else {
+                        directory.disconnectEndpoint(key)
+                    }
                     _state.update { it.copy(endpointErrors = it.endpointErrors - key) }
                 } catch (e: Exception) {
                     _state.update { it.copy(endpointErrors = it.endpointErrors + (key to (e.message ?: "Disconnect failed"))) }
@@ -249,6 +258,7 @@ class SettingsViewModel(
                 val savedSignatureThresholdEnabled =
                     ConnectionPreferences.isSignatureThresholdEnabled(context)
                 val savedSignatureThreshold = ConnectionPreferences.getSignatureThreshold(context)
+                val savedSignatureSkipOption = ConnectionPreferences.getSignatureSkipOption(context)
                 val savedSecondaryDisplayAdEnabled =
                     ConnectionPreferences.isSecondaryDisplayAdEnabled(context)
                 // Sync to payment service (from :service module)
@@ -315,6 +325,7 @@ class SettingsViewModel(
                         signatureMode = savedSignatureMode,
                         signatureThresholdEnabled = savedSignatureThresholdEnabled,
                         signatureThreshold = savedSignatureThreshold,
+                        signatureSkipOption = savedSignatureSkipOption,
                         secondaryDisplayAdEnabled = savedSecondaryDisplayAdEnabled,
                         cloudApiKey = cloudConfig.apiKey,
                         cloudBaseUrl = cloudConfig.baseUrl,
@@ -510,6 +521,11 @@ class SettingsViewModel(
             getApplication<Application>(),
             enabled
         )
+    }
+
+    private fun updateSignatureSkipOption(option: SignatureSkipOption) {
+        _state.update { it.copy(signatureSkipOption = option) }
+        ConnectionPreferences.saveSignatureSkipOption(getApplication<Application>(), option)
     }
 
     private fun updateSignatureThreshold(threshold: String) {
@@ -1147,7 +1163,8 @@ class SettingsViewModel(
                     try {
                         for (item in endpoints) {
                             val endpoint = item.normalized()
-                            if (directory.state.value.terminalAt(endpoint)?.state == "CONNECTED" && directory.state.value.error == null) continue
+                            if (directory.state.value.lanStatus(endpoint, connectionManager.connectionState.value).isConnected &&
+                                directory.state.value.error == null) continue
                             _state.update { it.copy(connectingEndpoint = endpoint, endpointErrors = it.endpointErrors - endpoint) }
                             val result = connectionManager.connectLanHost(endpoint.ip, endpoint.port.toInt())
                             val failure = when (result) {

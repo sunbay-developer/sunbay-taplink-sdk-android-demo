@@ -3,6 +3,7 @@ package com.sunmi.tapro.taplink.demo
 import android.app.Application
 import android.util.Log
 import com.sunmi.tapro.taplink.demo.di.DependencyProvider
+import com.sunmi.tapro.taplink.demo.model.ConnectionMode
 import com.sunmi.tapro.taplink.demo.service.ConnectionState
 import com.sunmi.tapro.taplink.demo.util.ConnectionPreferences
 import com.sunmi.tapro.taplink.demo.util.TaplinkSdkInitializer
@@ -161,9 +162,7 @@ class TaplinkDemoApplication : Application() {
             // This will use saved preferences to determine connection mode and parameters
             connectionManager.connect()
 
-            // Register immediately after connect() has initialized the SDK. Waiting for the
-            // Connected state leaves a race where Tapro can auto-upload SAF records first.
-            initializeSafResultSync()
+            // SAF synchronization starts after the connected terminal confirms SAF is enabled.
             
             Log.d(TAG, "Connection initiated - state will be updated via StateFlow")
             
@@ -175,10 +174,12 @@ class TaplinkDemoApplication : Application() {
         }
     }
 
-    private fun initializeSafResultSync() {
+    private fun initializeSafResultSync(state: ConnectionState.Connected) {
         try {
-            DependencyProvider.safResultCoordinator.start()
-            Log.d(TAG, "SAF result synchronization initialized")
+            if (state.mode == ConnectionMode.CLOUD) return
+            DependencyProvider.safResultCoordinator.feature.refresh(
+                DependencyProvider.connectionManager.connectionGeneration to state
+            )
         } catch (e: Exception) {
             Log.e(TAG, "Failed to initialize SAF result synchronization", e)
         }
@@ -203,6 +204,11 @@ class TaplinkDemoApplication : Application() {
             // Observe connection state changes in application scope
             applicationScope.launch {
                 connectionManager.connectionState.collect { state ->
+                    if (state !is ConnectionState.Connected ||
+                        state.mode == ConnectionMode.CLOUD
+                    ) {
+                        DependencyProvider.safResultCoordinator.feature.stop()
+                    }
                     when (state) {
                         is ConnectionState.Disconnected -> {
                             Log.d(TAG, "=== Global Connection State: DISCONNECTED ===")
@@ -215,7 +221,7 @@ class TaplinkDemoApplication : Application() {
                             Log.d(TAG, "Mode: ${state.mode}")
                             Log.d(TAG, "Device ID: ${state.deviceId}")
                             Log.d(TAG, "Version: ${state.version}")
-                            initializeSafResultSync()
+                            initializeSafResultSync(state)
                         }
                         is ConnectionState.Error -> {
                             Log.e(TAG, "=== Global Connection State: ERROR ===")

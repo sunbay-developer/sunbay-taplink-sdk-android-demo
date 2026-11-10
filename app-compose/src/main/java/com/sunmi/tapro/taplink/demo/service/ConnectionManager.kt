@@ -166,6 +166,9 @@ class ConnectionManager(
 
                 // Create connection config based on mode
                 val config = createConnectionConfig(mode, lanEndpoint)
+                val connectedEndpoint = if (config.connectionMode == com.sunmi.tapro.taplink.sdk.enums.ConnectionMode.LAN) {
+                    config.host?.let { host -> config.port?.let { port -> LanEndpoint(host, port.toString()).normalized() } }
+                } else null
 
                 paymentService.connect(config, object : ConnectionListener {
                     override fun onConnected(deviceId: String, taproVersion: String) {
@@ -175,12 +178,7 @@ class ConnectionManager(
                             return
                         }
                         val directory = com.sunmi.tapro.taplink.demo.di.DependencyProvider.terminalDirectory
-                        val host = config.host
-                        val port = config.port
-                        if (host != null && port != null && (mode == ConnectionMode.LAN ||
-                                mode == ConnectionMode.CROSS_DEVICE && config.crossDeviceStrategy == CrossDeviceStrategy.LAN)) {
-                            directory.bind(LanEndpoint(host, port.toString()), deviceId)
-                        }
+                        connectedEndpoint?.let { directory.bind(it, deviceId) }
                         Log.d(TAG, "Connected successfully - Device: $deviceId, Version: $taproVersion")
                         // 仅在 Settings 开启副屏时请求播放器就绪。
                         if (ConnectionPreferences.isSecondaryDisplayAdEnabled(context)) {
@@ -189,7 +187,8 @@ class ConnectionManager(
                         publish(ConnectionState.Connected(
                             mode = mode,
                             deviceId = deviceId,
-                            version = taproVersion
+                            version = taproVersion,
+                            lanEndpoint = connectedEndpoint
                         ))
                     }
                     
@@ -486,7 +485,9 @@ class ConnectionManager(
      * For Cloud mode, shuts down CloudHttpClient without touching Taplink SDK.
      */
     fun disconnect() {
-        scope.launch {
+        scope.launch(Dispatchers.Main.immediate) {
+            // A queued onConnected from this session must not restore a manually closed link.
+            connectionGeneration++
             try {
                 Log.d(TAG, "Disconnecting...")
                 val paymentService = paymentServiceProvider(context)
@@ -495,6 +496,7 @@ class ConnectionManager(
                     paymentService.shutdown()
                 } else {
                     paymentService.disconnect()
+                    com.sunmi.tapro.taplink.demo.di.DependencyProvider.terminalDirectory.refresh()
                 }
                 _connectionState.value = ConnectionState.Disconnected
                 currentMode = null
@@ -791,7 +793,9 @@ sealed class ConnectionState {
     data class Connected(
         val mode: ConnectionMode,
         val deviceId: String,
-        val version: String
+        val version: String,
+        /** Actual connected address, independent of editable settings and terminal identity. */
+        val lanEndpoint: LanEndpoint? = null
     ) : ConnectionState()
     
     /**

@@ -74,7 +74,8 @@ class SafTransactionDetailViewModel(
                 }
             }
         }
-        if (_state.value.transaction == null &&
+        if (SafDependencies.safResultCoordinator.feature.isEnabled &&
+            _state.value.transaction == null &&
             (_state.value.restaurantOrder?.offlineApproved == true ||
                 _state.value.restaurantOrder?.safStatus != null)
         ) {

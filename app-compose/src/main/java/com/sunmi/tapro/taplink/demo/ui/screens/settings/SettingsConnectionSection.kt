@@ -24,6 +24,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.Role
@@ -35,6 +36,10 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import com.sunmi.tapro.taplink.demo.model.ConnectionMode
+import com.sunmi.tapro.taplink.demo.di.DependencyProvider
+import com.sunmi.tapro.taplink.demo.repository.lanStatus
+import com.sunmi.tapro.taplink.demo.repository.TerminalDirectoryState
+import com.sunmi.tapro.taplink.demo.service.ConnectionState
 import com.sunmi.tapro.taplink.demo.ui.utils.rememberDebouncedClick
 import com.sunmi.tapro.taplink.demo.util.CloudPreferences
 import com.sunmi.tapro.taplink.demo.util.ConnectionPreferences
@@ -393,6 +398,17 @@ fun CableConfiguration(
 private fun LanAddressList(state: SettingsState, onIntent: (SettingsIntent) -> Unit) {
     // ConnectedDevicesSection polls the same directory while this screen is visible.
     val directory by com.sunmi.tapro.taplink.demo.di.DependencyProvider.terminalDirectory.state.collectAsStateWithLifecycle()
+    val connection by DependencyProvider.connectionManager.connectionState.collectAsStateWithLifecycle()
+    LanAddressListContent(state, directory, connection, onIntent)
+}
+
+@Composable
+internal fun LanAddressListContent(
+    state: SettingsState,
+    directory: TerminalDirectoryState,
+    connection: ConnectionState,
+    onIntent: (SettingsIntent) -> Unit
+) {
     val rows = state.lanEndpoints()
     fun update(index: Int, endpoint: LanEndpoint) {
         if (index == 0) {
@@ -411,29 +427,49 @@ private fun LanAddressList(state: SettingsState, onIntent: (SettingsIntent) -> U
         Text("Use the same LAN as the payment terminal.", style = MaterialTheme.typography.bodySmall)
         rows.forEachIndexed { index, endpoint ->
             val key = endpoint.normalized()
-            val terminal = directory.terminalAt(endpoint)
-            val editable = terminal == null && !state.isTesting
+            val endpointStatus = directory.lanStatus(endpoint, connection)
+            val terminal = endpointStatus.terminal
+            val editable = !endpointStatus.hasConnection && !state.isTesting
             Column {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically) {
+                val ipField: @Composable (Modifier) -> Unit = { modifier ->
                     OutlinedTextField(value = endpoint.ip, onValueChange = { update(index, endpoint.copy(ip = it.trim())) },
-                        label = { Text("IP address") }, singleLine = true, enabled = editable,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1.7f))
+                        label = { Text("IP address") }, singleLine = true, readOnly = !editable, enabled = !state.isTesting,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = modifier)
+                }
+                val portField: @Composable (Modifier) -> Unit = { modifier ->
                     OutlinedTextField(value = endpoint.port, onValueChange = { update(index, endpoint.copy(port = it)) },
-                        label = { Text("Port") }, singleLine = true, enabled = editable,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f))
+                        label = { Text("Port") }, singleLine = true, readOnly = !editable, enabled = !state.isTesting,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = modifier)
+                }
+                val removeButton: @Composable () -> Unit = {
                     if (index > 0) {
                         IconButton(enabled = editable, onClick = {
                             onIntent(SettingsIntent.UpdateAdditionalEndpoints(state.additionalEndpoints.filterIndexed { i, _ -> i != index - 1 }))
                         }) { Icon(Icons.Default.Close, contentDescription = "Remove terminal ${index + 1}") }
+                    }
+                }
+                BoxWithConstraints(Modifier.fillMaxWidth()) {
+                    if (maxWidth / LocalDensity.current.fontScale < 400.dp) {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            ipField(Modifier.fillMaxWidth())
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                portField(Modifier.weight(1f))
+                                removeButton()
+                            }
+                        }
                     } else {
-                        Spacer(Modifier.width(48.dp))
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            ipField(Modifier.weight(1.7f))
+                            portField(Modifier.weight(1f))
+                            removeButton()
+                        }
                     }
                 }
                 val status = when {
                     state.connectingEndpoint == key -> "Connecting…"
                     directory.error != null -> "Status unavailable: ${directory.error}"
                     terminal != null -> "${terminal.state} · ${terminal.availability} · ${terminal.modes.joinToString()}"
+                    endpointStatus.connectedWithoutDetails -> "Connected"
                     else -> "Disconnected"
                 }
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -444,9 +480,9 @@ private fun LanAddressList(state: SettingsState, onIntent: (SettingsIntent) -> U
                             color = MaterialTheme.colorScheme.error) }
                         directory.endpointSerials[key]?.let { Text("SN: $it", style = MaterialTheme.typography.bodySmall) }
                     }
-                    if (terminal != null) {
+                    if (endpointStatus.hasConnection) {
                         TextButton(enabled = !state.isTesting, onClick = { onIntent(SettingsIntent.DisconnectEndpoint(endpoint)) }) {
-                            Text("Disconnect")
+                            Text(if (endpointStatus.connectedWithoutDetails) "Disconnect all" else "Disconnect")
                         }
                     } else {
                         TextButton(enabled = !state.isTesting && state.isValidIpAddress(endpoint.ip) && endpoint.isValidPort(),

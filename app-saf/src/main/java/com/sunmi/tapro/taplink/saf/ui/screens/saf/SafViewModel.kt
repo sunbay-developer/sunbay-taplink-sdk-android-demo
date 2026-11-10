@@ -4,6 +4,7 @@ import com.sunmi.tapro.taplink.demo.service.networkStatusFor
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.sunmi.tapro.taplink.demo.di.DependencyProvider
 import com.sunmi.tapro.taplink.demo.service.PaymentService
 import com.sunmi.tapro.taplink.demo.service.PaymentCallback
 import com.sunmi.tapro.taplink.demo.service.PaymentResult
@@ -74,7 +75,6 @@ class SafViewModel(
                 refresh()
             }
         }
-        _state.update { it.copy(isRegistered = true) }
         refresh()
     }
 
@@ -103,16 +103,22 @@ class SafViewModel(
     private fun refresh() {
         val generation = refreshGeneration.incrementAndGet()
         _state.update { it.copy(isLoading = true) }
-        paymentService.getOfflineMode(
-            callback(
+        val manager = DependencyProvider.connectionManager
+        safResultCoordinator.feature.refresh(
+            manager.connectionGeneration to manager.connectionState.value,
+            force = true,
+            callback = callback(
                 onSuccess = { enabled ->
                     if (refreshGeneration.get() != generation) return@callback
-                    _state.update { it.copy(offlineModeEnabled = enabled) }
-                    safResultCoordinator.start()
-                    refreshSafData(generation)
+                    _state.update { it.copy(offlineModeEnabled = enabled, isRegistered = enabled) }
+                    if (enabled) refreshSafData(generation)
+                    else _state.update { it.copy(isLoading = false, isRegistered = false) }
                 },
                 onFailure = { error ->
-                    if (refreshGeneration.get() == generation) showError(error)
+                    if (refreshGeneration.get() == generation) {
+                        _state.update { it.copy(offlineModeEnabled = false, isRegistered = false) }
+                        showError(error)
+                    }
                 },
             )
         )
@@ -190,19 +196,24 @@ class SafViewModel(
     }
 
     private fun applyOfflineMode(enabled: Boolean) {
+        val manager = DependencyProvider.connectionManager
+        val session = manager.connectionGeneration to manager.connectionState.value
         _state.update { it.copy(isLoading = true) }
         paymentService.setOfflineMode(enabled, callback { value ->
+            if (session != (manager.connectionGeneration to manager.connectionState.value)) return@callback
+            refreshGeneration.incrementAndGet()
+            safResultCoordinator.feature.updateEnabled(value)
             _state.update {
                 it.copy(
                     offlineModeEnabled = value,
+                    isRegistered = value,
                     isLoading = false,
                     message = successMessage(
                         if (value) "SAF mode enabled" else "SAF mode disabled"
                     )
                 )
             }
-            safResultCoordinator.start()
-            refresh()
+            if (value) refresh()
         })
     }
 
@@ -506,13 +517,17 @@ class SafViewModel(
     ): SafCallback<T> =
         object : SafCallback<T> {
             override fun onSuccess(result: T) {
-                onSuccess(result)
-                onComplete()
+                viewModelScope.launch {
+                    onSuccess(result)
+                    onComplete()
+                }
             }
 
             override fun onFailure(error: SafOperationError) {
-                onFailure(error)
-                onComplete()
+                viewModelScope.launch {
+                    onFailure(error)
+                    onComplete()
+                }
             }
         }
 

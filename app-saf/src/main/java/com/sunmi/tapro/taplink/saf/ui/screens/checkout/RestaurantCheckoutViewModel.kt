@@ -138,7 +138,7 @@ class RestaurantCheckoutViewModel(
                 _state.update { it.copy(taxInput = intent.value.take(MAX_AMOUNT_LENGTH)) }
             is RestaurantCheckoutIntent.SetSaleMode ->
                 _state.update { it.copy(saleMode = intent.value) }
-            RestaurantCheckoutIntent.RefreshTerminalState -> refreshTerminalState()
+            RestaurantCheckoutIntent.RefreshTerminalState -> refreshTerminalState(force = true)
             RestaurantCheckoutIntent.SubmitPayment -> submitPayment()
             RestaurantCheckoutIntent.RequestAbort -> {
                 if (_state.value.paymentProgress?.canAbort == true) {
@@ -203,37 +203,40 @@ class RestaurantCheckoutViewModel(
         }
     }
 
-    private fun refreshTerminalState() {
+    private fun refreshTerminalState(force: Boolean = false) {
         if (_state.value.connectionState !is ConnectionState.Connected) return
         val generation = terminalStateGeneration.incrementAndGet()
         _state.update { it.copy(isLoadingTerminalState = true) }
-        paymentService.getOfflineMode(object : SafCallback<Boolean> {
-            override fun onSuccess(result: Boolean) {
-                viewModelScope.launch {
-                    if (terminalStateGeneration.get() != generation) return@launch
-                    _state.update {
-                        it.copy(
-                            terminalOfflineModeEnabled = result,
-                            networkStatus = if (result) it.networkStatus else "UNKNOWN",
-                        )
-                    }
-                    safResultCoordinator.start()
-                    if (result) {
-                        loadTerminalNetworkStatus(generation)
-                    } else {
-                        _state.update { it.copy(isLoadingTerminalState = false) }
+        safResultCoordinator.feature.refresh(
+            DependencyProvider.connectionManager.connectionGeneration to _state.value.connectionState,
+            force = force,
+            callback = object : SafCallback<Boolean> {
+                override fun onSuccess(result: Boolean) {
+                    viewModelScope.launch {
+                        if (terminalStateGeneration.get() != generation) return@launch
+                        _state.update {
+                            it.copy(
+                                terminalOfflineModeEnabled = result,
+                                networkStatus = if (result) it.networkStatus else "UNKNOWN",
+                            )
+                        }
+                        if (result) {
+                            loadTerminalNetworkStatus(generation)
+                        } else {
+                            _state.update { it.copy(isLoadingTerminalState = false) }
+                        }
                     }
                 }
-            }
 
-            override fun onFailure(error: SafOperationError) {
-                viewModelScope.launch {
-                    if (terminalStateGeneration.get() == generation) {
-                        _state.update { it.copy(isLoadingTerminalState = false) }
+                override fun onFailure(error: SafOperationError) {
+                    viewModelScope.launch {
+                        if (terminalStateGeneration.get() == generation) {
+                            _state.update { it.copy(isLoadingTerminalState = false) }
+                        }
                     }
                 }
-            }
-        })
+            },
+        )
     }
 
     private fun loadTerminalNetworkStatus(generation: Int) {
@@ -388,40 +391,44 @@ class RestaurantCheckoutViewModel(
     private fun validateOfflineModeAndSubmit() {
         val generation = terminalStateGeneration.incrementAndGet()
         _state.update { it.copy(isLoadingTerminalState = true, message = null) }
-        paymentService.getOfflineMode(object : SafCallback<Boolean> {
-            override fun onSuccess(result: Boolean) {
-                viewModelScope.launch {
-                    if (terminalStateGeneration.get() != generation) return@launch
-                    _state.update {
-                        it.copy(
-                            terminalOfflineModeEnabled = result,
-                            isLoadingTerminalState = false,
-                        )
-                    }
-                    if (result) {
-                        submitPayment(validateOfflineMode = false)
-                    } else {
-                        showMessage(
-                            MessageType.WARNING,
-                            "Offline SAF unavailable",
-                            "Enable SAF mode before starting an offline-only sale.",
-                        )
+        safResultCoordinator.feature.refresh(
+            DependencyProvider.connectionManager.connectionGeneration to _state.value.connectionState,
+            force = true,
+            callback = object : SafCallback<Boolean> {
+                override fun onSuccess(result: Boolean) {
+                    viewModelScope.launch {
+                        if (terminalStateGeneration.get() != generation) return@launch
+                        _state.update {
+                            it.copy(
+                                terminalOfflineModeEnabled = result,
+                                isLoadingTerminalState = false,
+                            )
+                        }
+                        if (result) {
+                            submitPayment(validateOfflineMode = false)
+                        } else {
+                            showMessage(
+                                MessageType.WARNING,
+                                "Offline SAF unavailable",
+                                "Enable SAF mode before starting an offline-only sale.",
+                            )
+                        }
                     }
                 }
-            }
 
-            override fun onFailure(error: SafOperationError) {
-                viewModelScope.launch {
-                    if (terminalStateGeneration.get() != generation) return@launch
-                    _state.update { it.copy(isLoadingTerminalState = false) }
-                    showMessage(
-                        MessageType.ERROR,
-                        "Unable to verify SAF mode",
-                        error.message,
-                    )
+                override fun onFailure(error: SafOperationError) {
+                    viewModelScope.launch {
+                        if (terminalStateGeneration.get() != generation) return@launch
+                        _state.update { it.copy(isLoadingTerminalState = false) }
+                        showMessage(
+                            MessageType.ERROR,
+                            "Unable to verify SAF mode",
+                            error.message,
+                        )
+                    }
                 }
-            }
-        })
+            },
+        )
     }
 
     private fun paymentCallback(generation: Int, requestId: String) =

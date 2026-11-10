@@ -21,7 +21,7 @@ import java.math.BigDecimal
  * ```
  * Connected → showIdle() → [order changes → updateOrder()]
  *           → showTipSelection() → onPaymentStarted()
- *           → ... (TaPro handles payment on display) ...
+ *           → ... (Tapro handles payment on display) ...
  *           → onPaymentCompleted() → showIdle()
  *           → release()
  * ```
@@ -32,7 +32,7 @@ import java.math.BigDecimal
  * 2. Call [showIdle] to display the ad carousel (optionally with order data).
  * 3. As the customer builds their order, call [updateOrder] to refresh the display.
  * 4. Before payment, call [showTipSelection] to collect a tip on the secondary screen.
- * 5. Once the payment flow begins, call [onPaymentStarted] — TaPro takes over the display.
+ * 5. Once the payment flow begins, call [onPaymentStarted] — Tapro takes over the display.
  * 6. After payment completes, call [onPaymentCompleted] to restore idle content.
  * 7. When the session ends (Activity destroyed, etc.), call [release] for cleanup.
  *
@@ -180,13 +180,13 @@ class SecondaryDisplayManager(context: Context) {
      * Dismiss secondary display content before payment processing begins.
      *
      * Call this after tip selection completes (or if no tip is needed) and before
-     * initiating the payment transaction. TaPro takes over the secondary display
+     * initiating the payment transaction. Tapro takes over the secondary display
      * during payment processing to show payment status/animations.
      *
-     * The display is cleared so TaPro can use it without conflicts.
+     * The display is cleared so Tapro can use it without conflicts.
      */
     fun onPaymentStarted() {
-        Log.d(TAG, "onPaymentStarted() - dismissing content for TaPro")
+        Log.d(TAG, "onPaymentStarted() - dismissing content for Tapro")
         controller.dismiss()
         currentPhase = DisplayPhase.PAYMENT_IN_PROGRESS
     }
@@ -250,7 +250,7 @@ class SecondaryDisplayManager(context: Context) {
         /** Tip selection completed, awaiting payment start. */
         TIP_COMPLETED,
 
-        /** Payment in progress — TaPro controls the display. */
+        /** Payment in progress — Tapro controls the display. */
         PAYMENT_IN_PROGRESS,
 
         /** No secondary display detected. */

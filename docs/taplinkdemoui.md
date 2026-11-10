@@ -1,6 +1,6 @@
 # taplinkdemoui — TapLink Demo UI Standard
 
-Version: 1.7 · 2026-11-06 · Scope: `app-compose` and `app-saf`
+Version: 1.8 · 2026-11-09 · Scope: `app-compose` and `app-saf`
 
 ## Intent and authority
 
@@ -65,7 +65,8 @@ Follow [Demo interaction flows](demo-interaction-flow.md) for the separate Compo
 - Show availability as a compact semantic badge and terminal Internet status as a separate text/icon pair. Preserve `Unknown`, `Not ready` and `Recovering`; a connected transport does not establish readiness or Internet access. Humanize SDK enum labels without changing their meaning.
 - Keep Refresh in the header, Disconnect beside its device, and Disconnect all in the header overflow. Preserve the bulk action for legacy connections even when the registered-device list is empty. Icon controls require descriptive accessibility labels and 48 dp targets.
 - Wide rows align identity, status and actions. Narrow panes and large fonts stack status below identity and wrap long serials. Use the settings page's existing scroll container; avoid nested scrolling and fixed row heights.
-- Keep lifecycle polling, snapshot errors and all connection operations in the existing directory. Status refreshes should not animate or reorder the interface gratuitously.
+- Keep lifecycle polling, snapshot errors and connection operations in the existing directory and connection manager. Status refreshes should not animate or reorder the interface gratuitously.
+- Legacy LAN peers may connect without a verified-terminal snapshot. Match the active connection callback's actual IP and port to the settings row, and show the address under Connected devices with connection state only. Keep serial, readiness and Internet status unknown until supplied by the SDK. Clearly label legacy release as Disconnect all; verified terminals retain their individual disconnect action. Keep connected address fields read-only and readable, stacking IP and port at narrow widths or large font scales.
 
 ## Eight-dimension acceptance checklist
 

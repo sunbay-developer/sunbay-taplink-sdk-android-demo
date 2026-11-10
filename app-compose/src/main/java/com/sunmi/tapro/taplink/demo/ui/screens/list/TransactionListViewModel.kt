@@ -6,6 +6,7 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.sunmi.tapro.taplink.demo.di.DependencyProvider
+import com.sunmi.tapro.taplink.demo.model.ConnectionMode
 import com.sunmi.tapro.taplink.demo.model.Message
 import com.sunmi.tapro.taplink.demo.model.MessageAction
 import com.sunmi.tapro.taplink.demo.model.MessageType
@@ -259,10 +260,33 @@ class TransactionListViewModel(
 
     private fun reconcileSafPending(onComplete: () -> Unit = {}) {
         val generation = safReconcileGeneration.incrementAndGet()
-        if (DependencyProvider.connectionManager.connectionState.value !is ConnectionState.Connected) {
+        val manager = DependencyProvider.connectionManager
+        val connection = manager.connectionState.value as? ConnectionState.Connected
+        if (connection == null || connection.mode == ConnectionMode.CLOUD) {
             onComplete()
             return
         }
+        DependencyProvider.safResultCoordinator.feature.refresh(
+            manager.connectionGeneration to connection,
+            callback = object : SafCallback<Boolean> {
+                override fun onSuccess(result: Boolean) {
+                    viewModelScope.launch {
+                        if (safReconcileGeneration.get() != generation) return@launch
+                        if (result) reconcileEnabledSafPending(generation, onComplete)
+                        else onComplete()
+                    }
+                }
+
+                override fun onFailure(error: SafOperationError) {
+                    viewModelScope.launch {
+                        if (safReconcileGeneration.get() == generation) onComplete()
+                    }
+                }
+            },
+        )
+    }
+
+    private fun reconcileEnabledSafPending(generation: Int, onComplete: () -> Unit) {
         val terminalSn = paymentService.getDefaultTerminalSn()
         paymentService.getConnectedTerminals({ terminals ->
             if (safReconcileGeneration.get() == generation) {
@@ -285,6 +309,10 @@ class TransactionListViewModel(
         pageNo: Int,
         onComplete: () -> Unit,
     ) {
+        if (!DependencyProvider.safResultCoordinator.feature.isEnabled) {
+            onComplete()
+            return
+        }
         paymentService.listSafPending(
             pageNo = pageNo,
             pageSize = SAF_PENDING_PAGE_SIZE,

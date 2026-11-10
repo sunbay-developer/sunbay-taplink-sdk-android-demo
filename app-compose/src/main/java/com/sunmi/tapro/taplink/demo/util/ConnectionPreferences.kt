@@ -22,6 +22,7 @@ object ConnectionPreferences {
     private const val KEY_SIGNATURE_MODE = "signature_mode"
     private const val KEY_SIGNATURE_THRESHOLD_ENABLED = "signature_threshold_enabled"
     private const val KEY_SIGNATURE_THRESHOLD = "signature_threshold"
+    private const val KEY_SIGNATURE_SKIP_OPTION = "signature_skip_option"
     private const val KEY_SECONDARY_DISPLAY_AD_ENABLED = "secondary_display_ad_enabled"
     private const val KEY_CROSS_DEVICE_STRATEGY = "cross_device_strategy"
     private const val KEY_CROSS_DEVICE_LAN_IP = "cross_device_lan_ip"
@@ -278,6 +279,20 @@ object ConnectionPreferences {
             KEY_SIGNATURE_THRESHOLD,
             DEFAULT_SIGNATURE_THRESHOLD
         ) ?: DEFAULT_SIGNATURE_THRESHOLD
+    }
+
+    fun saveSignatureSkipOption(
+        context: Context,
+        option: com.sunmi.tapro.taplink.demo.ui.screens.settings.SignatureSkipOption
+    ) {
+        getPreferences(context).edit(commit = true) { putString(KEY_SIGNATURE_SKIP_OPTION, option.name) }
+    }
+
+    fun getSignatureSkipOption(context: Context): com.sunmi.tapro.taplink.demo.ui.screens.settings.SignatureSkipOption {
+        val name = getPreferences(context).getString(KEY_SIGNATURE_SKIP_OPTION, null)
+        return com.sunmi.tapro.taplink.demo.ui.screens.settings.SignatureSkipOption.entries
+            .firstOrNull { it.name == name }
+            ?: com.sunmi.tapro.taplink.demo.ui.screens.settings.SignatureSkipOption.TERMINAL_DEFAULT
     }
 
     fun saveSecondaryDisplayAdEnabled(context: Context, enabled: Boolean) {

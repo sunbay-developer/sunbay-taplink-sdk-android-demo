@@ -108,7 +108,7 @@ interface PaymentService {
     fun getTaproVersion(): String?
 
     /**
-     * Query the merchant and device information of the currently connected TaPro terminal.
+     * Query the merchant and device information of the currently connected Tapro terminal.
      *
      * This is a read-only control action and does not create a payment transaction.
      */
@@ -120,7 +120,7 @@ interface PaymentService {
     }
 
     /**
-     * Ask TaPro to open its USB screen player application.
+     * Ask Tapro to open its USB screen player application.
      *
      * 仅在 tapro 与本 App 同机运行时有意义。集成商 App 自己的副屏投放（Presentation）
      * 不应依赖本接口的结果，参见 docs/secondary-display.md。

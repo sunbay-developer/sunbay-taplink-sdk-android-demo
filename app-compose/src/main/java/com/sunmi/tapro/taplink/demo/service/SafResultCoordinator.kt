@@ -11,7 +11,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
-import java.util.concurrent.atomic.AtomicBoolean
 
 enum class SafResultEventType {
     FINAL_RESULT,
@@ -31,25 +30,12 @@ class SafResultCoordinator(
     }
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-    private val started = AtomicBoolean(false)
+    val feature by lazy { SafFeatureSession(paymentService, resultListener) }
     private val _latestEvent = MutableStateFlow<SafResultEvent?>(null)
     val latestEvent: StateFlow<SafResultEvent?> = _latestEvent.asStateFlow()
 
-    fun start() {
-        started.compareAndSet(false, true)
-        try {
-            paymentService.registerSafResultListener(resultListener)
-        } catch (error: Exception) {
-            started.set(false)
-            Log.e(TAG, "Failed to register SAF result callback", error)
-            throw error
-        }
-    }
-
     fun close() {
-        if (started.compareAndSet(true, false)) {
-            paymentService.removeSafResultListener()
-        }
+        feature.stop()
         scope.cancel()
     }
 

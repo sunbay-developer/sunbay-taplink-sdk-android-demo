@@ -112,7 +112,7 @@ fun MainScreen(
      * Idle behavior for secondary display:
      * - Secondary display ads not enabled: release display, do nothing.
      * - App idle on main screen: show idle content (order list + ads when order exists).
-     * - During payment initiation: dismiss display content for TaPro to take over.
+     * - During payment initiation: dismiss display content for Tapro to take over.
      * - During tip selection: keep current secondary tip presentation alive.
      */
     LaunchedEffect(

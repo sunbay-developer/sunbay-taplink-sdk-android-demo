@@ -40,6 +40,12 @@ internal fun getSignatureModeLabel(option: SignatureMode): String = when (option
     SignatureMode.NONE -> "None"
 }
 
+internal fun getSignatureSkipOptionLabel(option: SignatureSkipOption): String = when (option) {
+    SignatureSkipOption.TERMINAL_DEFAULT -> "Terminal default"
+    SignatureSkipOption.ALLOW -> "Show Skip"
+    SignatureSkipOption.REQUIRE_SIGNATURE -> "Hide Skip"
+}
+
 // ─── Section content composables ──────────────────────────────────────────────
 
 @Composable
@@ -192,7 +198,43 @@ private fun SignatureSectionContent(
                     }
                 }
             }
+            SignatureSkipOptionContent(state = state, onIntent = onIntent)
         }
+    }
+}
+
+/**
+ * `SignatureConfig.allowSkip`: applies with terminal or overridden signature settings alike,
+ * and only when Tapro shows its on-screen signature page.
+ */
+@Composable
+private fun SignatureSkipOptionContent(
+    state: SettingsState,
+    onIntent: (SettingsIntent) -> Unit
+) {
+    Spacer(modifier = Modifier.height(8.dp))
+    Text(
+        text = "Skip button on signature screen",
+        style = MaterialTheme.typography.labelMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant
+    )
+    Spacer(modifier = Modifier.height(4.dp))
+    SignatureSkipOption.entries.forEach { option ->
+        SettingsRadioRow(getSignatureSkipOptionLabel(option), state.signatureSkipOption == option) {
+            onIntent(SettingsIntent.UpdateSignatureSkipOption(option))
+        }
+    }
+    AnimatedVisibility(
+        visible = state.signatureSkipOption == SignatureSkipOption.REQUIRE_SIGNATURE,
+        enter = expandVertically() + fadeIn(),
+        exit = shrinkVertically() + fadeOut()
+    ) {
+        Text(
+            text = "The cardholder must sign to continue. Requires Tapro 1.0.6 or later.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = 4.dp)
+        )
     }
 }
 

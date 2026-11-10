@@ -27,6 +27,19 @@ enum class SignatureMode {
     NONE
 }
 
+/**
+ * Demo choice for `SignatureConfig.allowSkip`, which only controls the Skip button on the
+ * Tapro on-screen signature page (effective from Tapro 1.0.6).
+ */
+enum class SignatureSkipOption(val allowSkip: Boolean?) {
+    /** Field omitted; Tapro keeps its default and shows Skip. */
+    TERMINAL_DEFAULT(null),
+    /** Explicit true; Skip is shown. */
+    ALLOW(true),
+    /** Explicit false; Skip is hidden and the cardholder must sign. */
+    REQUIRE_SIGNATURE(false)
+}
+
 enum class SdkEnvironment {
     UAT,
     PROD
@@ -74,6 +87,7 @@ data class SettingsState(
     val signatureMode: SignatureMode = SignatureMode.ON_SCREEN,
     val signatureThresholdEnabled: Boolean = false,
     val signatureThreshold: String = "5000",
+    val signatureSkipOption: SignatureSkipOption = SignatureSkipOption.TERMINAL_DEFAULT,
 
     // Secondary Display Configuration
     val secondaryDisplayAdEnabled: Boolean = false,

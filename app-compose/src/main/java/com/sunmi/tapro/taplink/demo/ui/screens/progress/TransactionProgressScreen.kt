@@ -166,7 +166,7 @@ fun TransactionProgressScreen(
     }
 
     // Transition secondary display between payment phases:
-    // - Payment in progress → dismiss content (TaPro takes over the display)
+    // - Payment in progress → dismiss content (Tapro takes over the display)
     // - Payment completed (ready for selection or result shown) → restore idle/ads
     LaunchedEffect(state.isReadyForPaymentSelection(), state.isLoading, state.orderItems) {
         if (!isSecondaryEnabled || state.isLoading) return@LaunchedEffect
@@ -174,7 +174,7 @@ fun TransactionProgressScreen(
             // Payment completed or ready to select — restore idle/ads on secondary display
             secondaryDisplayManager.onPaymentCompleted()
         } else {
-            // Payment is in progress — dismiss so TaPro can use the display
+            // Payment is in progress — dismiss so Tapro can use the display
             secondaryDisplayManager.onPaymentStarted()
         }
     }

@@ -18,8 +18,11 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.sunmi.tapro.taplink.demo.di.DependencyProvider
+import com.sunmi.tapro.taplink.demo.model.LanEndpoint
 import com.sunmi.tapro.taplink.demo.repository.TerminalDirectoryState
+import com.sunmi.tapro.taplink.demo.repository.unlistedLanEndpoint
 import com.sunmi.tapro.taplink.demo.service.DemoTerminal
 import com.sunmi.tapro.taplink.demo.ui.theme.brandEmphasis
 import com.sunmi.tapro.taplink.demo.ui.theme.brandSurface
@@ -29,20 +32,25 @@ import java.util.Locale
 fun ConnectedDevicesSection() {
     val state = observeTerminals(pollAvailability = true)
     val directory = DependencyProvider.terminalDirectory
+    val connectionManager = DependencyProvider.connectionManager
+    val connection by connectionManager.connectionState.collectAsStateWithLifecycle()
     ConnectedDevicesContent(
         state = state,
         onRefresh = { directory.refresh(manual = true) },
         onDisconnect = directory::disconnect,
-        onDisconnectAll = directory::disconnectAll
+        onDisconnectAll = connectionManager::disconnect,
+        unlistedEndpoint = state.unlistedLanEndpoint(connection)
     )
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun ConnectedDevicesContent(
     state: TerminalDirectoryState,
     onRefresh: () -> Unit,
     onDisconnect: (String) -> Unit,
-    onDisconnectAll: () -> Unit
+    onDisconnectAll: () -> Unit,
+    unlistedEndpoint: LanEndpoint? = null
 ) {
     val colors = MaterialTheme.colorScheme
     var menuExpanded by remember { mutableStateOf(false) }
@@ -93,7 +101,7 @@ internal fun ConnectedDevicesContent(
                     )
                 }
             }
-            if (state.terminals.isEmpty()) {
+            if (state.terminals.isEmpty() && unlistedEndpoint == null) {
                 Row(
                     Modifier.fillMaxWidth().padding(20.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -108,6 +116,23 @@ internal fun ConnectedDevicesContent(
                 key(terminal.terminalSn) {
                     if (index > 0) HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = colors.outlineVariant)
                     ConnectedDeviceRow(terminal, onDisconnect = { onDisconnect(terminal.terminalSn) })
+                }
+            }
+            unlistedEndpoint?.let { endpoint ->
+                if (state.terminals.isNotEmpty()) HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = colors.outlineVariant)
+                Row(
+                    Modifier.fillMaxWidth().padding(16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(Icons.Outlined.Devices, contentDescription = null, tint = colors.onSurfaceVariant)
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        FlowRow {
+                            Text("${endpoint.ip}:", style = MaterialTheme.typography.titleMedium)
+                            Text(endpoint.port, style = MaterialTheme.typography.titleMedium)
+                        }
+                        Text("LAN · Connected", style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+                    }
                 }
             }
         }

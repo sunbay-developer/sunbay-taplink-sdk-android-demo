@@ -458,6 +458,8 @@ class CloudPaymentService(
             put("useHostConfig", config.useHostConfig)
             config.entryLocation?.let { put("entryLocation", it.name) }
             config.threshold?.let { put("threshold", it) }
+            // Only an explicit JSON boolean is honoured by Tapro; null omits the key.
+            config.allowSkip?.let { put("allowSkip", it) }
         }
     }
 

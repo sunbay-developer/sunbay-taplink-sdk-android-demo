@@ -11,7 +11,12 @@ object SignatureConfigBuilder {
         if (!ConnectionPreferences.isSignatureEnabled(context)) {
             return null
         }
+        // allowSkip is independent of the configuration source; null omits the field.
+        val allowSkip = ConnectionPreferences.getSignatureSkipOption(context).allowSkip
+        return buildSource(context).setAllowSkip(allowSkip)
+    }
 
+    private fun buildSource(context: Context): SignatureConfig {
         if (ConnectionPreferences.isSignatureUseHostConfig(context)) {
             return SignatureConfig.useHostConfig()
         }

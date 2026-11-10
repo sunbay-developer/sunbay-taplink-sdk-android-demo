@@ -1,0 +1,30 @@
+2026-11-09 - Signature Skip button option (SignatureConfig.allowSkip)
+SDK artifact:
+lib_taplink_sdk/lib_taplink_sdk-debug.aar (local, placed by maintainer) exposes setAllowSkip/getAllowSkip.
+Maven version pending maintainer publish; no SDK/Host source or artifact changed in this repository.
+Unit tests:
+SignatureSkipOptionTest (3 tests): option -> allowSkip mapping (null/true/false);
+setAllowSkip applied on host-config and request SignatureConfig alike; option labels distinct.
+Unknown/missing stored value -> TERMINAL_DEFAULT is handled in ConnectionPreferences (source review, not unit-tested).
+Rendering:
+Paparazzi 2.0.0-alpha02, fixture docs/demo-ui-signature-skip-review-20261109/fixtures/SignatureSkipVisualTest.kt
+28 real Compose configurations: p320, p360, l640, t1024, p360 dark, t1024 dark, p320 font scale 1.5;
+states default / hide-skip; top and bottom scroll. All passed and were inspected.
+Temporary plugin restored (app-compose/build.gradle.kts unchanged vs HEAD); screenshots and reports deleted.
+Full verification:
+./gradlew --offline --console=plain :app-compose:assembleDebug :app-compose:testDebugUnitTest :app-compose:lintDebug :app-saf:assembleDebug :app-saf:testDebugUnitTest :app-saf:lintDebug :lib_service:testDebugUnitTest
+BUILD SUCCESSFUL in 3m 5s; 156 actionable tasks: 40 executed, 116 up-to-date.
+app-compose: tests=47, failures=0, errors=0, skipped=0
+Lint: 0 errors, 44 warnings; 0 findings in changed files.
+APK: app-compose/build/outputs/apk/debug/TaplinkPOS-debug-1.0.14.apk
+SHA-256: 780c68933d0b8d8bcd50a46ee03972e08378697059f3425ea03be10b004f73f7
+app-saf: tests=43, failures=0, errors=0, skipped=0
+Lint: 0 errors, 47 warnings; 0 findings in changed files.
+APK: app-saf/build/outputs/apk/debug/app-saf-debug.apk
+SHA-256: 79b6f5b454ed800452f044d0a0f6782cf27bdb754da96d0f385180acf63b4ea7
+lib_service: tests=56, failures=0, errors=0, skipped=0
+Earlier pass also compiled :app-compose:compileReleaseKotlin, :app-saf:compileReleaseKotlin, :app:compileDebugKotlin.
+git diff --check passed.
+No device install, terminal operation or payment performed.
+Pending device checks: Tapro >= 1.0.6 signature page with Terminal default / Show Skip / Hide Skip
+(POS portrait, POS rotated, tablet), back key blocked when hidden, Cloud request carries allowSkip only when set.

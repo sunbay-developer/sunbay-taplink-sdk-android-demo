@@ -1,0 +1,32 @@
+2026-11-09 - Legacy LAN status correction
+
+RED:
+./gradlew :app-compose:testDebugUnitTest --tests '*LanEndpointStatusTest' --offline --console=plain
+6 tests; 5 expected assertion failures against snapshot-only resolution; 9s.
+
+GREEN:
+./gradlew :app-compose:testDebugUnitTest --tests '*LanEndpointStatusTest' --tests '*TerminalDirectoryTest' --offline --console=plain
+BUILD SUCCESSFUL in 3s.
+
+Rendering:
+./gradlew :app-compose:testDebugUnitTest --tests '*LegacyLanVisualTest*' --offline --console=plain
+16 real Compose configurations per pass; initial pass 34s, final pass 16s.
+Final renders inspected; temporary plugin/source set restored and screenshots/reports deleted.
+
+Full verification:
+./gradlew :app-compose:assembleDebug :app-compose:testDebugUnitTest :app-compose:lintDebug :app-saf:assembleDebug :app-saf:testDebugUnitTest :app-saf:lintDebug --offline --console=plain
+BUILD SUCCESSFUL in 3m 15s; 151 actionable tasks: 33 executed, 118 up-to-date.
+
+app-compose: tests=44, failures=0, errors=0, skipped=0
+Lint: 0 errors, 44 warnings.
+APK: app-compose/build/outputs/apk/debug/TaplinkPOS-debug-1.0.14.apk
+SHA-256: e4be04f5c326375a509e85f77c5e959f948f03080804e2cb243bed74c8ed3dc8
+app-saf: tests=43, failures=0, errors=0, skipped=0
+Lint: 0 errors, 47 warnings.
+APK: app-saf/build/outputs/apk/debug/app-saf-debug.apk
+SHA-256: d8b945ddb69afc2c045c8b3307d63b4f506717c700b6e7d24a291073cbf89792
+
+git diff --check passed.
+No SDK/Host source or artifact changed.
+No device install, terminal operation or payment performed in this fix.
+SAF 302 subscription retries remain a separate SDK compatibility issue.
