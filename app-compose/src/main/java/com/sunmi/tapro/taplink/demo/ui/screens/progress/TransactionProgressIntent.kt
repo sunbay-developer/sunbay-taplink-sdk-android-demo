@@ -53,6 +53,12 @@ sealed class TransactionProgressIntent {
      */
     object SwitchToManualEntry : TransactionProgressIntent()
 
+    /** The progress screen is visible and can answer a Debit surcharge removal prompt. */
+    data class SurchargeRemovalPresenter(val attached: Boolean) : TransactionProgressIntent()
+
+    /** Answer the Debit surcharge removal prompt: remove the surcharge, or cancel the sale. */
+    data class AnswerSurchargeRemoval(val removeSurcharge: Boolean) : TransactionProgressIntent()
+
     /**
      * Select payment option before starting SDK request.
      */

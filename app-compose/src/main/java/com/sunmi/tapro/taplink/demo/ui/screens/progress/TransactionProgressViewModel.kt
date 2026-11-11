@@ -1,5 +1,7 @@
 package com.sunmi.tapro.taplink.demo.ui.screens.progress
 
+import com.sunmi.tapro.taplink.demo.service.SurchargeRemovalPrompt
+import com.sunmi.tapro.taplink.demo.service.SurchargeRemovalPrompts
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -62,6 +64,9 @@ class TransactionProgressViewModel(
     private val paymentService: PaymentService
         get() = DependencyProvider.serviceForTransaction(currentTransaction?.terminalSn, basePaymentService)
 
+    /** Debit surcharge removal prompt claimed for this POS; cleared when Tapro applies an answer. */
+    val surchargeRemovalPrompt: StateFlow<SurchargeRemovalPrompt?> = SurchargeRemovalPrompts.prompt
+
     companion object {
         private const val TAG = "TransactionProgressVM"
         
@@ -103,6 +108,11 @@ class TransactionProgressViewModel(
             is TransactionProgressIntent.ClearNavigationEvent -> clearNavigationEvent()
             is TransactionProgressIntent.QueryTransaction -> queryTransaction()
             is TransactionProgressIntent.SwitchToManualEntry -> switchToManualEntry()
+            is TransactionProgressIntent.SurchargeRemovalPresenter -> {
+                if (intent.attached) SurchargeRemovalPrompts.attachPresenter() else SurchargeRemovalPrompts.detachPresenter()
+            }
+            is TransactionProgressIntent.AnswerSurchargeRemoval ->
+                SurchargeRemovalPrompts.answer(intent.removeSurcharge)
             is TransactionProgressIntent.SelectPaymentOption -> {
                 _state.update { it.copy(selectedPaymentOption = intent.option) }
             }

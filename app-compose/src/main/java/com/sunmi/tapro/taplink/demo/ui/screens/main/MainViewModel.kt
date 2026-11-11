@@ -345,7 +345,8 @@ class MainViewModel(
     }
     
     private fun showAdditionalAmountsDialog() {
-        _state.update { it.copy(showAdditionalAmountsDialog = true) }
+        val rateMode = com.sunmi.tapro.taplink.demo.service.LocalSurchargePreferences.get(getApplication()).enabled
+        _state.update { it.copy(showAdditionalAmountsDialog = true, surchargeRateMode = rateMode) }
     }
     
     private fun hideAdditionalAmountsDialog() {

@@ -139,6 +139,9 @@ data class SettingsState(
     val tipSuggestionName2: String = "",
     val tipSuggestionName3: String = "",
 
+    // Sale surcharge rate mode (SurchargeConfig) and Debit removal confirmation on this POS
+    val surcharge: com.sunmi.tapro.taplink.demo.service.LocalSurchargePreferences.SurchargeSettings =
+        com.sunmi.tapro.taplink.demo.service.LocalSurchargePreferences.SurchargeSettings(),
     // SDK Init Configuration (TaplinkSDK.init)
     val sdkEnvironment: SdkEnvironment = SdkEnvironment.UAT,
     val sdkAppId: String = "",

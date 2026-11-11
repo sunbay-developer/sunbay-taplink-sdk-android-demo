@@ -12,6 +12,7 @@ import com.sunmi.tapro.taplink.demo.model.MessageType
 import com.sunmi.tapro.taplink.demo.service.ConnectionManager
 import com.sunmi.tapro.taplink.demo.service.ConnectionState
 import com.sunmi.tapro.taplink.demo.repository.lanStatus
+import com.sunmi.tapro.taplink.demo.service.LocalSurchargePreferences
 import com.sunmi.tapro.taplink.demo.service.LocalSaleTipPreferences
 import com.sunmi.tapro.taplink.demo.service.TaplinkPaymentService
 import com.sunmi.tapro.taplink.demo.service.TerminalInfo
@@ -173,6 +174,12 @@ class SettingsViewModel(
             is SettingsIntent.UpdateTipSuggestionValue -> updateTipSuggestionValue(intent.index, intent.value)
             is SettingsIntent.UpdateTipSuggestionName -> updateTipSuggestionName(intent.index, intent.name)
             is SettingsIntent.SaveTipConfig -> saveTipConfig()
+            is SettingsIntent.UpdateSurchargeEnabled -> updateSurcharge { it.copy(enabled = intent.enabled) }
+            is SettingsIntent.UpdateSurchargeUseHostConfig ->
+                updateSurcharge { it.copy(useHostConfig = intent.useHostConfig) }
+            is SettingsIntent.UpdateSurchargeRate -> updateSurcharge { it.copy(rate = sanitizeSurchargeRate(intent.rate)) }
+            is SettingsIntent.UpdateSurchargePosConfirmation ->
+                updateSurcharge { it.copy(posConfirmation = intent.enabled) }
             is SettingsIntent.UpdateTaxConfigEnabled -> updateTaxConfigEnabled(intent.enabled)
             is SettingsIntent.UpdateTaxRate -> updateTaxRate(intent.rate)
             is SettingsIntent.UpdateStaffOperatorId -> updateStaffOperatorId(intent.operatorId)
@@ -279,6 +286,8 @@ class SettingsViewModel(
                     .setTerminalEventNotifyUrl(cloudConfig.terminalEventNotifyUrl)
                 com.sunmi.tapro.taplink.demo.di.DependencyProvider.cloudPaymentService.setAllowTipAdjustment(cloudConfig.allowTipAdjustment)
                 com.sunmi.tapro.taplink.demo.di.DependencyProvider.cloudPaymentService.setPushToTerminal(cloudConfig.pushToTerminal)
+                val surchargeSettings = LocalSurchargePreferences.get(context)
+                syncCloudSurcharge(surchargeSettings)
 
                 // Load dropdown options for Cloud fields
                 val apiKeyOptions = CloudPreferences.getFieldOptions(context, CloudPreferences.CloudField.API_KEY)
@@ -354,6 +363,7 @@ class SettingsViewModel(
                         sdkSecretKeyChanged = false,
                         hasExistingSecretKey = sdkConfig.secretKey.isNotBlank(), // Track if secret key exists
                         localAllowTipAdjustment = LocalSaleTipPreferences.isAdjustmentAllowed(context),
+                        surcharge = surchargeSettings,
                         tipConfigEnabled = tipConfig.enabled,
                         tipUseHostConfig = tipConfig.useHostConfig,
                         tipOnScreenTip = tipConfig.onScreenTip,
@@ -804,6 +814,30 @@ class SettingsViewModel(
         android.util.Log.d(TAG, "TipConfig persisted: enabled=${config.enabled}, onScreenTip=${config.onScreenTip}, " +
                 "tipMode=${config.tipMode}, tipWithTax=${config.tipWithTax}, " +
                 "suggestions=${if (config.suggestionsEnabled) "${config.feeMode}:[${config.suggestionValue1},${config.suggestionValue2},${config.suggestionValue3}]" else "disabled"}")
+    }
+
+    /** Persists every change; only a valid configuration is pushed to the Cloud service. */
+    private fun updateSurcharge(
+        change: (LocalSurchargePreferences.SurchargeSettings) -> LocalSurchargePreferences.SurchargeSettings
+    ) {
+        val updated = change(_state.value.surcharge)
+        _state.update { it.copy(surcharge = updated) }
+        LocalSurchargePreferences.save(getApplication(), updated)
+        syncCloudSurcharge(updated)
+    }
+
+    private fun syncCloudSurcharge(settings: LocalSurchargePreferences.SurchargeSettings) {
+        val config = if (settings.isValid) settings.toSdkConfig() else null
+        DependencyProvider.cloudPaymentService.setSurchargeConfig(config)
+    }
+
+    /** Keeps digits and one decimal point, at most three decimals, e.g. `3.5`. */
+    private fun sanitizeSurchargeRate(text: String): String {
+        val filtered = text.filter { it.isDigit() || it == '.' }
+        val dot = filtered.indexOf('.')
+        val normalized = if (dot < 0) filtered else filtered.substring(0, dot + 1) + filtered.substring(dot + 1).replace(".", "")
+        val parts = normalized.split('.')
+        return if (parts.size == 2) parts[0].take(3) + "." + parts[1].take(3) else normalized.take(3)
     }
 
     private fun updateTipConfigEnabled(enabled: Boolean) {

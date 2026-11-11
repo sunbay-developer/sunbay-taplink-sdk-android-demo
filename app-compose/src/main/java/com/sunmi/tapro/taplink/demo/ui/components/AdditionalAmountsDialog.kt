@@ -20,7 +20,9 @@ import java.math.BigDecimal
 @Composable
 fun AdditionalAmountsDialog(
     onDismiss: () -> Unit,
-    onConfirm: (Map<String, BigDecimal>) -> Unit
+    onConfirm: (Map<String, BigDecimal>) -> Unit,
+    /** Sale surcharge rate mode is on: the terminal calculates the surcharge, so no amount is entered. */
+    surchargeRateMode: Boolean = false
 ) {
     var tip by remember { mutableStateOf("") }
     var tax by remember { mutableStateOf("") }
@@ -37,7 +39,9 @@ fun AdditionalAmountsDialog(
             tip.toBigDecimalOrNull()?.let { if (it > BigDecimal.ZERO) amounts["Tip"] = it }
             tax.toBigDecimalOrNull()?.let { if (it > BigDecimal.ZERO) amounts["Tax"] = it }
             serviceFee.toBigDecimalOrNull()?.let { if (it > BigDecimal.ZERO) amounts["Service Fee"] = it }
-            surcharge.toBigDecimalOrNull()?.let { if (it > BigDecimal.ZERO) amounts["Surcharge"] = it }
+            if (!surchargeRateMode) {
+                surcharge.toBigDecimalOrNull()?.let { if (it > BigDecimal.ZERO) amounts["Surcharge"] = it }
+            }
             cashback.toBigDecimalOrNull()?.let { if (it > BigDecimal.ZERO) amounts["Cashback"] = it }
             onConfirm(amounts)
         },
@@ -50,7 +54,13 @@ fun AdditionalAmountsDialog(
         Spacer(modifier = Modifier.height(12.dp))
         AmountInputField(value = serviceFee, onValueChange = { serviceFee = it }, label = "Service Fee")
         Spacer(modifier = Modifier.height(12.dp))
-        AmountInputField(value = surcharge, onValueChange = { surcharge = it }, label = "Surcharge")
+        AmountInputField(
+            value = if (surchargeRateMode) "" else surcharge,
+            onValueChange = { surcharge = it },
+            label = "Surcharge",
+            enabled = !surchargeRateMode,
+            supportingText = if (surchargeRateMode) "Calculated by the terminal from the surcharge rate" else null
+        )
         Spacer(modifier = Modifier.height(12.dp))
         AmountInputField(value = cashback, onValueChange = { cashback = it }, label = "Cashback")
     }
@@ -63,7 +73,9 @@ fun AdditionalAmountsDialog(
 private fun AmountInputField(
     value: String,
     onValueChange: (String) -> Unit,
-    label: String
+    label: String,
+    enabled: Boolean = true,
+    supportingText: String? = null
 ) {
     OutlinedTextField(
         value = value,
@@ -74,6 +86,8 @@ private fun AmountInputField(
         },
         label = { Text(label) },
         prefix = { Text("$") },
+        enabled = enabled,
+        supportingText = supportingText?.let { { Text(it) } },
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
         modifier = Modifier.fillMaxWidth(),
         singleLine = true,

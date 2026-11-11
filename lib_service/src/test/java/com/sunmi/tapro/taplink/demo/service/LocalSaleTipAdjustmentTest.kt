@@ -115,6 +115,8 @@ class LocalSaleTipAdjustmentTest {
         ) { _, method, arguments ->
             when (method.name) {
                 "getBoolean" -> values[arguments[0] as String] ?: arguments[1]
+                // Other Sale preferences (surcharge rate mode) stay at their defaults here.
+                "getString" -> arguments[1]
                 "edit" -> editor
                 else -> error("Unexpected preferences operation: ${method.name}")
             }

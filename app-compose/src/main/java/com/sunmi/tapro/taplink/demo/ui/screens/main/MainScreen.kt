@@ -323,7 +323,8 @@ fun MainScreen(
             onDismiss = { viewModel.handleIntent(MainIntent.HideAdditionalAmountsDialog) },
             onConfirm = { amounts ->
                 viewModel.handleIntent(MainIntent.SetAdditionalAmounts(amounts))
-            }
+            },
+            surchargeRateMode = state.surchargeRateMode
         )
     }
     

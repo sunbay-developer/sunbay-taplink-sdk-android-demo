@@ -66,6 +66,22 @@ class CloudApiContractTest {
         }
     }
 
+    @Test fun saleCarriesSurchargeConfigWithTheSdkWireShape() {
+        service.setSurchargeConfig(com.sunmi.tapro.taplink.sdk.model.common.SurchargeConfig(false, BigDecimal("3.5")))
+        service.executeSale("order", UUID.randomUUID().toString(), BigDecimal.ONE, "USD", "sale", callback = callback)
+        val own = nextBody("sale").at("/surchargeConfig")
+        assertEquals(false, own.at("/useHostConfig").booleanValue())
+        assertEquals("3.5", own.at("/surchargeRate").textValue())
+        service.setSurchargeConfig(com.sunmi.tapro.taplink.sdk.model.common.SurchargeConfig(true, BigDecimal("9")))
+        service.executeSale("order", UUID.randomUUID().toString(), BigDecimal.ONE, "USD", "sale", callback = callback)
+        val host = nextBody("sale").at("/surchargeConfig")
+        assertTrue(host.at("/useHostConfig").booleanValue())
+        assertTrue(host.at("/surchargeRate").isMissingNode)
+        service.setSurchargeConfig(null)
+        service.executeSale("order", UUID.randomUUID().toString(), BigDecimal.ONE, "USD", "sale", callback = callback)
+        assertTrue(nextBody("sale").at("/surchargeConfig").isMissingNode)
+    }
+
     @Test fun followUpsIncludeSnExactlyWhenPushedIncludingBothRefundForms() {
         for (push in listOf(false, true)) {
             service.setPushToTerminal(push)

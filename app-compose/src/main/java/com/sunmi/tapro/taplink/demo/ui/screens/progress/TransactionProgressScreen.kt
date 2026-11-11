@@ -130,6 +130,11 @@ fun TransactionProgressScreen(
     )
 ) {
     val state by viewModel.state.collectAsState()
+    val surchargeRemovalPrompt by viewModel.surchargeRemovalPrompt.collectAsState()
+    DisposableEffect(viewModel) {
+        viewModel.handleIntent(TransactionProgressIntent.SurchargeRemovalPresenter(attached = true))
+        onDispose { viewModel.handleIntent(TransactionProgressIntent.SurchargeRemovalPresenter(attached = false)) }
+    }
     androidx.activity.compose.BackHandler {
         if (state.canNavigateBack) viewModel.handleIntent(TransactionProgressIntent.NavigateBack)
     }
@@ -354,6 +359,17 @@ fun TransactionProgressScreen(
                 )
             }
 
+            surchargeRemovalPrompt?.let { prompt ->
+                com.sunmi.tapro.taplink.demo.ui.components.SurchargeRemovalDialog(
+                    info = prompt.info,
+                    onRemoveSurcharge = {
+                        viewModel.handleIntent(TransactionProgressIntent.AnswerSurchargeRemoval(removeSurcharge = true))
+                    },
+                    onCancelSale = {
+                        viewModel.handleIntent(TransactionProgressIntent.AnswerSurchargeRemoval(removeSurcharge = false))
+                    }
+                )
+            }
             if (state.isAwaitingSecondaryMemberInput) {
                 AlertDialog(
                     onDismissRequest = {

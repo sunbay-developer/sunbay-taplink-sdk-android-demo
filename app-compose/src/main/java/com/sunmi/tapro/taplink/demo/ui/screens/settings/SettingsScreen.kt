@@ -14,6 +14,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Calculate
 import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Percent
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Wifi
@@ -46,6 +47,7 @@ internal enum class SettingsSection {
     PROFILE,
     TIP,
     TAX,
+    SURCHARGE,
     PARAMETERS,
     DIAGNOSTICS,
     SAF
@@ -157,6 +159,7 @@ fun SettingsScreen(
                                 onIntent = onIntent
                             )
                             SettingsSection.TAX -> TaxConfigSectionContent(state, onIntent)
+                            SettingsSection.SURCHARGE -> SurchargeConfigSectionContent(state, onIntent)
                             SettingsSection.PARAMETERS -> ParameterConfigurationSectionContent(
                                 state = state,
                                 onIntent = onIntent
@@ -219,6 +222,7 @@ private fun getSectionName(section: SettingsSection): String = when (section) {
     SettingsSection.PROFILE -> "Terminal Profile"
     SettingsSection.TIP -> "Tip"
     SettingsSection.TAX -> "Tax"
+    SettingsSection.SURCHARGE -> "Surcharge"
     SettingsSection.PARAMETERS -> "Receipts, Signature and Staff"
     SettingsSection.DIAGNOSTICS -> "Diagnostics"
     SettingsSection.SAF -> "Store and Forward"
@@ -229,6 +233,7 @@ private fun getSectionIcon(section: SettingsSection): ImageVector = when (sectio
     SettingsSection.PROFILE -> Icons.Default.Person
     SettingsSection.TIP -> Icons.Default.Add
     SettingsSection.TAX -> Icons.Default.Calculate
+    SettingsSection.SURCHARGE -> Icons.Default.Percent
     SettingsSection.PARAMETERS -> Icons.Default.Tune
     SettingsSection.DIAGNOSTICS -> Icons.Default.Info
     SettingsSection.SAF -> Icons.Default.CloudUpload
@@ -460,6 +465,7 @@ private fun PortraitSettingsDetail(
                 SettingsSection.PROFILE -> ProfileSectionContent(state, onIntent)
                 SettingsSection.TIP -> TipConfigSectionContent(state, onIntent)
                 SettingsSection.TAX -> TaxConfigSectionContent(state, onIntent)
+                SettingsSection.SURCHARGE -> SurchargeConfigSectionContent(state, onIntent)
                 SettingsSection.PARAMETERS -> ParameterConfigurationSectionContent(state, onIntent)
                 SettingsSection.DIAGNOSTICS -> CheckSectionContent()
                 SettingsSection.SAF -> SafManagementShortcut(onNavigateToSaf)

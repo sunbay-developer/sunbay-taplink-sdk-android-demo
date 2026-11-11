@@ -137,6 +137,7 @@ class CloudPaymentService(
             scoped.pushToTerminal = pushToTerminal
             scoped.includeTipModeField = includeTipModeField
             scoped.saleTipAdjustment = saleTipAdjustment
+            scoped.saleSurchargeConfig = saleSurchargeConfig
         }
     }
 
@@ -229,6 +230,13 @@ class CloudPaymentService(
 
     fun setAllowTipAdjustment(enabled: Boolean) {
         saleTipAdjustment = enabled
+    }
+
+    // Sale surcharge rate mode; the Compose demo pushes it from settings. Null omits the field.
+    private var saleSurchargeConfig: com.sunmi.tapro.taplink.sdk.model.common.SurchargeConfig? = null
+
+    fun setSurchargeConfig(config: com.sunmi.tapro.taplink.sdk.model.common.SurchargeConfig?) {
+        saleSurchargeConfig = config
     }
 
     fun setPrintReceipt(receipt: String) {
@@ -405,6 +413,13 @@ class CloudPaymentService(
             val tips = tipConfig?.let(::buildTipConfigJson) ?: objectMapper.createObjectNode()
             saleTipAdjustment?.let { tips.put("allowTipAdjustment", it) }
             if (!tips.isEmpty) set<ObjectNode>("tipConfig", tips)
+            // Same wire shape as the SDK: the rate is a decimal string, omitted with useHostConfig.
+            saleSurchargeConfig?.let { config ->
+                set<ObjectNode>("surchargeConfig", objectMapper.createObjectNode().apply {
+                    put("useHostConfig", config.useHostConfig)
+                    if (!config.useHostConfig) config.surchargeRate?.let { put("surchargeRate", it.toPlainString()) }
+                })
+            }
         }
         Log.d(TAG, "SDK_REQ [SALE]: $body")
         executeCloud("SALE", callback) { it.post(PATH_SALE, body) }

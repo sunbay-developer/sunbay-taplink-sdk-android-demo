@@ -147,8 +147,9 @@ fun PosDialog(
                             onClick = rememberDebouncedClick(onClick = onDismiss ?: onDismissRequest),
                             modifier = Modifier
                                 .weight(1f)
-                                .height(48.dp),
-                            shape = RoundedCornerShape(12.dp)
+                                .heightIn(min = 48.dp),
+                            shape = RoundedCornerShape(12.dp),
+                            contentPadding = DialogButtonPadding
                         ) {
                             Text(
                                 text = dismissText,
@@ -163,10 +164,11 @@ fun PosDialog(
                         onClick = rememberDebouncedClick(onClick = onConfirm),
                         modifier = Modifier
                             .weight(1f)
-                            .height(48.dp),
+                            .heightIn(min = 48.dp),
                         enabled = confirmEnabled && !confirmLoading,
                         shape = RoundedCornerShape(12.dp),
-                        colors = confirmColors ?: ButtonDefaults.buttonColors()
+                        colors = confirmColors ?: ButtonDefaults.buttonColors(),
+                        contentPadding = DialogButtonPadding
                     ) {
                         if (confirmLoading) {
                             CircularProgressIndicator(
@@ -187,3 +189,6 @@ fun PosDialog(
         }
     }
 }
+
+/** Narrow two-button rows keep whole words at large font scales; buttons grow in height instead. */
+private val DialogButtonPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)

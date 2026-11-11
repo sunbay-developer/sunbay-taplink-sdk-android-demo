@@ -22,6 +22,8 @@ import java.math.RoundingMode
 import com.sunmi.tapro.taplink.sdk.callback.ConnectionListener as SdkConnectionListener
 import com.sunmi.tapro.taplink.sdk.callback.DiscoveryListener as SdkDiscoveryListener
 import com.sunmi.tapro.taplink.sdk.callback.OfflineAcceptanceDecision as SdkOfflineAcceptanceDecision
+import com.sunmi.tapro.taplink.sdk.callback.SurchargeRemovalDecision as SdkSurchargeRemovalDecision
+import com.sunmi.tapro.taplink.sdk.model.common.SurchargeRemovalInfo as SdkSurchargeRemovalInfo
 import com.sunmi.tapro.taplink.sdk.callback.PaymentCallback as SdkPaymentCallback
 import com.sunmi.tapro.taplink.sdk.callback.SafResultCallback as SdkSafResultCallback
 import com.sunmi.tapro.taplink.sdk.callback.TerminalInfoCallback as SdkTerminalInfoCallback
@@ -283,6 +285,52 @@ class TaplinkPaymentService(
         return (collectionConfig?.copy() ?: TipConfig())
             .setAllowTipAdjustment(allowAdjustment)
     }
+
+    /** Rate mode from the shared settings; null when it is off (see [LocalSurchargePreferences]). */
+    private fun saleSurchargeConfig(): SurchargeConfig? =
+        context?.let(LocalSurchargePreferences::get)?.toSdkConfig()
+
+    /**
+     * Returns true only when POS confirmation is enabled and a progress screen can show the prompt;
+     * the Tapro terminal dialog stays open in every case. May run on a background thread.
+     */
+    private fun claimSurchargeRemoval(
+        info: SdkSurchargeRemovalInfo,
+        decision: SdkSurchargeRemovalDecision
+    ): Boolean {
+        val enabled = context?.let(LocalSurchargePreferences::get)?.posConfirmation == true
+        val claimed = enabled && SurchargeRemovalPrompts.hasPresenter
+        Log.d(TAG, "SURCHARGE_REMOVAL [SALE]: requestId=${info.transactionRequestId}, posPrompt=$claimed")
+        if (!claimed) return false
+        SurchargeRemovalPrompts.show(
+            SurchargeRemovalPrompt(
+                info = SurchargeRemovalInfo(
+                    transactionRequestId = info.transactionRequestId,
+                    referenceOrderId = info.referenceOrderId,
+                    surchargeAmount = centsToDollars(info.surchargeAmount),
+                    totalAmount = centsToDollars(info.totalAmount),
+                    totalAmountWithoutSurcharge = centsToDollars(info.totalAmountWithoutSurcharge),
+                    timeoutSeconds = info.timeoutSeconds
+                ),
+                decision = object : SurchargeRemovalDecision {
+                    override fun accept() = decision.accept()
+                    override fun reject() = decision.reject()
+                }
+            )
+        )
+        return true
+    }
+
+    /** Closes the POS prompt once Tapro has applied an answer, then forwards progress as usual. */
+    private fun forwardSaleProgress(callback: PaymentCallback, event: SdkPaymentEvent, tipConfig: TipConfig?) {
+        if (event is SdkPaymentEvent.SurchargeRemovalResolved) {
+            Log.d(TAG, "SURCHARGE_REMOVAL [SALE]: resolved=${event.outcome}, by=${event.resolvedBy}")
+            SurchargeRemovalPrompts.resolve(event.transactionRequestId)
+        }
+        forwardProgress(callback, event, "SALE", tipConfig)
+    }
+
+    private fun centsToDollars(cents: BigDecimal): BigDecimal = cents.movePointLeft(2).setScale(2)
 
     private fun shouldEmitTipProcessing(tipConfig: TipConfig?): Boolean {
         return tipConfig?.onScreenTip == true && tipConfig.tipMode == TipMode.ON_SALE
@@ -869,15 +917,26 @@ class TaplinkPaymentService(
             requestTimeout?.let(::setRequestTimeout)
             staffInfo?.let(::setStaffInfo)
             setTipConfig(saleTips)
+            saleSurchargeConfig()?.let(::setSurchargeConfig)
             setPrintReceipt(printReceipt)
             signatureConfig?.let(::setSignatureConfig)
             setTerminalSn(terminalSn)
         }.build()
         logSdkRequest("SALE", saleRequest)
         dispatch(saleRequest, object : SdkPaymentCallback {
-            override fun onSuccess(result: SdkPaymentResult) { handlePaymentResult(result, callback) }
-            override fun onFailure(error: SdkPaymentError) { handlePaymentFailure("SALE", error, callback) }
-            override fun onProgress(event: SdkPaymentEvent) { forwardProgress(callback, event, "SALE", tipConfig) }
+            override fun onSuccess(result: SdkPaymentResult) {
+                SurchargeRemovalPrompts.resolve(transactionRequestId)
+                handlePaymentResult(result, callback)
+            }
+            override fun onFailure(error: SdkPaymentError) {
+                SurchargeRemovalPrompts.resolve(transactionRequestId)
+                handlePaymentFailure("SALE", error, callback)
+            }
+            override fun onProgress(event: SdkPaymentEvent) { forwardSaleProgress(callback, event, tipConfig) }
+            override fun onSurchargeRemovalRequired(
+                info: SdkSurchargeRemovalInfo,
+                decision: SdkSurchargeRemovalDecision
+            ): Boolean = claimSurchargeRemoval(info, decision)
         })
     }
 
@@ -927,6 +986,7 @@ class TaplinkPaymentService(
             attach?.let(::setAttach)
             staffInfo?.let(::setStaffInfo)
             setTipConfig(saleTips)
+            saleSurchargeConfig()?.let(::setSurchargeConfig)
             setPrintReceipt(printReceipt)
             signatureConfig?.let(::setSignatureConfig)
             safMode?.takeUnless { it == SafModeOption.DEFAULT }?.let { setSafMode(SafMode.valueOf(it.name)) }
@@ -954,16 +1014,22 @@ class TaplinkPaymentService(
             }
 
             override fun onSuccess(result: SdkPaymentResult) {
+                SurchargeRemovalPrompts.resolve(transactionRequestId)
                 handlePaymentResult(result, callback)
             }
 
             override fun onFailure(error: SdkPaymentError) {
+                SurchargeRemovalPrompts.resolve(transactionRequestId)
                 handlePaymentFailure("SALE_SAF", error, callback)
             }
 
             override fun onProgress(event: SdkPaymentEvent) {
-                forwardProgress(callback, event, "SALE", tipConfig)
+                forwardSaleProgress(callback, event, tipConfig)
             }
+            override fun onSurchargeRemovalRequired(
+                info: SdkSurchargeRemovalInfo,
+                decision: SdkSurchargeRemovalDecision
+            ): Boolean = claimSurchargeRemoval(info, decision)
         })
     }
 

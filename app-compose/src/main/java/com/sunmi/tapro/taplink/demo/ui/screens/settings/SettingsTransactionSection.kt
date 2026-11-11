@@ -123,6 +123,69 @@ fun TaxConfigSectionContent(state: SettingsState, onIntent: (SettingsIntent) -> 
 }
 
 /**
+ * Sale surcharge rate mode (`SurchargeConfig`). Tapro calculates the amount from the rate; the
+ * terminal rate applies when "Use terminal surcharge rate" is on. Mutually exclusive with a surcharge
+ * amount entered under Additional Amounts.
+ */
+@Composable
+internal fun SurchargeConfigSectionContent(state: SettingsState, onIntent: (SettingsIntent) -> Unit) {
+    val surcharge = state.surcharge
+    val isCloud = state.selectedMode == com.sunmi.tapro.taplink.demo.model.ConnectionMode.CLOUD
+    SettingsSwitchRow(
+        label = "Send surcharge rate on Sale",
+        description = "The terminal calculates the amount. Surcharge amount entry is disabled.",
+        checked = surcharge.enabled,
+        onCheckedChange = { onIntent(SettingsIntent.UpdateSurchargeEnabled(it)) }
+    )
+    AnimatedVisibility(
+        visible = surcharge.enabled,
+        enter = expandVertically() + fadeIn(),
+        exit = shrinkVertically() + fadeOut()
+    ) {
+        Column {
+            SettingsSwitchRow(
+                label = "Use terminal surcharge rate",
+                checked = surcharge.useHostConfig,
+                onCheckedChange = { onIntent(SettingsIntent.UpdateSurchargeUseHostConfig(it)) }
+            )
+            AnimatedVisibility(
+                visible = !surcharge.useHostConfig,
+                enter = expandVertically() + fadeIn(),
+                exit = shrinkVertically() + fadeOut()
+            ) {
+                val invalid = surcharge.parsedRate == null
+                OutlinedTextField(
+                    value = surcharge.rate,
+                    onValueChange = { onIntent(SettingsIntent.UpdateSurchargeRate(it)) },
+                    label = { Text("Surcharge rate") },
+                    suffix = { Text("%") },
+                    isError = invalid,
+                    supportingText = {
+                        Text(if (invalid) "Enter a rate greater than 0, e.g. 3.5" else "Base amount × rate, rounded down to the cent")
+                    },
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    shape = MaterialTheme.shapes.medium
+                )
+            }
+        }
+    }
+    if (!isCloud) {
+        Spacer(modifier = Modifier.height(12.dp))
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        Spacer(modifier = Modifier.height(12.dp))
+        SettingsSwitchRow(
+            label = "Confirm Debit surcharge removal on this POS",
+            description = "The terminal prompt stays open; the first answer applies. " +
+                "No answer within 60 seconds cancels the sale.",
+            checked = surcharge.posConfirmation,
+            onCheckedChange = { onIntent(SettingsIntent.UpdateSurchargePosConfirmation(it)) }
+        )
+    }
+}
+
+/**
  * Printing section: receipt copies selection as an inline radio list.
  */
 @Composable

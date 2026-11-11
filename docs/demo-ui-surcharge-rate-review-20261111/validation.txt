@@ -1,0 +1,25 @@
+2026-11-11 - Sale surcharge rate mode (SurchargeConfig) and Debit surcharge removal prompt
+SDK artifact:
+lib_taplink_sdk/lib_taplink_sdk-debug.aar (local, placed by maintainer 2026-11-11 13:45) contains SurchargeConfig,
+SurchargeRemovalInfo/Decision, PaymentEvent.SurchargeRemovalResolved. Maven version pending maintainer publish.
+Unit tests (new):
+lib_service LocalSurchargeRateTest (3): config on both Sale paths, host/custom/off; invalid rate and amount conflict
+rejected before dispatch; POS prompt claimed only when enabled and presented, closed on SurchargeRemovalResolved,
+answer forwarded once.
+lib_service CloudApiContractTest.saleCarriesSurchargeConfigWithTheSdkWireShape (1).
+LocalSaleTipAdjustmentTest fake SharedPreferences now answers getString with the default (test maintenance only).
+Rendering:
+Paparazzi 2.0.0-alpha02, fixture docs/demo-ui-surcharge-rate-review-20261111/fixtures/SurchargeRateVisualTest.kt
+42 real Compose configurations, three review passes; defects fixed: dialog button clipping (copy + PosDialog padding/min height).
+Temporary plugin restored (app-compose/build.gradle.kts unchanged vs HEAD); screenshots deleted.
+Full verification:
+./gradlew --offline --console=plain :app-compose:assembleDebug :app-compose:testDebugUnitTest :app-compose:lintDebug :app-saf:assembleDebug :app-saf:testDebugUnitTest :app-saf:lintDebug :lib_service:testDebugUnitTest :app:compileDebugKotlin
+BUILD SUCCESSFUL in 10m 35s; 173 actionable tasks: 48 executed, 125 up-to-date.
+app-compose: tests=47, failures=0; lint 0 errors, 44 warnings, 0 findings in changed files.
+APK SHA-256 435689c6cb972e50fc92098bcc6a95c71fab9fc7524b2c407b32ebeae95a7963
+app-saf: tests=43, failures=0; lint 0 errors, 47 warnings, 0 findings in changed files.
+APK SHA-256 ede95136218288d7acb7c38c7420ee75bab5623c96f987121359de0d0336585b
+lib_service: tests=60, failures=0.
+git diff --check passed. No device install, terminal operation or payment performed.
+app-saf: shares settings and service; its own checkout has no Debit prompt screen, so the SDK callback returns false
+there and the terminal dialog alone applies.

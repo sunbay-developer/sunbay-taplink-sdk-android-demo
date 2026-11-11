@@ -54,6 +54,8 @@ data class MainState(
     // Message display (errors, warnings, info, success)
     val message: Message? = null,
     val offlineAcceptancePrompt: OfflineAcceptancePrompt? = null,
+    /** Sale surcharge rate mode is on; the Additional Amounts dialog disables surcharge entry. */
+    val surchargeRateMode: Boolean = false,
     
     // Navigation events (one-time events)
     val navigationEvent: NavigationEvent? = null

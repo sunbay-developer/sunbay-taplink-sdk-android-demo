@@ -80,6 +80,12 @@ sealed class SettingsIntent {
     data class UpdateTipSuggestionName(val index: Int, val name: String) : SettingsIntent()
     object SaveTipConfig : SettingsIntent()
 
+    // Sale surcharge rate mode (SurchargeConfig)
+    data class UpdateSurchargeEnabled(val enabled: Boolean) : SettingsIntent()
+    data class UpdateSurchargeUseHostConfig(val useHostConfig: Boolean) : SettingsIntent()
+    data class UpdateSurchargeRate(val rate: String) : SettingsIntent()
+    data class UpdateSurchargePosConfirmation(val enabled: Boolean) : SettingsIntent()
+
     // Tax Configuration
     data class UpdateTaxConfigEnabled(val enabled: Boolean) : SettingsIntent()
     data class UpdateTaxRate(val rate: Int) : SettingsIntent()
