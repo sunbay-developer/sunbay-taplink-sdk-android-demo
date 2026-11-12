@@ -1,0 +1,35 @@
+2026-11-12 — Cloud transaction terminal filter
+
+Render command (temporary Paparazzi plugin and docs fixture source set):
+./gradlew --offline :app-compose:testDebugUnitTest --tests '*CloudTerminalFilterVisualTest*' --console=plain
+BUILD SUCCESSFUL in 11s; 24 tests, 0 failures, 0 errors. All rendered cases inspected.
+app-compose/build.gradle.kts restored byte-for-byte before final verification.
+
+Final verification:
+./gradlew --offline :lib_service:testDebugUnitTest :app-compose:testDebugUnitTest :app-compose:assembleDebug :app-compose:lintDebug :app-saf:compileDebugKotlin --console=plain
+BUILD SUCCESSFUL in 52s; 119 actionable tasks: 31 executed, 88 up-to-date.
+{
+  "tests": {
+    "lib_service": {
+      "tests": 65,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    "app-compose": {
+      "tests": 50,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    }
+  },
+  "lint": {
+    "Warning": 44
+  },
+  "changed_file_findings": []
+}
+
+HTTP regression coverage: configured SN omitted for all-terminal queries; selected SN trimmed and included;
+date and batch modes; first and next pages; switching back to all terminals; blank/whitespace SN rejected
+before dispatch when enabled and accepted without SN when disabled. Existing settlement SN tests passed.
+Device interaction and backend response checks remain pending. No device installation or payment performed.

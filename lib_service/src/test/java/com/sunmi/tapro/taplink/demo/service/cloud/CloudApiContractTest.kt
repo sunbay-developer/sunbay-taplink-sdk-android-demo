@@ -154,6 +154,72 @@ class CloudApiContractTest {
         ).forEach { assertThrows(IllegalArgumentException::class.java) { params(it) } }
     }
 
+    @Test fun transactionListsQueryAllMerchantTerminalsForBothModesAndPages() = runBlocking {
+        response = """{"code":"0","data":{"records":[{"transactionId":"tx1","terminalSn":"SN1"},{"transactionId":"tx2","terminalSn":"SN2"}],"nextToken":"next-page"}}"""
+        val dateRequest = CloudQueryRequest(startTime = "2026-09-01T00:00:00Z",
+            endTime = "2026-09-02T00:00:00Z", terminalSn = "SN1")
+        for (request in listOf(dateRequest, dateRequest.copy(byBatch = true, batchNo = "1"))) {
+            var nextToken: String? = null
+            repeat(2) {
+                val page = service.queryList(request, nextToken)
+                val recorded = nextRequest()
+                val uri = recorded.requestUrl!!
+                assertEquals("GET", recorded.method)
+                assertEquals("/v1/transaction/list", uri.encodedPath)
+                assertFalse(uri.queryParameterNames.contains("terminalSn"))
+                assertEquals("app", uri.queryParameter("appId"))
+                assertEquals("merchant", uri.queryParameter("merchantId"))
+                assertEquals(nextToken, uri.queryParameter("nextToken"))
+                if (request.byBatch) {
+                    assertEquals("1", uri.queryParameter("batchNo"))
+                    assertNull(uri.queryParameter("startTime"))
+                } else {
+                    assertEquals(request.startTime, uri.queryParameter("startTime"))
+                    assertEquals(request.endTime, uri.queryParameter("endTime"))
+                    assertNull(uri.queryParameter("batchNo"))
+                }
+                assertEquals(listOf("SN1", "SN2"), page.records.map { json.readTree(it)["terminalSn"].asText() })
+                nextToken = page.nextToken
+            }
+        }
+    }
+
+    @Test fun transactionListsIncludeSelectedTerminalForBothModesAndPages() = runBlocking {
+        response = """{"code":"0","data":{"records":[],"nextToken":"next-page"}}"""
+        val dateRequest = CloudQueryRequest(startTime = "2026-09-01T00:00:00Z",
+            endTime = "2026-09-02T00:00:00Z", terminalSn = " SN2 ", filterByTerminal = true)
+        for (request in listOf(dateRequest, dateRequest.copy(byBatch = true, batchNo = "1"))) {
+            for (token in listOf(null, "next-page")) {
+                service.queryList(request, token)
+                val uri = nextRequest().requestUrl!!
+                assertEquals("SN2", uri.queryParameter("terminalSn"))
+                assertEquals("merchant", uri.queryParameter("merchantId"))
+                assertEquals(token, uri.queryParameter("nextToken"))
+                assertEquals(if (request.byBatch) "1" else null, uri.queryParameter("batchNo"))
+                assertEquals(if (request.byBatch) null else request.startTime, uri.queryParameter("startTime"))
+            }
+            service.queryList(request.copy(filterByTerminal = false), null)
+            assertFalse(nextRequest().requestUrl!!.queryParameterNames.contains("terminalSn"))
+        }
+    }
+
+    @Test fun terminalFilteredTransactionsRejectBlankSnBeforeDispatch() = runBlocking {
+        response = """{"code":"0","data":{"records":[]}}"""
+        for (sn in listOf("", "   ")) {
+            for (byBatch in listOf(false, true)) {
+                val request = CloudQueryRequest(startTime = "2026-09-01T00:00:00Z",
+                    endTime = "2026-09-02T00:00:00Z", byBatch = byBatch, batchNo = "1",
+                    terminalSn = sn, filterByTerminal = true)
+                assertThrows(IllegalArgumentException::class.java) {
+                    runBlocking { service.queryList(request, null) }
+                }
+                service.queryList(request.copy(filterByTerminal = false), null)
+                assertFalse(nextRequest().requestUrl!!.queryParameterNames.contains("terminalSn"))
+            }
+        }
+        assertEquals(4, server.requestCount)
+    }
+
     @Test fun bothBatchListsRetainEveryReturnedCountAmountAndCurrency() = runBlocking {
         val stats = """{"saleCount":0,"saleAmount":0,"postAuthCount":1,"postAuthAmount":510,"forceAuthCount":1,"forceAuthAmount":30,"refundCount":2,"refundAmount":700,"voidCount":1,"voidAmount":10,"priceCurrency":"USD"}"""
         for ((type, key) in listOf(CloudQueryType.PENDING_BATCHES to "batchList", CloudQueryType.CLOSED_BATCHES to "batchCloseList")) {

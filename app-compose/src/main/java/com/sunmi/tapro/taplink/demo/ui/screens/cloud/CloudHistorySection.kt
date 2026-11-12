@@ -3,10 +3,13 @@ package com.sunmi.tapro.taplink.demo.ui.screens.cloud
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import com.sunmi.tapro.taplink.demo.service.cloud.*
 import java.math.BigDecimal
@@ -82,7 +85,30 @@ internal fun CloudHistorySection(
 internal fun HistoryFilters(request: CloudQueryRequest, edit: (CloudQueryRequest) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (request.type == CloudQueryType.TRANSACTIONS) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(
+                    value = !request.filterByTerminal,
+                    role = Role.Switch,
+                    onValueChange = { edit(request.copy(filterByTerminal = !it)) },
+                ),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("All terminals", modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+                Switch(checked = !request.filterByTerminal, onCheckedChange = null)
+            }
+            if (request.filterByTerminal) {
+                OutlinedTextField(
+                    value = request.terminalSn,
+                    onValueChange = { edit(request.copy(terminalSn = it)) },
+                    label = { Text("Terminal SN") },
+                    isError = request.terminalSn.isBlank(),
+                    supportingText = if (request.terminalSn.isBlank()) ({ Text("Enter the terminal SN.") }) else null,
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilterChip(!request.byBatch, { edit(request.copy(byBatch = false)) }, label = { Text("Date range") })
                 FilterChip(request.byBatch, { edit(request.copy(byBatch = true)) }, label = { Text("Batch") })
             }

@@ -30,6 +30,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.sunmi.tapro.taplink.demo.ui.components.PosDialog
+import com.sunmi.tapro.taplink.demo.service.cloud.CloudQueryRequest
 
 @Composable
 internal fun CloudSyncControls(
@@ -81,22 +82,38 @@ internal fun CloudSyncControls(
         }
     }
     if (filtersOpen) {
-        var draft by remember(state.request) { mutableStateOf(state.request) }
-        PosDialog(
-            onDismissRequest = { filtersOpen = false },
-            title = "Cloud sync filters",
-            subtitle = "Choose which cloud orders to sync into this list.",
-            icon = Icons.Default.Tune,
-            confirmText = "Apply & sync",
-            onConfirm = {
+        CloudSyncFiltersDialog(
+            request = state.request,
+            onApply = { draft ->
                 if (draft != state.request) onIntent(CloudHistoryIntent.Edit(draft))
                 onIntent(CloudHistoryIntent.Search)
-                filtersOpen = false
             },
             onDismiss = { filtersOpen = false },
-        ) {
-            HistoryFilters(draft) { draft = it }
-        }
+        )
+    }
+}
+
+@Composable
+internal fun CloudSyncFiltersDialog(
+    request: CloudQueryRequest,
+    onApply: (CloudQueryRequest) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var draft by remember(request) { mutableStateOf(request) }
+    PosDialog(
+        onDismissRequest = onDismiss,
+        title = "Cloud sync filters",
+        subtitle = "Choose which cloud orders to sync into this list.",
+        icon = Icons.Default.Tune,
+        confirmText = "Apply & sync",
+        confirmEnabled = !draft.filterByTerminal || draft.terminalSn.isNotBlank(),
+        onConfirm = {
+            onApply(draft)
+            onDismiss()
+        },
+        onDismiss = onDismiss,
+    ) {
+        HistoryFilters(draft) { draft = it }
     }
 }
 

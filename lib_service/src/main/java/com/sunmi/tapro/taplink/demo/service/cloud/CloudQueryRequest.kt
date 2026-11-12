@@ -34,6 +34,7 @@ data class CloudQueryRequest(
     val status: String = "",
     val transactionTypes: String = "",
     val terminalSn: String = "",
+    val filterByTerminal: Boolean = false,
     val channelCode: String = "",
     val size: String = "100"
 ) {
@@ -52,7 +53,10 @@ data class CloudQueryRequest(
                 if (status.isNotBlank()) put("txnStatus", status.trim())
                 val types = transactionTypes.split(',').map(String::trim).filter(String::isNotEmpty).distinct()
                 if (types.isNotEmpty()) putArray("txnTypeArray").apply { types.forEach { add(it) } }
-                if (terminalSn.isNotBlank()) put("terminalSn", terminalSn.trim())
+                if (filterByTerminal) {
+                    require(terminalSn.isNotBlank()) { "Enter the terminal SN." }
+                    put("terminalSn", terminalSn.trim())
+                }
             }
             CloudQueryType.PENDING_BATCHES, CloudQueryType.CLOSED_BATCHES -> {
                 require(terminalSn.isNotBlank()) { "Enter the terminal SN." }

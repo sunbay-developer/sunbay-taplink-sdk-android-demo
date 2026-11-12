@@ -1,0 +1,32 @@
+{
+  "renderer": "Paparazzi 2.0.0-alpha02",
+  "tests": "24",
+  "failures": "0",
+  "errors": "0",
+  "cases": [
+    "l640_all",
+    "l640_batch",
+    "l640_empty",
+    "l640_selected",
+    "p320_all",
+    "p320_batch",
+    "p320_empty",
+    "p320_selected",
+    "p320fs15_all",
+    "p320fs15_batch",
+    "p320fs15_empty",
+    "p320fs15_selected",
+    "p360_all",
+    "p360_batch",
+    "p360_empty",
+    "p360_selected",
+    "p360dark_all",
+    "p360dark_batch",
+    "p360dark_empty",
+    "p360dark_selected",
+    "t1024_all",
+    "t1024_batch",
+    "t1024_empty",
+    "t1024_selected"
+  ]
+}

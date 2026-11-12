@@ -56,8 +56,7 @@ internal class CloudHistoryViewModel : ViewModel() {
                 search(null)
             }
             is CloudHistoryIntent.BatchOrders -> {
-                reset(defaultRequest(CloudQueryType.TRANSACTIONS).copy(byBatch = true, batchNo = intent.batchNo,
-                    terminalSn = service.getConnectedDeviceId().orEmpty()))
+                reset(defaultRequest(CloudQueryType.TRANSACTIONS).copy(byBatch = true, batchNo = intent.batchNo))
                 search(null)
             }
             is CloudHistoryIntent.Edit -> {
