@@ -6,4 +6,5 @@ sealed class SafTransactionDetailIntent {
     data object Void : SafTransactionDetailIntent()
     data class Refund(val amount: String) : SafTransactionDetailIntent()
     data object DismissMessage : SafTransactionDetailIntent()
+    data object DismissQueryResultDialog : SafTransactionDetailIntent()
 }

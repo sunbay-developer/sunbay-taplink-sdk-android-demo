@@ -74,6 +74,11 @@ sealed class TransactionDetailIntent {
      */
     object QueryTransaction : TransactionDetailIntent()
 
+    /**
+     * Dismiss query result details dialog
+     */
+    object DismissQueryResultDialog : TransactionDetailIntent()
+
     object UploadSafTransaction : TransactionDetailIntent()
 
     object RequestVoidSafTransaction : TransactionDetailIntent()

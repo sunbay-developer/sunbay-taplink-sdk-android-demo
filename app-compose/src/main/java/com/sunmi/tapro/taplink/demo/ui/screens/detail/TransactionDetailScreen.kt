@@ -22,6 +22,7 @@ import com.sunmi.tapro.taplink.demo.model.MessageAction
 import com.sunmi.tapro.taplink.demo.model.TransactionType
 import com.sunmi.tapro.taplink.demo.ui.components.MessageCard
 import com.sunmi.tapro.taplink.demo.ui.components.PosDialog
+import com.sunmi.tapro.taplink.demo.ui.components.QueryResultDialog
 import com.sunmi.tapro.taplink.demo.ui.screens.detail.components.TransactionHeader
 import com.sunmi.tapro.taplink.demo.ui.screens.detail.components.OrderInfoSection
 import com.sunmi.tapro.taplink.demo.ui.screens.detail.components.PaymentInfoSection
@@ -182,6 +183,13 @@ fun TransactionDetailScreen(
                     Text("Cancel")
                 }
             }
+        )
+    }
+
+    state.queriedPaymentResult?.let { result ->
+        QueryResultDialog(
+            result = result,
+            onDismiss = { viewModel.handleIntent(TransactionDetailIntent.DismissQueryResultDialog) }
         )
     }
 }

@@ -91,6 +91,8 @@ class SafTransactionDetailViewModel(
             is SafTransactionDetailIntent.Refund -> refund(intent.amount)
             SafTransactionDetailIntent.DismissMessage ->
                 _state.update { it.copy(message = null) }
+            SafTransactionDetailIntent.DismissQueryResultDialog ->
+                _state.update { it.copy(queriedPaymentResult = null) }
         }
     }
 
@@ -394,6 +396,7 @@ class SafTransactionDetailViewModel(
         _state.update {
             it.copy(
                 latestPaymentResult = result,
+                queriedPaymentResult = if (operation == SafDetailOperation.QUERY) result else it.queriedPaymentResult,
                 activeOperation = null,
                 message = Message(
                     type = when {

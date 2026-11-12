@@ -105,6 +105,7 @@ class TransactionDetailViewModel(
             is TransactionDetailIntent.ClearNavigationEvent -> clearNavigationEventHandler()
             is TransactionDetailIntent.RefreshTransaction -> refreshTransactionHandler()
             is TransactionDetailIntent.QueryTransaction -> queryTransaction()
+            is TransactionDetailIntent.DismissQueryResultDialog -> _state.update { it.copy(queriedPaymentResult = null) }
             is TransactionDetailIntent.UploadSafTransaction -> uploadSafTransaction()
             is TransactionDetailIntent.RequestVoidSafTransaction -> requestVoidSafTransaction()
             is TransactionDetailIntent.ConfirmVoidSafTransaction -> confirmVoidSafTransaction()
@@ -1129,6 +1130,7 @@ class TransactionDetailViewModel(
                     override fun onSuccess(result: PaymentResult) {
                         viewModelScope.launch {
                             if (!acceptsQueryCallback(generation, session, detail.transactionId)) return@launch
+                            _state.update { it.copy(queriedPaymentResult = result) }
                             if (targetSn != transaction.terminalSn) {
                                 _state.update {
                                     it.copy(isQuerying = false, message = Message(

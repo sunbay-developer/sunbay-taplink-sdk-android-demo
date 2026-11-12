@@ -21,6 +21,7 @@ data class SafTransactionDetailState(
     val latestPaymentResult: PaymentResult? = null,
     val activeOperation: SafDetailOperation? = null,
     val message: Message? = null,
+    val queriedPaymentResult: PaymentResult? = null,
 )
 
 /** Keep original-query metadata that the SAF summary does not contain. */

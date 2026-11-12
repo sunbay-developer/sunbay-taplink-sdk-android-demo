@@ -48,6 +48,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import com.sunmi.tapro.taplink.demo.ui.components.QueryResultDialog
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -335,6 +336,13 @@ internal fun RestaurantPaymentResultContent(
                 showVoidConfirmation = false
                 onIntent(SafTransactionDetailIntent.Void)
             },
+        )
+    }
+
+    state.queriedPaymentResult?.let { result ->
+        QueryResultDialog(
+            result = result,
+            onDismiss = { onIntent(SafTransactionDetailIntent.DismissQueryResultDialog) },
         )
     }
 }

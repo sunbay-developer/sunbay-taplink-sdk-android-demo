@@ -5,6 +5,7 @@ import com.sunmi.tapro.taplink.demo.model.OrderItem
 import com.sunmi.tapro.taplink.demo.model.Transaction
 import com.sunmi.tapro.taplink.demo.model.TransactionStatus
 import com.sunmi.tapro.taplink.demo.model.TransactionType
+import com.sunmi.tapro.taplink.demo.service.PaymentResult
 import com.sunmi.tapro.taplink.demo.service.SafStatusOption
 
 /**
@@ -35,6 +36,7 @@ data class TransactionDetailState(
     val isCardInfoExpanded: Boolean = false,
     val isSafOperationInProgress: Boolean = false,
     val showSafVoidConfirmation: Boolean = false,
+    val queriedPaymentResult: PaymentResult? = null,
     
     // Error/Info messages
     val message: Message? = null,

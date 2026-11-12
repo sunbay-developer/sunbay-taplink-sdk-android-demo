@@ -900,6 +900,7 @@ class TransactionListViewModel(
         val mode = (DependencyProvider.connectionManager.connectionState.value as? ConnectionState.Connected)?.mode
         return object : PaymentCallback {
             override fun onSuccess(result: PaymentResult) {
+                _state.update { it.copy(queriedPaymentResult = result) }
                 if (session != DependencyProvider.connectionManager.connectionGeneration) {
                     _state.update { it.copy(queryInProgress = false) }
                     return
@@ -1119,6 +1120,7 @@ class TransactionListViewModel(
                         _state.update {
                             it.copy(
                                 queryInProgress = false,
+                                queriedPaymentResult = result,
                                 message = Message(
                                     type = MessageType.ERROR,
                                     title = "Query Failed",
