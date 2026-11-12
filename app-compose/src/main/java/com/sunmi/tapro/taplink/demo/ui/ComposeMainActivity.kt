@@ -72,41 +72,12 @@ class ComposeMainActivity : ComponentActivity() {
             TaplinkTheme {
                 val navController = rememberNavController()
                 val connectionState by DependencyProvider.connectionManager.connectionState.collectAsState(initial = ConnectionState.Disconnected)
-                val isInitializing = connectionState is ConnectionState.Connecting
-                val currentBackStackEntry by navController.currentBackStackEntryAsState()
-                val currentRoute = currentBackStackEntry?.destination?.route
-                val isOnSettingsScreen = currentRoute == Screen.Settings.route
-                val showInitializingOverlay = isInitializing && !isOnSettingsScreen
 
                 Surface(
                     modifier = Modifier.fillMaxSize(),
                     color = MaterialTheme.colorScheme.background
                 ) {
-                    Box(modifier = Modifier.fillMaxSize()) {
-                        NavGraph(navController = navController)
-
-                        if (showInitializingOverlay) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.9f)),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                    CircularProgressIndicator(
-                                        modifier = Modifier.size(48.dp),
-                                        color = MaterialTheme.colorScheme.primary
-                                    )
-                                    Spacer(modifier = Modifier.height(16.dp))
-                                    Text(
-                                        text = "Initializing",
-                                        style = MaterialTheme.typography.titleMedium,
-                                        color = MaterialTheme.colorScheme.onSurface
-                                    )
-                                }
-                            }
-                        }
-                    }
+                    NavGraph(navController = navController)
                 }
             }
         }

@@ -237,12 +237,7 @@ class MainViewModel(
                             currentState.copy(
                                 connectionStatus = connectionState,
                                 canProcessPayment = true,
-                                message = Message(
-                                    type = MessageType.INFO,
-                                    title = "Connecting",
-                                    content = "Connecting to payment terminal...",
-                                    actions = emptyList()
-                                )
+                                message = null
                             )
                         }
                     }

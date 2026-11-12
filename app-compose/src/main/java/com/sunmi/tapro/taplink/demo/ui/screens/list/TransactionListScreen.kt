@@ -136,7 +136,9 @@ fun TransactionListScreen(
                         }
                     },
                     actions = {
-                        if (split) {
+                        val fontScale = androidx.compose.ui.platform.LocalDensity.current.fontScale
+                        val showCompactActions = !split || fontScale > 1.2f
+                        if (!showCompactActions) {
                             Row(
                                 horizontalArrangement = Arrangement.spacedBy(4.dp),
                                 verticalAlignment = Alignment.CenterVertically
@@ -245,8 +247,13 @@ fun TransactionListScreen(
                     ) {
                         if (displayList.isEmpty()) {
                             item {
+                                val isBatchFiltered = state.cloudBatchFilter != null
                                 EmptyState(
                                     title = if (state.transactions.isEmpty()) "No orders yet" else "No matching orders",
+                                    actionLabel = if (isBatchFiltered) "Clear batch filter" else null,
+                                    onAction = if (isBatchFiltered) {
+                                        { viewModel.handleIntent(TransactionListIntent.SelectCloudBatch(null)) }
+                                    } else null,
                                     modifier = Modifier.fillMaxWidth()
                                 )
                             }

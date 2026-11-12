@@ -10,8 +10,11 @@ import com.fasterxml.jackson.databind.node.ObjectNode
 import com.fasterxml.jackson.module.kotlin.registerKotlinModule
 import com.sunmi.tapro.taplink.demo.service.util.AmountConverter
 import com.sunmi.tapro.taplink.demo.service.ConnectionListener
+import com.sunmi.tapro.taplink.demo.service.OfflineAcceptanceDecision
+import com.sunmi.tapro.taplink.demo.service.OfflineAcceptanceInfo
 import com.sunmi.tapro.taplink.demo.service.PaymentCallback
 import com.sunmi.tapro.taplink.demo.service.PaymentService
+import com.sunmi.tapro.taplink.demo.service.SafModeOption
 import com.sunmi.tapro.taplink.sdk.config.ConnectionConfig
 import com.sunmi.tapro.taplink.sdk.model.common.PaymentCategory
 import com.sunmi.tapro.taplink.sdk.model.common.SignatureConfig
@@ -423,6 +426,53 @@ class CloudPaymentService(
         }
         Log.d(TAG, "SDK_REQ [SALE]: $body")
         executeCloud("SALE", callback) { it.post(PATH_SALE, body) }
+    }
+
+    override fun executeSaleWithSaf(
+        referenceOrderId: String,
+        transactionRequestId: String,
+        amount: BigDecimal,
+        currency: String,
+        description: String,
+        paymentCategory: PaymentCategory,
+        paymentMethodId: String?,
+        subPaymentMethodId: String?,
+        cardNetworkType: String?,
+        tipAmount: BigDecimal?,
+        taxAmount: BigDecimal?,
+        cashbackAmount: BigDecimal?,
+        serviceFee: BigDecimal?,
+        surchargeAmount: BigDecimal?,
+        staffInfo: StaffInfo?,
+        tipConfig: TipConfig?,
+        attach: String?,
+        signatureConfig: SignatureConfig?,
+        safMode: SafModeOption?,
+        onOfflineAcceptanceRequired: ((OfflineAcceptanceInfo, OfflineAcceptanceDecision) -> Unit)?,
+        callback: PaymentCallback
+    ) {
+        // Cloud 模式下直接执行普通云端 Sale，忽略终端本地 SAF 参数
+        executeSale(
+            referenceOrderId = referenceOrderId,
+            transactionRequestId = transactionRequestId,
+            amount = amount,
+            currency = currency,
+            description = description,
+            paymentCategory = paymentCategory,
+            paymentMethodId = paymentMethodId,
+            subPaymentMethodId = subPaymentMethodId,
+            cardNetworkType = cardNetworkType,
+            tipAmount = tipAmount,
+            taxAmount = taxAmount,
+            cashbackAmount = cashbackAmount,
+            serviceFee = serviceFee,
+            surchargeAmount = surchargeAmount,
+            staffInfo = staffInfo,
+            tipConfig = tipConfig,
+            attach = attach,
+            callback = callback,
+            signatureConfig = signatureConfig
+        )
     }
 
     override fun executeAuth(

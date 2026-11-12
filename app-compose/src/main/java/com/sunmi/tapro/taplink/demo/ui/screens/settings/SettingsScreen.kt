@@ -38,6 +38,7 @@ import com.sunmi.tapro.taplink.demo.model.MessageAction
 import com.sunmi.tapro.taplink.demo.ui.components.MessageCard
 import com.sunmi.tapro.taplink.demo.ui.screens.settings.table.SettingsTableScreen
 import com.sunmi.tapro.taplink.demo.ui.theme.TaplinkTheme
+import com.sunmi.tapro.taplink.demo.ui.theme.brandEmphasis
 import com.sunmi.tapro.taplink.demo.ui.utils.rememberDebouncedClick
 import com.sunmi.tapro.taplink.demo.ui.utils.rememberScreenConfig
 
@@ -314,9 +315,13 @@ private fun SettingsCategoryItem(
     isSelected: Boolean,
     onClick: () -> Unit
 ) {
-    val containerColor = if (isSelected) MaterialTheme.colorScheme.secondaryContainer else androidx.compose.ui.graphics.Color.Transparent
+    val containerColor = if (isSelected) {
+        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.15f)
+    } else {
+        androidx.compose.ui.graphics.Color.Transparent
+    }
     val contentColor = if (isSelected) {
-        MaterialTheme.colorScheme.onSecondaryContainer
+        MaterialTheme.colorScheme.brandEmphasis
     } else {
         MaterialTheme.colorScheme.onSurfaceVariant
     }
@@ -479,25 +484,32 @@ private fun PortraitSettingsDetail(
 
         if (section == SettingsSection.CONNECTION) {
             HorizontalDivider()
-            Button(
-                onClick = rememberDebouncedClick { onIntent(SettingsIntent.TestConnection) },
+            Surface(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(48.dp)
-                    .padding(horizontal = 16.dp, vertical = 0.dp),
-                enabled = !state.isTesting && state.isConfigurationValid()
+                    .navigationBarsPadding()
+                    .imePadding(),
+                color = MaterialTheme.colorScheme.surface
             ) {
-                if (state.isTesting) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(18.dp),
-                        color = MaterialTheme.colorScheme.onPrimary,
-                        strokeWidth = 2.dp
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
+                Button(
+                    onClick = rememberDebouncedClick { onIntent(SettingsIntent.TestConnection) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 12.dp)
+                        .heightIn(min = 48.dp),
+                    enabled = !state.isTesting && state.isConfigurationValid()
+                ) {
+                    if (state.isTesting) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(18.dp),
+                            color = MaterialTheme.colorScheme.onPrimary,
+                            strokeWidth = 2.dp
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                    }
+                    Text(if (state.usesLan) "Connect all" else "Connect", style = MaterialTheme.typography.labelLarge)
                 }
-                Text(if (state.usesLan) "Connect all" else "Connect", style = MaterialTheme.typography.labelLarge)
             }
-            Spacer(modifier = Modifier.height(12.dp))
         }
     }
 }

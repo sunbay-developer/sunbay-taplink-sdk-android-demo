@@ -366,12 +366,46 @@ fun AppToAppConfiguration(
     onAppToAppModeChange: (ConnectionPreferences.AppToAppMode) -> Unit,
     legacy: Boolean = false
 ) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val isTaproInstalled = remember {
+        try {
+            context.packageManager.getPackageInfo("com.sunmi.tapro", 0) != null
+        } catch (_: Exception) {
+            false
+        }
+    }
+
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(
             if (legacy) "Install Tapro on this device. Choose On-Device for new integrations."
             else "Install Tapro on this device.",
             style = MaterialTheme.typography.bodyMedium
         )
+        Surface(
+            color = if (isTaproInstalled) MaterialTheme.colorScheme.tertiary.copy(alpha = 0.12f)
+                else MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.6f),
+            shape = RoundedCornerShape(8.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(
+                    imageVector = if (isTaproInstalled) Icons.Default.CheckCircle else Icons.Default.Close,
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp),
+                    tint = if (isTaproInstalled) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.error
+                )
+                Text(
+                    text = if (isTaproInstalled) "Tapro is installed (com.sunmi.tapro)"
+                        else "Tapro app not detected on this device",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (isTaproInstalled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onErrorContainer
+                )
+            }
+        }
         SettingsRadioRow(
             label = "CUSTOM · Tapro foreground payment screen",
             selected = appToAppMode == ConnectionPreferences.AppToAppMode.CUSTOM
