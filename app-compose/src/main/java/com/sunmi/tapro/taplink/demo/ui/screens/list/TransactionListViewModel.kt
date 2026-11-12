@@ -143,6 +143,7 @@ class TransactionListViewModel(
             )
             is TransactionListIntent.ShowQueryDialog -> showQueryDialog()
             is TransactionListIntent.HideQueryDialog -> hideQueryDialog()
+            is TransactionListIntent.DismissQueryResultDialog -> dismissQueryResultDialog()
             is TransactionListIntent.BatchClose -> batchClose(intent.printReceipt)
             is TransactionListIntent.ShowBatchCloseDialog -> showBatchCloseDialog()
             is TransactionListIntent.HideBatchCloseDialog -> hideBatchCloseDialog()
@@ -782,6 +783,10 @@ class TransactionListViewModel(
     private fun hideQueryDialog() {
         _state.update { it.copy(showQueryDialog = false) }
     }
+
+    private fun dismissQueryResultDialog() {
+        _state.update { it.copy(queriedPaymentResult = null) }
+    }
     
     private fun showBatchCloseDialog() {
         // 操作进行中（含批结/查询/退款）时不弹确认框，从源头避免重复结算入口。
@@ -939,12 +944,16 @@ class TransactionListViewModel(
                             safDetail = result.safDetail,
                         )
                     }
-                    _state.update { it.copy(queryInProgress = false, message = Message(
-                        type = MessageType.INFO,
-                        title = "SAF Query",
-                        content = if (result.safStatus == SafStatusOption.VOIDED) "Voided locally" else "Accepted offline",
-                        actions = listOf(MessageAction.DISMISS)
-                    )) }
+                    _state.update { it.copy(
+                        queryInProgress = false,
+                        queriedPaymentResult = result,
+                        message = Message(
+                            type = MessageType.INFO,
+                            title = "SAF Query",
+                            content = if (result.safStatus == SafStatusOption.VOIDED) "Voided locally" else "Accepted offline",
+                            actions = listOf(MessageAction.DISMISS)
+                        )
+                    ) }
                     return
                 }
                 when {
@@ -971,6 +980,7 @@ class TransactionListViewModel(
                         _state.update {
                             it.copy(
                                 queryInProgress = false,
+                                queriedPaymentResult = result,
                                 message = Message(
                                     type = MessageType.ERROR,
                                     title = if (queriedStatus == TransactionStatus.FAILED) "Transaction Failed" else "Query Failed",
@@ -985,6 +995,7 @@ class TransactionListViewModel(
                         _state.update {
                             it.copy(
                                 queryInProgress = false,
+                                queriedPaymentResult = result,
                                 message = Message(
                                     type = MessageType.INFO,
                                     title = "Transaction Processing",
@@ -1014,6 +1025,7 @@ class TransactionListViewModel(
                         _state.update {
                             it.copy(
                                 queryInProgress = false,
+                                queriedPaymentResult = result,
                                 message = Message(
                                     type = MessageType.SUCCESS,
                                     title = "Query Successful",

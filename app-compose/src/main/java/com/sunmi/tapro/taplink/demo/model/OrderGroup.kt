@@ -20,17 +20,15 @@ data class OrderGroup(
     val transactions: List<Transaction>,
     val primaryTransaction: Transaction,
     val totalAmount: BigDecimal,
-    val latestTimestamp: Long
+    val latestTimestamp: Long,
+    val orderNumber: Int = 1
 ) {
     /**
      * Get order number for display (short format)
-     * Uses hash of orderId to ensure uniqueness while keeping it readable
+     * Starts from 1 and increments sequentially.
      */
     fun getOrderNumber(): String {
-        // Use absolute value of hashCode to ensure positive number
-        // Modulo by 1000000 to get 6-digit number (000000-999999)
-        val hashNumber = orderId.hashCode().let { if (it < 0) -it else it } % 1000000
-        return hashNumber.toString().padStart(6, '0')
+        return orderNumber.toString()
     }
     
     /**
@@ -120,8 +118,14 @@ fun groupTransactionsByOrder(transactions: List<Transaction>): List<OrderGroup> 
     val grouped = transactions.groupBy { transaction ->
         transaction.referenceOrderId ?: transaction.transactionRequestId
     }
+
+    // Sort groups chronologically by earliest transaction timestamp (order creation order)
+    // so order numbers increment starting from 1 (e.g. #1, #2, #3...)
+    val sortedByCreation = grouped.entries.sortedBy { (_, txs) -> txs.minOf { it.timestamp } }
+    val orderNumberMap = sortedByCreation.mapIndexed { index, entry -> entry.key to (index + 1) }.toMap()
     
     return grouped.map { (orderId, orderTransactions) ->
+        val orderNumber = orderNumberMap[orderId] ?: 1
         // Sort transactions by timestamp descending (newest first)
         val sortedTransactions = orderTransactions.sortedByDescending { it.timestamp }
         
@@ -184,7 +188,8 @@ fun groupTransactionsByOrder(transactions: List<Transaction>): List<OrderGroup> 
             transactions = sortedTransactions,
             primaryTransaction = adjustedPrimaryTransaction,
             totalAmount = totalAmount,
-            latestTimestamp = latestTimestamp
+            latestTimestamp = latestTimestamp,
+            orderNumber = orderNumber
         )
     }.sortedByDescending { it.latestTimestamp }
 }

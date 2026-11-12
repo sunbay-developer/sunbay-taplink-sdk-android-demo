@@ -44,10 +44,12 @@ import java.util.Locale
 fun TransactionHeader(
     transaction: Transaction,
     compact: Boolean = false,
+    orderNumber: String? = null,
     @SuppressLint("ModifierParameter") modifier: Modifier = Modifier,
     onClose: (() -> Unit)? = null,
 ) {
     val backgroundColor = MaterialTheme.colorScheme.surfaceContainerLow
+    val displayOrderNumber = orderNumber ?: getOrderNumber(transaction)
 
     if (compact) {
         Row(
@@ -58,7 +60,7 @@ fun TransactionHeader(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = "#${getOrderNumber(transaction)}",
+                text = "#$displayOrderNumber",
                 fontSize = 16.sp,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurface,
@@ -101,7 +103,7 @@ fun TransactionHeader(
     ) {
         Box(Modifier.fillMaxWidth()) {
             Text(
-                text = "#${getOrderNumber(transaction)}",
+                text = "#$displayOrderNumber",
                 fontSize = 24.sp,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurface,

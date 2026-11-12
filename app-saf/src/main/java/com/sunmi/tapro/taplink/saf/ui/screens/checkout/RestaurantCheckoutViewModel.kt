@@ -147,6 +147,10 @@ class RestaurantCheckoutViewModel(
             }
             RestaurantCheckoutIntent.ConfirmAbort -> abortPayment()
             RestaurantCheckoutIntent.DismissAbort -> _state.update { it.copy(showAbortConfirmation = false) }
+            RestaurantCheckoutIntent.ShowQueryDialog -> _state.update { it.copy(showQueryDialog = true) }
+            RestaurantCheckoutIntent.HideQueryDialog -> _state.update { it.copy(showQueryDialog = false) }
+            is RestaurantCheckoutIntent.QueryTransaction -> queryTransaction(intent.transactionId, intent.requestId)
+            RestaurantCheckoutIntent.DismissQueryResultDialog -> _state.update { it.copy(queriedPaymentResult = null) }
             RestaurantCheckoutIntent.QueryActivePayment -> queryActivePayment()
             is RestaurantCheckoutIntent.BatchClose -> batchClose(intent.printReceipt)
             RestaurantCheckoutIntent.LoadSafPendingTransactions -> loadSafPendingTransactions()
@@ -564,6 +568,79 @@ class RestaurantCheckoutViewModel(
         } catch (error: Exception) {
             TLog.LogE(TAG, "Unable to query active payment", error)
             callback.onFailure(LOCAL_REQUEST_ERROR, error.message ?: "Unable to query transaction")
+        }
+    }
+
+    private fun queryTransaction(transactionId: String, requestId: String) {
+        val service = activePaymentService
+        if (service == null) {
+            _state.update {
+                it.copy(
+                    message = Message(
+                        type = com.sunmi.tapro.taplink.saf.model.MessageType.ERROR,
+                        title = "Query Failed",
+                        content = "Not connected to payment service",
+                        actions = listOf(com.sunmi.tapro.taplink.saf.model.MessageAction.DISMISS)
+                    )
+                )
+            }
+            return
+        }
+
+        val normalizedTransactionId = transactionId.trim()
+        val normalizedRequestId = requestId.trim()
+        if (normalizedTransactionId.isEmpty() && normalizedRequestId.isEmpty()) return
+
+        _state.update { it.copy(isQuerying = true, showQueryDialog = false) }
+
+        val callback = object : com.sunmi.tapro.taplink.demo.service.PaymentCallback {
+            override fun onSuccess(result: com.sunmi.tapro.taplink.demo.service.PaymentResult) {
+                viewModelScope.launch {
+                    val reqId = result.transactionRequestId ?: normalizedRequestId
+                    if (reqId.isNotBlank()) {
+                        orderRepository.applyPaymentResult(reqId, result)
+                    }
+                    _state.update {
+                        it.copy(
+                            isQuerying = false,
+                            queriedPaymentResult = result
+                        )
+                    }
+                }
+            }
+
+            override fun onFailure(code: String, message: String) {
+                viewModelScope.launch {
+                    _state.update {
+                        it.copy(
+                            isQuerying = false,
+                            message = Message(
+                                type = com.sunmi.tapro.taplink.saf.model.MessageType.ERROR,
+                                title = "Query Failed",
+                                content = "$code: $message",
+                                actions = listOf(com.sunmi.tapro.taplink.saf.model.MessageAction.DISMISS)
+                            )
+                        )
+                    }
+                }
+            }
+        }
+
+        try {
+            if (normalizedRequestId.isNotEmpty()) {
+                service.executeQueryWithIds(
+                    transactionRequestId = normalizedRequestId,
+                    transactionId = normalizedTransactionId.takeIf { it.isNotEmpty() },
+                    callback = callback
+                )
+            } else {
+                service.executeQueryByTransactionId(
+                    transactionId = normalizedTransactionId,
+                    callback = callback
+                )
+            }
+        } catch (e: Exception) {
+            callback.onFailure("QUERY_ERROR", e.message ?: "Failed to execute query")
         }
     }
 

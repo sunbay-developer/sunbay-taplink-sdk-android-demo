@@ -88,6 +88,24 @@ import com.sunmi.tapro.taplink.saf.util.AmountFormatter
 import com.sunmi.tapro.taplink.saf.util.RestaurantAmount
 import com.sunmi.tapro.taplink.saf.util.SafAmountFormatter
 import com.sunmi.tapro.taplink.sdk.enums.PrintReceipt
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.runtime.saveable.rememberSaveable
+import com.sunmi.tapro.taplink.demo.ui.components.PosDialog
+import com.sunmi.tapro.taplink.demo.ui.components.QueryResultDialog
+import com.sunmi.tapro.taplink.saf.model.DiningMode
+import com.sunmi.tapro.taplink.saf.ui.utils.rememberDebouncedClick
+import java.text.SimpleDateFormat
+import java.util.Locale
 import java.text.DateFormat
 import java.util.Date
 
@@ -149,6 +167,15 @@ internal fun RecentChecksContent(
                         TextButton(
                             colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurface),
                             enabled = canRunOperation,
+                            onClick = { onIntent(RestaurantCheckoutIntent.ShowQueryDialog) },
+                        ) {
+                            Icon(Icons.Default.Search, contentDescription = null, Modifier.size(18.dp))
+                            Spacer(Modifier.size(4.dp))
+                            Text("Query")
+                        }
+                        TextButton(
+                            colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurface),
+                            enabled = canRunOperation,
                             onClick = { showBatchCloseConfirmation = true },
                         ) {
                             Icon(Icons.Default.DoneAll, contentDescription = null, Modifier.size(18.dp))
@@ -190,6 +217,17 @@ internal fun RecentChecksContent(
                                 expanded = menuExpanded,
                                 onDismissRequest = { menuExpanded = false },
                             ) {
+                                DropdownMenuItem(
+                                    text = { Text("Query transaction") },
+                                    leadingIcon = {
+                                        Icon(Icons.Default.Search, contentDescription = null)
+                                    },
+                                    enabled = canRunOperation,
+                                    onClick = {
+                                        menuExpanded = false
+                                        onIntent(RestaurantCheckoutIntent.ShowQueryDialog)
+                                    },
+                                )
                                 DropdownMenuItem(
                                     text = { Text("Batch close") },
                                     leadingIcon = {
@@ -264,6 +302,11 @@ internal fun RecentChecksContent(
                 HistoryWorkspace(
                     selectedId = activeSelectedId,
                     listContent = {
+                        val orderNumberMap = remember(state.recentOrders) {
+                            state.recentOrders.sortedBy { it.createdAt }
+                                .mapIndexed { index, order -> order.transactionRequestId to (index + 1) }
+                                .toMap()
+                        }
                         LazyColumn(
                             state = listScrollState,
                             modifier = Modifier.fillMaxSize(),
@@ -273,11 +316,17 @@ internal fun RecentChecksContent(
                             items(state.recentOrders, key = { it.transactionRequestId }) { order ->
                                 RecentCheckCard(
                                     order = order,
+                                    orderNumber = orderNumberMap[order.transactionRequestId] ?: 1,
                                     selected = order.transactionRequestId == activeSelectedId,
                                     compact = split,
-                                ) {
-                                    selection = resolvedSelection.select(order.transactionRequestId)
-                                }
+                                    onTransactionClick = { txId ->
+                                        if (split) {
+                                            selection = resolvedSelection.select(txId)
+                                        } else {
+                                            onOpenResult(txId)
+                                        }
+                                    }
+                                )
                             }
                         }
                     },
@@ -402,6 +451,22 @@ internal fun RecentChecksContent(
             },
         )
     }
+
+    if (state.showQueryDialog) {
+        RecentChecksQueryDialog(
+            onDismiss = { onIntent(RestaurantCheckoutIntent.HideQueryDialog) },
+            onQuery = { txId, reqId ->
+                onIntent(RestaurantCheckoutIntent.QueryTransaction(txId, reqId))
+            }
+        )
+    }
+
+    state.queriedPaymentResult?.let { result ->
+        QueryResultDialog(
+            result = result,
+            onDismiss = { onIntent(RestaurantCheckoutIntent.DismissQueryResultDialog) }
+        )
+    }
 }
 
 @Composable
@@ -432,140 +497,315 @@ private fun EmptyRecentChecks(
 @Composable
 internal fun RecentCheckCard(
     order: RestaurantOrderRecord,
+    orderNumber: Int,
     selected: Boolean = false,
     compact: Boolean = false,
-    onClick: () -> Unit,
+    onTransactionClick: (String) -> Unit,
 ) {
     val relatedTransactions = order.relatedTransactions.orEmpty()
+    val totalTransactions = 1 + relatedTransactions.size
+    var isExpanded by rememberSaveable(order.transactionRequestId) { mutableStateOf(false) }
+
     val display = restaurantStatusDisplay(order.status, order.safStatus)
     val statusColor = safStatusColor(display.status)
+
+    val onCardClick = {
+        if (totalTransactions == 1) {
+            onTransactionClick(order.transactionRequestId)
+        } else {
+            isExpanded = !isExpanded
+        }
+    }
+
     Card(
-        onClick = onClick,
-        modifier = Modifier.fillMaxWidth().semantics { this.selected = selected },
-        shape = RoundedCornerShape(16.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .semantics { this.selected = selected }
+            .clickable(onClick = rememberDebouncedClick(onClick = onCardClick)),
+        shape = MaterialTheme.shapes.medium,
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+        border = BorderStroke(1.dp, if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant),
         colors = CardDefaults.cardColors(
-            containerColor = if (selected) {
-                MaterialTheme.colorScheme.primaryContainer
-            } else {
-                MaterialTheme.colorScheme.surface
-            },
-        ),
-        border = if (selected) BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            containerColor = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface
+        )
     ) {
         Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .animateContentSize(animationSpec = tween(durationMillis = 200))
+                .padding(16.dp)
         ) {
+            // Header Row: #1 (count) · Table 1
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        if (selected) Icon(Icons.Default.Check, "Selected", Modifier.size(16.dp), tint = MaterialTheme.colorScheme.brandEmphasis)
-                        Text(
-                            order.tableName,
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                    Text(
-                        order.referenceOrderId,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+                Text(
+                    text = "#$orderNumber" +
+                        (if (totalTransactions > 1) " ($totalTransactions)" else "") +
+                        " · ${order.tableName}",
+                    modifier = Modifier.weight(1f),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                if (selected) {
+                    Icon(
+                        Icons.Default.Check,
+                        contentDescription = "Selected",
+                        modifier = Modifier.size(18.dp),
+                        tint = MaterialTheme.colorScheme.brandEmphasis
                     )
                 }
+                if (totalTransactions > 1) {
+                    Icon(
+                        imageVector = if (isExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                        contentDescription = if (isExpanded) "Collapse transactions" else "Expand transactions"
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(8.dp))
+
+            // Amount and Status Badge Row (aligned with OrderCard)
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
                 Text(
-                    RestaurantAmount.formatCents(
+                    text = RestaurantAmount.formatCents(
                         order.finalTotalCents ?: order.estimatedTotalCents
                     ),
-                    style = MaterialTheme.typography.titleMedium,
-                    color = if (selected) MaterialTheme.colorScheme.brandEmphasis else MaterialTheme.colorScheme.onSurface,
+                    style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold,
+                    color = if (selected) MaterialTheme.colorScheme.brandEmphasis else MaterialTheme.colorScheme.onSurface
                 )
-            }
 
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
                 Surface(
                     color = statusColor.copy(alpha = 0.12f),
                     contentColor = statusColor,
-                    shape = RoundedCornerShape(50),
+                    shape = RoundedCornerShape(50)
                 ) {
                     Text(
-                        display.title,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                        text = display.title,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
                         style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.SemiBold,
+                        fontWeight = FontWeight.SemiBold
                     )
                 }
-                Text(
-                    DateFormat.getDateTimeInstance(
-                        DateFormat.MEDIUM,
-                        DateFormat.SHORT,
-                    ).format(Date(order.updatedAt)),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
             }
 
-            if (!compact && order.lineSummary.isNotBlank()) {
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                Text(
-                    order.lineSummary,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            display.safBadge?.let {
+            Spacer(Modifier.height(8.dp))
+
+            // Metadata row: DineIn / Takeout · Auto/Online · Time
+            val timeStr = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(order.updatedAt))
+            val diningStr = if (order.diningMode == DiningMode.DINE_IN) "Dine In" else "Takeout"
+            Text(
+                text = "$diningStr · ${order.saleMode.displayName} · $timeStr",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+
+            // SAF badge if any
+            display.safBadge?.let { badge ->
                 Surface(
                     color = statusColor.copy(alpha = 0.12f),
                     contentColor = statusColor,
-                    shape = RoundedCornerShape(50),
+                    shape = RoundedCornerShape(50)
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         Icon(
                             if (order.offlineApproved) Icons.Default.CloudOff else Icons.Default.CloudQueue,
                             contentDescription = null,
-                            modifier = Modifier.size(14.dp),
+                            modifier = Modifier.size(14.dp)
                         )
                         Text(
-                            "SAF ${it.name}",
+                            "SAF ${badge.name}",
                             style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.SemiBold,
+                            fontWeight = FontWeight.SemiBold
                         )
                     }
                 }
             }
-            if (relatedTransactions.isNotEmpty()) {
-                val refundCount = relatedTransactions.count {
-                    it.type == RestaurantRelatedTransactionType.REFUND
-                }
-                val voidCount = relatedTransactions.count {
-                    it.type == RestaurantRelatedTransactionType.VOID
-                }
+
+            if (!compact && order.lineSummary.isNotBlank()) {
+                Spacer(Modifier.height(4.dp))
                 Text(
-                    buildList {
-                        if (refundCount > 0) add(if (refundCount == 1) "1 refund" else "$refundCount refunds")
-                        if (voidCount > 0) add(if (voidCount == 1) "1 void" else "$voidCount voids")
-                    }.joinToString(" · "),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.secondary,
+                    text = order.lineSummary,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
+
+            // Expanded transactions list (when order has multiple transactions)
+            AnimatedVisibility(
+                visible = isExpanded && totalTransactions > 1,
+                enter = expandVertically(animationSpec = tween(durationMillis = 200)),
+                exit = shrinkVertically(animationSpec = tween(durationMillis = 200))
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 12.dp)
+                ) {
+                    HorizontalDivider(
+                        thickness = 1.dp,
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                    )
+
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    // 1. Primary Transaction (SALE)
+                    SafTransactionRow(
+                        title = "Sale (Primary)",
+                        statusText = display.title,
+                        statusColor = statusColor,
+                        amountText = RestaurantAmount.formatCents(order.finalTotalCents ?: order.estimatedTotalCents),
+                        timeText = timeStr,
+                        onClick = rememberDebouncedClick { onTransactionClick(order.transactionRequestId) }
+                    )
+
+                    // 2. Related Transactions (REFUND / VOID)
+                    relatedTransactions.forEach { related ->
+                        Spacer(modifier = Modifier.height(6.dp))
+                        val relDisplay = restaurantStatusDisplay(related.status, null)
+                        val relColor = safStatusColor(relDisplay.status)
+                        val relTime = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(related.updatedAt))
+                        val relTypeTitle = when (related.type) {
+                            RestaurantRelatedTransactionType.REFUND -> "Refund"
+                            RestaurantRelatedTransactionType.VOID -> "Void"
+                        }
+                        val relAmount = related.amountCents?.let { RestaurantAmount.formatCents(it) } ?: "-"
+
+                        SafTransactionRow(
+                            title = relTypeTitle,
+                            statusText = relDisplay.title,
+                            statusColor = relColor,
+                            amountText = relAmount,
+                            timeText = relTime,
+                            onClick = rememberDebouncedClick { onTransactionClick(related.transactionRequestId) }
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SafTransactionRow(
+    title: String,
+    statusText: String,
+    statusColor: androidx.compose.ui.graphics.Color,
+    amountText: String,
+    timeText: String,
+    onClick: () -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .clickable(onClick = onClick)
+            .padding(vertical = 6.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Text(
+                text = amountText,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = timeText,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Surface(
+                color = statusColor.copy(alpha = 0.12f),
+                contentColor = statusColor,
+                shape = RoundedCornerShape(50)
+            ) {
+                Text(
+                    text = statusText,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun RecentChecksQueryDialog(
+    onDismiss: () -> Unit,
+    onQuery: (String, String) -> Unit,
+) {
+    var transactionId by remember { mutableStateOf("") }
+    var requestId by remember { mutableStateOf("") }
+    val canQuery = transactionId.isNotBlank() || requestId.isNotBlank()
+
+    PosDialog(
+        onDismissRequest = onDismiss,
+        title = "Query Transaction",
+        subtitle = "Search by Transaction ID or Request ID",
+        icon = Icons.Default.Search,
+        confirmText = "Query",
+        onConfirm = {
+            if (canQuery) {
+                onQuery(transactionId, requestId)
+            }
+        },
+        confirmEnabled = canQuery,
+        dismissText = "Cancel",
+        onDismiss = onDismiss,
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            OutlinedTextField(
+                value = requestId,
+                onValueChange = { requestId = it },
+                label = { Text("Transaction Request ID") },
+                placeholder = { Text("e.g. SAF...") },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+            )
+            OutlinedTextField(
+                value = transactionId,
+                onValueChange = { transactionId = it },
+                label = { Text("Transaction ID (Nexus SN)") },
+                placeholder = { Text("Optional if Request ID provided") },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+            )
         }
     }
 }

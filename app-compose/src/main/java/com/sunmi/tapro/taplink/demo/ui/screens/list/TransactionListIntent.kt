@@ -53,6 +53,11 @@ sealed class TransactionListIntent {
      * Hide query transaction dialog
      */
     object HideQueryDialog : TransactionListIntent()
+
+    /**
+     * Dismiss full-detail query result dialog
+     */
+    object DismissQueryResultDialog : TransactionListIntent()
     
     /**
      * Perform batch close operation

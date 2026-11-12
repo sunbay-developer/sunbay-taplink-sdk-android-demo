@@ -340,7 +340,8 @@ internal fun TransactionDetailContent(
                 },
                 onVoidSaf = {
                     onIntent(TransactionDetailIntent.RequestVoidSafTransaction)
-                }
+                },
+                orderNumber = state.orderNumber?.toString()
             )
         } else {
             val compactHeader = maxWidth >= 480.dp && fontScale <= 1.3f
@@ -350,7 +351,12 @@ internal fun TransactionDetailContent(
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                TransactionHeader(transaction = transaction, compact = compactHeader, onClose = onCloseDetail)
+                TransactionHeader(
+                    transaction = transaction,
+                    compact = compactHeader,
+                    orderNumber = state.orderNumber?.toString(),
+                    onClose = onCloseDetail
+                )
 
                 OrderInfoSection(
                     transaction = transaction,

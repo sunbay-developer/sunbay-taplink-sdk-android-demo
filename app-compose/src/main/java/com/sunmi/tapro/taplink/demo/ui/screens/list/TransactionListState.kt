@@ -69,6 +69,7 @@ data class TransactionListState(
     // Query transaction state
     val queryInProgress: Boolean = false,
     val queryResult: Transaction? = null,
+    val queriedPaymentResult: com.sunmi.tapro.taplink.demo.service.PaymentResult? = null,
     
     // Batch close state
     val batchCloseInProgress: Boolean = false,

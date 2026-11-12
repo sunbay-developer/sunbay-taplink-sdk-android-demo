@@ -625,6 +625,17 @@ class TransactionRepository private constructor(context: Context) {
     }
     
     /**
+     * Get 1-based sequential order number based on chronological creation order.
+     */
+    @Synchronized
+    fun getOrderNumber(referenceOrderIdOrRequestId: String): Int {
+        val grouped = transactions.groupBy { it.referenceOrderId ?: it.transactionRequestId }
+        val sortedByCreation = grouped.entries.sortedBy { (_, txs) -> txs.minOf { it.timestamp } }
+        val index = sortedByCreation.indexOfFirst { it.key == referenceOrderIdOrRequestId }
+        return if (index >= 0) index + 1 else 1
+    }
+
+    /**
      * Clear all transaction records
      */
     @Synchronized

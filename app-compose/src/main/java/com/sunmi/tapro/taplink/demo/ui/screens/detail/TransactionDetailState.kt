@@ -19,6 +19,7 @@ data class TransactionDetailState(
     // Transaction data
     val transactionId: String? = null,
     val transaction: Transaction? = null,
+    val orderNumber: Int? = null,
     val followUpSnOverride: String? = null,
     /** Order items (what was ordered) for POS-style order detail */
     val orderItems: List<OrderItem> = emptyList(),

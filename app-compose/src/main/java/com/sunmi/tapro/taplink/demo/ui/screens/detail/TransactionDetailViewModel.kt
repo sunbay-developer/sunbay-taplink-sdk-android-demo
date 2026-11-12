@@ -141,6 +141,9 @@ class TransactionDetailViewModel(
                 
                 if (transaction != null) {
                     val availableOperations = TransactionDetailState.calculateAvailableOperations(transaction)
+                    val orderNumber = transactionRepository.getOrderNumber(
+                        transaction.referenceOrderId ?: transaction.transactionRequestId
+                    )
                     val orderItems = transaction.referenceOrderId?.let { orderId ->
                         transactionRepository.getOrderItems(orderId) ?: emptyList()
                     } ?: emptyList()
@@ -148,6 +151,7 @@ class TransactionDetailViewModel(
                     _state.update {
                         it.copy(
                             transaction = transaction,
+                            orderNumber = orderNumber,
                             orderItems = orderItems,
                             availableOperations = availableOperations,
                             isLoading = false,

@@ -37,6 +37,7 @@ import com.sunmi.tapro.taplink.demo.model.BatchCloseInfo
 import com.sunmi.tapro.taplink.demo.ui.components.MessageCard
 import com.sunmi.tapro.taplink.demo.ui.components.OrderCard
 import com.sunmi.tapro.taplink.demo.ui.components.PosDialog
+import com.sunmi.tapro.taplink.demo.ui.components.QueryResultDialog
 import com.sunmi.tapro.taplink.demo.util.AmountFormatter
 import com.sunmi.tapro.taplink.demo.ui.screens.detail.TransactionDetailScreen
 import com.sunmi.tapro.taplink.demo.ui.screens.list.components.EmptyState
@@ -353,6 +354,14 @@ fun TransactionListScreen(
                     )
                 )
             }
+        )
+    }
+
+    // Full detail query result dialog
+    state.queriedPaymentResult?.let { result ->
+        QueryResultDialog(
+            result = result,
+            onDismiss = { viewModel.handleIntent(TransactionListIntent.DismissQueryResultDialog) }
         )
     }
     
