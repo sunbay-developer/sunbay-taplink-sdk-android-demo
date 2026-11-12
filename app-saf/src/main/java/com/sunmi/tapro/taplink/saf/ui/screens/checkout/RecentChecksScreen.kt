@@ -303,9 +303,7 @@ internal fun RecentChecksContent(
                     selectedId = activeSelectedId,
                     listContent = {
                         val orderNumberMap = remember(state.recentOrders) {
-                            state.recentOrders.sortedBy { it.createdAt }
-                                .mapIndexed { index, order -> order.transactionRequestId to (index + 1) }
-                                .toMap()
+                            com.sunmi.tapro.taplink.saf.di.SafDependencies.restaurantOrderRepository.getOrderNumbersMap(state.recentOrders)
                         }
                         LazyColumn(
                             state = listScrollState,

@@ -792,6 +792,7 @@ class RestaurantCheckoutViewModel(
                             }
                             result.isSuccess() -> {
                                 batchCloseGeneration.invalidate()
+                                orderRepository.recordBatchClose()
                                 transactionRepository.updateTransactionWithAmounts(
                                     transactionRequestId = transactionRequestId,
                                     status = TransactionStatus.SUCCESS,

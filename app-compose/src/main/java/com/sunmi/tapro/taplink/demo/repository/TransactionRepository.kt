@@ -625,13 +625,28 @@ class TransactionRepository private constructor(context: Context) {
     }
     
     /**
-     * Get 1-based sequential order number based on chronological creation order.
+     * Get 1-based sequential order number within its batch (resets after each batch close).
      */
     @Synchronized
     fun getOrderNumber(referenceOrderIdOrRequestId: String): Int {
+        val batchCloseTimestamps = transactions
+            .filter { it.type == TransactionType.BATCH_CLOSE && it.isSuccess() }
+            .map { it.timestamp }
+            .sorted()
+
         val grouped = transactions.groupBy { it.referenceOrderId ?: it.transactionRequestId }
-        val sortedByCreation = grouped.entries.sortedBy { (_, txs) -> txs.minOf { it.timestamp } }
-        val index = sortedByCreation.indexOfFirst { it.key == referenceOrderIdOrRequestId }
+        val targetTxs = grouped[referenceOrderIdOrRequestId] ?: return 1
+        val targetFirstTime = targetTxs.minOf { it.timestamp }
+        val targetBatchIndex = batchCloseTimestamps.count { targetFirstTime > it }
+
+        val sameBatchOrders = grouped.entries
+            .filter { (_, txs) ->
+                val firstTime = txs.minOf { it.timestamp }
+                batchCloseTimestamps.count { firstTime > it } == targetBatchIndex
+            }
+            .sortedBy { (_, txs) -> txs.minOf { it.timestamp } }
+
+        val index = sameBatchOrders.indexOfFirst { it.key == referenceOrderIdOrRequestId }
         return if (index >= 0) index + 1 else 1
     }
 

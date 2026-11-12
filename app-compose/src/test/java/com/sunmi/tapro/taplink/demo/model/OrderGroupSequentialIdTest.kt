@@ -83,6 +83,34 @@ class OrderGroupSequentialIdTest {
         assertEquals(1, order2Group.transactions.size)
     }
 
+    @Test
+    fun testOrderNumbersResetStartingFromOneAfterBatchClose() {
+        // Batch 1: Order 1 (t=1000), Order 2 (t=2000)
+        val order1 = createTestTransaction(requestId = "REQ-1", orderId = "ORDER-1", type = TransactionType.SALE, timestamp = 1000L)
+        val order2 = createTestTransaction(requestId = "REQ-2", orderId = "ORDER-2", type = TransactionType.SALE, timestamp = 2000L)
+
+        // Batch Close executed at t=3000
+        val batchClose = createTestTransaction(requestId = "REQ-BATCH", orderId = "BATCH-3000", type = TransactionType.BATCH_CLOSE, timestamp = 3000L)
+
+        // Batch 2: Order 3 (t=4000), Order 4 (t=5000)
+        val order3 = createTestTransaction(requestId = "REQ-3", orderId = "ORDER-3", type = TransactionType.SALE, timestamp = 4000L)
+        val order4 = createTestTransaction(requestId = "REQ-4", orderId = "ORDER-4", type = TransactionType.SALE, timestamp = 5000L)
+
+        val groups = groupTransactionsByOrder(listOf(order1, order2, batchClose, order3, order4))
+
+        // In batch 2 (after batch close):
+        val order3Group = groups.first { it.orderId == "ORDER-3" }
+        val order4Group = groups.first { it.orderId == "ORDER-4" }
+        assertEquals("1", order3Group.getOrderNumber())
+        assertEquals("2", order4Group.getOrderNumber())
+
+        // In batch 1 (before batch close):
+        val order1Group = groups.first { it.orderId == "ORDER-1" }
+        val order2Group = groups.first { it.orderId == "ORDER-2" }
+        assertEquals("1", order1Group.getOrderNumber())
+        assertEquals("2", order2Group.getOrderNumber())
+    }
+
     private fun createTestTransaction(
         requestId: String,
         orderId: String,

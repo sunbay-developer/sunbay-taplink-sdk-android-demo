@@ -84,7 +84,42 @@ class RestaurantOrderRepository private constructor(context: Context) {
     }
 
     fun clearAll() {
-        update { emptyList() }
+        preferences.edit {
+            remove(KEY_ORDERS)
+            remove(KEY_BATCH_CLOSE_TIMESTAMPS)
+        }
+        _orders.update { emptyList() }
+    }
+
+    fun recordBatchClose(timestamp: Long = System.currentTimeMillis()) {
+        val current = getBatchCloseTimestamps()
+        val updated = (current + timestamp).sorted()
+        preferences.edit {
+            putString(KEY_BATCH_CLOSE_TIMESTAMPS, gson.toJson(updated))
+        }
+        _orders.update { it.toList() }
+    }
+
+    fun getBatchCloseTimestamps(): List<Long> {
+        val json = preferences.getString(KEY_BATCH_CLOSE_TIMESTAMPS, null) ?: return emptyList()
+        return runCatching {
+            gson.fromJson<List<Long>>(json, object : TypeToken<List<Long>>() {}.type).orEmpty()
+        }.getOrDefault(emptyList())
+    }
+
+    fun getOrderNumbersMap(ordersList: List<RestaurantOrderRecord>): Map<String, Int> {
+        val batchCloseTimes = getBatchCloseTimestamps()
+        val byBatch = ordersList.groupBy { order ->
+            batchCloseTimes.count { order.createdAt > it }
+        }
+        val result = mutableMapOf<String, Int>()
+        byBatch.values.forEach { batchOrders ->
+            val sorted = batchOrders.sortedBy { it.createdAt }
+            sorted.forEachIndexed { index, order ->
+                result[order.transactionRequestId] = index + 1
+            }
+        }
+        return result
     }
 
     fun markCommunicationUnknown(
@@ -163,6 +198,7 @@ class RestaurantOrderRepository private constructor(context: Context) {
     companion object {
         private const val PREFERENCES_NAME = "taplink_saf_restaurant_orders"
         private const val KEY_ORDERS = "orders"
+        private const val KEY_BATCH_CLOSE_TIMESTAMPS = "batch_close_timestamps"
 
         @Volatile
         private var instance: RestaurantOrderRepository? = null

@@ -60,6 +60,36 @@ class RecentChecksSequentialTest {
     }
 
     @Test
+    fun testOrderNumbersResetAfterBatchClose() {
+        val order1 = createOrder(requestId = "REQ-1", createdAt = 1000L)
+        val order2 = createOrder(requestId = "REQ-2", createdAt = 2000L)
+        // Batch close at 3000L
+        val batchCloseTimes = listOf(3000L)
+        val order3 = createOrder(requestId = "REQ-3", createdAt = 4000L)
+        val order4 = createOrder(requestId = "REQ-4", createdAt = 5000L)
+
+        val orders = listOf(order1, order2, order3, order4)
+        val byBatch = orders.groupBy { order ->
+            batchCloseTimes.count { order.createdAt > it }
+        }
+        val result = mutableMapOf<String, Int>()
+        byBatch.values.forEach { batchOrders ->
+            val sorted = batchOrders.sortedBy { it.createdAt }
+            sorted.forEachIndexed { index, order ->
+                result[order.transactionRequestId] = index + 1
+            }
+        }
+
+        // Before batch close: #1 and #2
+        assertEquals(1, result["REQ-1"])
+        assertEquals(2, result["REQ-2"])
+
+        // After batch close: reset to #1 and #2
+        assertEquals(1, result["REQ-3"])
+        assertEquals(2, result["REQ-4"])
+    }
+
+    @Test
     fun testStateQueryResultInitialState() {
         val state = RestaurantCheckoutState()
         assertNull(state.queriedPaymentResult)

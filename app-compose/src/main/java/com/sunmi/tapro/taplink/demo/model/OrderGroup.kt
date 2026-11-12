@@ -119,10 +119,26 @@ fun groupTransactionsByOrder(transactions: List<Transaction>): List<OrderGroup> 
         transaction.referenceOrderId ?: transaction.transactionRequestId
     }
 
-    // Sort groups chronologically by earliest transaction timestamp (order creation order)
-    // so order numbers increment starting from 1 (e.g. #1, #2, #3...)
-    val sortedByCreation = grouped.entries.sortedBy { (_, txs) -> txs.minOf { it.timestamp } }
-    val orderNumberMap = sortedByCreation.mapIndexed { index, entry -> entry.key to (index + 1) }.toMap()
+    // Identify batch close timestamps so order IDs regenerate starting from 1 after each batch
+    val batchCloseTimestamps = transactions
+        .filter { it.type == TransactionType.BATCH_CLOSE && it.isSuccess() }
+        .map { it.timestamp }
+        .sorted()
+
+    // Group orders into batches based on each order's earliest transaction creation time
+    val ordersByBatch = grouped.entries.groupBy { (_, txs) ->
+        val firstTime = txs.minOf { it.timestamp }
+        batchCloseTimestamps.count { firstTime > it }
+    }
+
+    val orderNumberMap = mutableMapOf<String, Int>()
+    ordersByBatch.values.forEach { batchGroupEntries ->
+        // Sort orders in each batch chronologically starting from 1
+        val sortedInBatch = batchGroupEntries.sortedBy { (_, txs) -> txs.minOf { it.timestamp } }
+        sortedInBatch.forEachIndexed { index, entry ->
+            orderNumberMap[entry.key] = index + 1
+        }
+    }
     
     return grouped.map { (orderId, orderTransactions) ->
         val orderNumber = orderNumberMap[orderId] ?: 1
