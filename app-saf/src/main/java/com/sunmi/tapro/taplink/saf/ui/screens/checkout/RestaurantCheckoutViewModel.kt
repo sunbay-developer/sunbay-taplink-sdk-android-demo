@@ -603,7 +603,8 @@ class RestaurantCheckoutViewModel(
                     _state.update {
                         it.copy(
                             isQuerying = false,
-                            queriedPaymentResult = result
+                            queriedPaymentResult = result,
+                            message = null
                         )
                     }
                 }

@@ -1133,13 +1133,7 @@ class TransactionDetailViewModel(
                             _state.update { it.copy(queriedPaymentResult = result) }
                             if (targetSn != transaction.terminalSn) {
                                 _state.update {
-                                    it.copy(isQuerying = false, message = Message(
-                                        type = if (result.isFailed()) MessageType.ERROR else MessageType.INFO,
-                                        title = "Query result · $targetSn",
-                                        content = "${result.code}: ${result.message}" +
-                                            (result.transactionStatus?.let { status -> " ($status)" } ?: ""),
-                                        actions = listOf(MessageAction.DISMISS)
-                                    ))
+                                    it.copy(isQuerying = false, message = null)
                                 }
                                 return@launch
                             }
@@ -1151,12 +1145,7 @@ class TransactionDetailViewModel(
                                 _state.update {
                                     it.copy(
                                         isQuerying = false,
-                                        message = Message(
-                                            type = MessageType.ERROR,
-                                            title = "Query Failed",
-                                            content = "${result.code}: ${result.message}",
-                                            actions = listOf(MessageAction.DISMISS)
-                                        )
+                                        message = null
                                     )
                                 }
                                 return@launch

@@ -977,12 +977,7 @@ class TransactionListViewModel(
                             it.copy(
                                 queryInProgress = false,
                                 queriedPaymentResult = result,
-                                message = Message(
-                                    type = MessageType.ERROR,
-                                    title = if (queriedStatus == TransactionStatus.FAILED) "Transaction Failed" else "Query Failed",
-                                    content = "${result.transactionResultCode ?: result.code}: ${result.transactionResultMsg ?: result.message}",
-                                    actions = listOf(MessageAction.DISMISS)
-                                )
+                                message = null
                             )
                         }
                     }
@@ -1106,12 +1101,7 @@ class TransactionListViewModel(
                             it.copy(
                                 queryInProgress = false,
                                 queriedPaymentResult = result,
-                                message = Message(
-                                    type = MessageType.ERROR,
-                                    title = "Query Failed",
-                                    content = "${result.code}: ${result.message ?: "Unknown status"}",
-                                    actions = listOf(MessageAction.DISMISS)
-                                )
+                                message = null
                             )
                         }
                     }
