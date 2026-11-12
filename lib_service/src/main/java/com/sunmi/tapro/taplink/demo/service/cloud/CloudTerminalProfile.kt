@@ -27,14 +27,15 @@ suspend fun queryMerchantTerminalProfiles(
     val params = CloudQueryRequest(type = type).parameters(merchant, nextToken)
     CloudHttpClient(apiKey.trim(), baseUrl.trim().trimEnd('/')).use { client ->
         type.readPage(client.get(type.path, params)) { row ->
-            val sn = row.path("sn").textValue()
+            val sn = row.path("terminalSn").takeIf { !it.isMissingNode && !it.isNull }?.asText()?.takeIf { it.isNotBlank() }
+                ?: row.path("sn").takeIf { !it.isMissingNode && !it.isNull }?.asText()?.takeIf { it.isNotBlank() }
             check(!sn.isNullOrBlank()) { "Terminal record is missing its serial number." }
             CloudTerminalProfile(
                 sn = sn,
-                terminalId = row.path("terminalId").textValue(),
-                vendor = row.path("vendor").textValue(),
-                model = row.path("model").textValue(),
-                createTime = row.path("createTime").textValue(),
+                terminalId = row.path("terminalId").takeIf { !it.isMissingNode && !it.isNull }?.asText(),
+                vendor = row.path("vendor").takeIf { !it.isMissingNode && !it.isNull }?.asText(),
+                model = row.path("model").takeIf { !it.isMissingNode && !it.isNull }?.asText(),
+                createTime = row.path("createTime").takeIf { !it.isMissingNode && !it.isNull }?.asText(),
                 tidList = row.path("tidList").map { tid ->
                     TerminalTid(tid.path("channelCode").asText(""), tid.path("channelName").asText(""), tid.path("tid").asText(""))
                 }
