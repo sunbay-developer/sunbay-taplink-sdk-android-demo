@@ -1211,12 +1211,7 @@ class TransactionDetailViewModel(
                             _state.update {
                                 it.copy(
                                     isQuerying = false,
-                                    message = Message(
-                                        type = MessageType.SUCCESS,
-                                        title = "Query Successful",
-                                        content = "Transaction status updated: ${status.name}",
-                                        actions = listOf(MessageAction.DISMISS)
-                                    )
+                                    message = null
                                 )
                             }
                         }

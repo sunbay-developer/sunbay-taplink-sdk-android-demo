@@ -948,12 +948,7 @@ class TransactionListViewModel(
                     _state.update { it.copy(
                         queryInProgress = false,
                         queriedPaymentResult = result,
-                        message = Message(
-                            type = MessageType.INFO,
-                            title = "SAF Query",
-                            content = if (result.safStatus == SafStatusOption.VOIDED) "Voided locally" else "Accepted offline",
-                            actions = listOf(MessageAction.DISMISS)
-                        )
+                        message = null
                     ) }
                     return
                 }
@@ -997,12 +992,7 @@ class TransactionListViewModel(
                             it.copy(
                                 queryInProgress = false,
                                 queriedPaymentResult = result,
-                                message = Message(
-                                    type = MessageType.INFO,
-                                    title = "Transaction Processing",
-                                    content = "Transaction is still being processed: ${result.transactionId}",
-                                    actions = listOf(MessageAction.DISMISS)
-                                )
+                                message = null
                             )
                         }
                         // Update existing transaction status if found
@@ -1027,12 +1017,7 @@ class TransactionListViewModel(
                             it.copy(
                                 queryInProgress = false,
                                 queriedPaymentResult = result,
-                                message = Message(
-                                    type = MessageType.SUCCESS,
-                                    title = "Query Successful",
-                                    content = "Transaction found: ${result.transactionId}\nStatus: ${result.transactionStatus}",
-                                    actions = listOf(MessageAction.DISMISS)
-                                )
+                                message = null
                             )
                         }
                         

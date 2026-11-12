@@ -398,7 +398,7 @@ class SafTransactionDetailViewModel(
                 latestPaymentResult = result,
                 queriedPaymentResult = if (operation == SafDetailOperation.QUERY) result else it.queriedPaymentResult,
                 activeOperation = null,
-                message = Message(
+                message = if (operation == SafDetailOperation.QUERY) null else Message(
                     type = when {
                         localVoidConfirmed -> MessageType.SUCCESS
                         result.safStatus == SafStatusOption.APPROVED && result.transactionStatus == null -> MessageType.INFO
