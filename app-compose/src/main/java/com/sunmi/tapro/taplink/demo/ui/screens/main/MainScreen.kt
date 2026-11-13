@@ -328,7 +328,7 @@ internal fun ModernTopBar(
                             selectedTerminalSn = selectedTerminalSn,
                             onSelectTerminal = onSelectTerminal,
                             horizontalAlignment = Alignment.End,
-                            modifier = Modifier.weight(1f, fill = false)
+                            modifier = Modifier.widthIn(max = this@BoxWithConstraints.maxWidth * 0.45f)
                         )
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(0.dp)) {
