@@ -91,6 +91,7 @@ class MainViewModel(
         DependencyProvider.terminalDirectory.beginCheckout()
         loadProducts()
         observeConnectionStatus()
+        observeTerminalDirectory()
         reloadSettings()
     }
     
@@ -130,6 +131,7 @@ class MainViewModel(
             is MainIntent.RetryConnection -> retryConnection()
             is MainIntent.ClearNavigationEvent -> clearNavigationEvent()
             is MainIntent.ReloadSettings -> reloadSettings()
+            is MainIntent.SelectTerminal -> DependencyProvider.terminalDirectory.select(intent.sn)
         }
     }
     
@@ -143,6 +145,22 @@ class MainViewModel(
             )
         }
         refreshSafOfflineMode()
+        if (ConnectionPreferences.getConnectionMode(context) != ConnectionPreferences.ConnectionMode.CLOUD) {
+            DependencyProvider.terminalDirectory.refresh()
+        }
+    }
+
+    private fun observeTerminalDirectory() {
+        viewModelScope.launch {
+            DependencyProvider.terminalDirectory.state.collect { directoryState ->
+                _state.update { currentState ->
+                    currentState.copy(
+                        connectedTerminals = directoryState.terminals,
+                        selectedTerminalSn = directoryState.selectedSn
+                    )
+                }
+            }
+        }
     }
 
     /**

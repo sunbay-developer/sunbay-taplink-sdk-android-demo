@@ -31,6 +31,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.sunmi.tapro.taplink.demo.di.DependencyProvider
 import com.sunmi.tapro.taplink.demo.model.*
 import com.sunmi.tapro.taplink.demo.service.ConnectionState
+import com.sunmi.tapro.taplink.demo.service.DemoTerminal
 import com.sunmi.tapro.taplink.demo.ui.components.*
 import com.sunmi.tapro.taplink.demo.ui.secondary.SecondaryOrderLine
 import com.sunmi.tapro.taplink.demo.ui.secondary.SecondaryOrderState
@@ -176,6 +177,9 @@ fun MainScreen(
         topBar = {
             ModernTopBar(
                 connectionState = state.connectionStatus,
+                connectedTerminals = state.connectedTerminals,
+                selectedTerminalSn = state.selectedTerminalSn,
+                onSelectTerminal = { viewModel.handleIntent(MainIntent.SelectTerminal(it)) },
                 safOfflineModeEnabled = state.safOfflineModeEnabled,
                 onSettingsClick = { viewModel.handleIntent(MainIntent.NavigateToSettings) },
                 onHistoryClick = { viewModel.handleIntent(MainIntent.NavigateToTransactionList) },
@@ -301,7 +305,10 @@ internal fun ModernTopBar(
     safOfflineModeEnabled: Boolean?,
     onSettingsClick: () -> Unit,
     onHistoryClick: () -> Unit,
-    onSafClick: () -> Unit
+    onSafClick: () -> Unit,
+    connectedTerminals: List<DemoTerminal> = emptyList(),
+    selectedTerminalSn: String? = null,
+    onSelectTerminal: ((String) -> Unit)? = null
 ) {
     Surface(color = MaterialTheme.colorScheme.brandSurface) {
         BoxWithConstraints(Modifier.fillMaxWidth().statusBarsPadding()) {
@@ -314,7 +321,16 @@ internal fun ModernTopBar(
                     TaplinkMark(Modifier.size(markSize))
                     Text("TapLink", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.brandEmphasis,
                         fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    if (!compact) ConnectionStatusIndicator(connectionState)
+                    if (!compact) {
+                        ConnectionStatusIndicator(
+                            connectionState = connectionState,
+                            connectedTerminals = connectedTerminals,
+                            selectedTerminalSn = selectedTerminalSn,
+                            onSelectTerminal = onSelectTerminal,
+                            horizontalAlignment = Alignment.End,
+                            modifier = Modifier.weight(1f, fill = false)
+                        )
+                    }
                     Row(horizontalArrangement = Arrangement.spacedBy(0.dp)) {
                         IconButton(onClick = rememberDebouncedClick(onClick = onSafClick)) {
                             Icon(Icons.Default.CloudUpload,
@@ -331,9 +347,14 @@ internal fun ModernTopBar(
                     }
                 }
                 if (compact) {
-                    Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        ConnectionStatusIndicator(connectionState)
+                    Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
+                        horizontalArrangement = Arrangement.Start, verticalAlignment = Alignment.CenterVertically) {
+                        ConnectionStatusIndicator(
+                            connectionState = connectionState,
+                            connectedTerminals = connectedTerminals,
+                            selectedTerminalSn = selectedTerminalSn,
+                            onSelectTerminal = onSelectTerminal
+                        )
                     }
                 }
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)

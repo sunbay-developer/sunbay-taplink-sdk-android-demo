@@ -4,6 +4,7 @@ import com.sunmi.tapro.taplink.demo.model.Message
 import com.sunmi.tapro.taplink.demo.model.OrderItem
 import com.sunmi.tapro.taplink.demo.model.Product
 import com.sunmi.tapro.taplink.demo.service.ConnectionState
+import com.sunmi.tapro.taplink.demo.service.DemoTerminal
 import com.sunmi.tapro.taplink.demo.service.OfflineAcceptanceDecision
 import com.sunmi.tapro.taplink.demo.service.OfflineAcceptanceInfo
 import com.sunmi.tapro.taplink.demo.service.SafModeOption
@@ -33,6 +34,8 @@ data class MainState(
     
     // Connection status
     val connectionStatus: ConnectionState = ConnectionState.Disconnected,
+    val connectedTerminals: List<DemoTerminal> = emptyList(),
+    val selectedTerminalSn: String? = null,
     
     // Payment option selection (Card-Sale, Card-Auth, EBT-SNAP, etc.)
     val selectedPaymentOption: PaymentOption = PaymentOption.CARD_SALE,

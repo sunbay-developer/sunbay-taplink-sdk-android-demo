@@ -53,4 +53,7 @@ sealed class MainIntent {
 
     // Settings Refresh (triggered when resuming from Settings screen)
     object ReloadSettings : MainIntent()
+
+    // Terminal selection
+    data class SelectTerminal(val sn: String) : MainIntent()
 }
