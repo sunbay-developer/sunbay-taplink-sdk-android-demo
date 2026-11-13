@@ -27,6 +27,7 @@ import com.sunmi.tapro.taplink.demo.service.PaymentService
 import com.sunmi.tapro.taplink.demo.service.SafCallback
 import com.sunmi.tapro.taplink.demo.service.SafModeOption
 import com.sunmi.tapro.taplink.demo.service.SafOperationError
+import com.sunmi.tapro.taplink.demo.ui.components.OfflineAcceptancePrompts
 import com.sunmi.tapro.taplink.demo.util.SafPreferences
 import com.sunmi.tapro.taplink.sdk.model.common.PaymentCategory
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -117,6 +118,7 @@ class MainViewModel(
             is MainIntent.ProcessPayment -> processPayment()
             is MainIntent.BeginCheckoutFlow -> beginCheckoutFlow()
             is MainIntent.SelectPaymentOption -> selectPaymentOption(intent.option)
+            is MainIntent.SelectSafMode -> selectSafMode(intent.mode)
             MainIntent.AcceptOfflineAcceptance -> decideOfflineAcceptance(true)
             MainIntent.RejectOfflineAcceptance -> decideOfflineAcceptance(false)
             is MainIntent.StartSecondaryTipSelection -> startSecondaryTipSelection()
@@ -449,10 +451,23 @@ class MainViewModel(
         _state.update { it.copy(selectedPaymentOption = option) }
     }
 
+    /**
+     * Select SAF routing mode (DEFAULT, ONLINE_ONLY, OFFLINE_ONLY) and persist preference.
+     */
+    private fun selectSafMode(mode: SafModeOption) {
+        SafPreferences.setSaleMode(getApplication(), mode)
+        _state.update { it.copy(selectedSafMode = mode) }
+    }
+
     private fun decideOfflineAcceptance(accept: Boolean) {
-        val prompt = _state.value.offlineAcceptancePrompt ?: return
-        if (accept) prompt.decision.accept() else prompt.decision.reject()
-        _state.update { it.copy(offlineAcceptancePrompt = null) }
+        val prompt = _state.value.offlineAcceptancePrompt
+        if (prompt != null) {
+            if (accept) prompt.decision.accept() else prompt.decision.reject()
+            _state.update { it.copy(offlineAcceptancePrompt = null) }
+            OfflineAcceptancePrompts.resolve(prompt.info.transactionRequestId)
+        } else {
+            OfflineAcceptancePrompts.answer(accept)
+        }
     }
 
     /**
@@ -553,7 +568,7 @@ class MainViewModel(
                     surchargeAmount = _state.value.additionalAmounts["Surcharge"],
                     cashbackAmount = _state.value.additionalAmounts["Cashback"],
                     paymentCategory = PaymentCategory.CARD,
-                    safMode = _state.value.selectedSafMode,
+                    safMode = _state.value.effectiveSafMode(),
                     progressStatus = "READY_TO_PAY",
                     progressMessage = "Select payment method to continue"
                 )
@@ -641,6 +656,7 @@ class MainViewModel(
                 val referenceOrderId = "${com.sunmi.tapro.taplink.demo.util.Constants.ORDER_ID_PREFIX}$timestamp"
                 val transactionRequestId = "${com.sunmi.tapro.taplink.demo.util.Constants.TRANSACTION_REQUEST_ID_PREFIX}${timestamp}"
                 
+                val effectiveSafMode = _state.value.effectiveSafMode()
                 // Create transaction record
                 val transaction = Transaction(
                     terminalSn = DependencyProvider.checkoutTerminalSn(),
@@ -664,7 +680,7 @@ class MainViewModel(
                     paymentMethodId = paymentMethodId,
                     subPaymentMethodId = subPaymentMethodId,
                     cardNetworkType = cardNetworkType,
-                    safMode = _state.value.selectedSafMode
+                    safMode = effectiveSafMode
                 )
                 
                 // Add to repository
@@ -698,8 +714,9 @@ class MainViewModel(
                     tipConfig = tipConfig,
                     callback = createNavigatingPaymentCallback(transactionRequestId),
                     signatureConfig = resolveSignatureForSaleOrAuth(),
-                    safMode = _state.value.selectedSafMode,
+                    safMode = effectiveSafMode,
                     onOfflineAcceptanceRequired = { info, decision ->
+                        OfflineAcceptancePrompts.show(info, decision)
                         _state.update {
                             it.copy(
                                 offlineAcceptancePrompt = MainState.OfflineAcceptancePrompt(info, decision),
@@ -1006,10 +1023,14 @@ class MainViewModel(
         }
         return object : PaymentCallback {
             override fun onSuccess(result: PaymentResult) {
+                OfflineAcceptancePrompts.resolve(transactionRequestId)
+                _state.update { it.copy(offlineAcceptancePrompt = null) }
                 navigateOnce()
                 inner.onSuccess(result)
             }
             override fun onFailure(code: String, message: String) {
+                OfflineAcceptancePrompts.resolve(transactionRequestId)
+                _state.update { it.copy(offlineAcceptancePrompt = null) }
                 navigateOnce()
                 inner.onFailure(code, message)
             }

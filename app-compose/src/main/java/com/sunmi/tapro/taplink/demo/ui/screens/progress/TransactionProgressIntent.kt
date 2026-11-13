@@ -1,5 +1,6 @@
 package com.sunmi.tapro.taplink.demo.ui.screens.progress
 
+import com.sunmi.tapro.taplink.demo.service.SafModeOption
 import com.sunmi.tapro.taplink.demo.ui.screens.main.PaymentOption
 import java.math.BigDecimal
 
@@ -63,6 +64,16 @@ sealed class TransactionProgressIntent {
      * Select payment option before starting SDK request.
      */
     data class SelectPaymentOption(val option: PaymentOption) : TransactionProgressIntent()
+
+    /**
+     * Select SAF routing mode before starting a SALE request.
+     */
+    data class SelectSafMode(val mode: SafModeOption) : TransactionProgressIntent()
+
+    /**
+     * Answer SAF offline acceptance confirmation prompt.
+     */
+    data class AnswerOfflineAcceptance(val accept: Boolean) : TransactionProgressIntent()
 
     /**
      * Start SDK payment request with selected option.

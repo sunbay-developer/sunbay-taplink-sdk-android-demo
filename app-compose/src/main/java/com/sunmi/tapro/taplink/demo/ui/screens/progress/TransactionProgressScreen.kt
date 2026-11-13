@@ -82,8 +82,11 @@ import com.sunmi.tapro.taplink.demo.model.Transaction
 import com.sunmi.tapro.taplink.demo.model.TransactionStatus
 import com.sunmi.tapro.taplink.demo.model.TransactionType
 import com.sunmi.tapro.taplink.demo.ui.components.PaymentOptionMenu
+import com.sunmi.tapro.taplink.demo.ui.components.OfflineAcceptanceDialog
+import com.sunmi.tapro.taplink.demo.ui.components.SafModeCompactDropdown
 import com.sunmi.tapro.taplink.demo.ui.components.MessageCard
 import com.sunmi.tapro.taplink.demo.ui.components.CardReadAnimation
+import com.sunmi.tapro.taplink.demo.service.SafModeOption
 import com.sunmi.tapro.taplink.demo.ui.screens.main.PaymentOption
 import com.sunmi.tapro.taplink.demo.ui.screens.progress.table.TransactionProgressTableScreen
 import com.sunmi.tapro.taplink.demo.ui.secondary.SecondaryOrderLine
@@ -131,6 +134,7 @@ fun TransactionProgressScreen(
 ) {
     val state by viewModel.state.collectAsState()
     val surchargeRemovalPrompt by viewModel.surchargeRemovalPrompt.collectAsState()
+    val offlineAcceptancePrompt by viewModel.offlineAcceptancePrompt.collectAsState()
     DisposableEffect(viewModel) {
         viewModel.handleIntent(TransactionProgressIntent.SurchargeRemovalPresenter(attached = true))
         onDispose { viewModel.handleIntent(TransactionProgressIntent.SurchargeRemovalPresenter(attached = false)) }
@@ -267,6 +271,9 @@ fun TransactionProgressScreen(
                     onSelectPaymentOption = { option ->
                         viewModel.handleIntent(TransactionProgressIntent.SelectPaymentOption(option))
                     },
+                    onSelectSafMode = { mode ->
+                        viewModel.handleIntent(TransactionProgressIntent.SelectSafMode(mode))
+                    },
                     onStartPayment = {
                         viewModel.handleIntent(TransactionProgressIntent.StartSelectedPayment)
                     },
@@ -343,6 +350,9 @@ fun TransactionProgressScreen(
                     onSelectPaymentOption = { option ->
                         viewModel.handleIntent(TransactionProgressIntent.SelectPaymentOption(option))
                     },
+                    onSelectSafMode = { mode ->
+                        viewModel.handleIntent(TransactionProgressIntent.SelectSafMode(mode))
+                    },
                     onStartPayment = {
                         viewModel.handleIntent(TransactionProgressIntent.StartSelectedPayment)
                     },
@@ -368,6 +378,17 @@ fun TransactionProgressScreen(
                     onCancelSale = {
                         viewModel.handleIntent(TransactionProgressIntent.AnswerSurchargeRemoval(removeSurcharge = false))
                     }
+                )
+            }
+            offlineAcceptancePrompt?.let { prompt ->
+                OfflineAcceptanceDialog(
+                    info = prompt.info,
+                    onAccept = {
+                        viewModel.handleIntent(TransactionProgressIntent.AnswerOfflineAcceptance(accept = true))
+                    },
+                    onDecline = {
+                        viewModel.handleIntent(TransactionProgressIntent.AnswerOfflineAcceptance(accept = false))
+                    },
                 )
             }
             if (state.isAwaitingSecondaryMemberInput) {
@@ -484,6 +505,7 @@ internal fun PortraitProgressLayout(
     onCheckOut: () -> Unit,
     onDone: () -> Unit,
     onSelectPaymentOption: (PaymentOption) -> Unit,
+    onSelectSafMode: (SafModeOption) -> Unit = {},
     onStartPayment: () -> Unit,
     onToggleSplit: () -> Unit,
     onSplitAmountChange: (String) -> Unit
@@ -510,6 +532,7 @@ internal fun PortraitProgressLayout(
                 onRetry = onRetry,
                 onQuery = onQuery,
                 onSelectPaymentOption = onSelectPaymentOption,
+                onSelectSafMode = onSelectSafMode,
                 onStartPayment = onStartPayment,
                 onToggleSplit = onToggleSplit,
                 onSplitAmountChange = onSplitAmountChange,
@@ -689,6 +712,7 @@ internal fun SettleRightPanel(
     onRetry: () -> Unit,
     onQuery: () -> Unit,
     onSelectPaymentOption: (PaymentOption) -> Unit,
+    onSelectSafMode: (SafModeOption) -> Unit = {},
     onStartPayment: () -> Unit,
     onToggleSplit: () -> Unit,
     onSplitAmountChange: (String) -> Unit,
@@ -723,6 +747,7 @@ internal fun SettleRightPanel(
                     useTableSplitUi = useTableSplitUi,
                     onShowSummary = onShowSummary,
                     onSelectPaymentOption = onSelectPaymentOption,
+                    onSelectSafMode = onSelectSafMode,
                     onToggleSplit = onToggleSplit,
                     onSplitCountChange = onSplitCountChange,
                     onSplitLinePaymentOptionChange = onSplitLinePaymentOptionChange,
@@ -754,6 +779,7 @@ private fun SettlePaymentSelectionContent(
     useTableSplitUi: Boolean,
     onShowSummary: (() -> Unit)?,
     onSelectPaymentOption: (PaymentOption) -> Unit,
+    onSelectSafMode: (SafModeOption) -> Unit,
     onToggleSplit: () -> Unit,
     onSplitCountChange: (Int) -> Unit,
     onSplitLinePaymentOptionChange: (Int, PaymentOption) -> Unit,
@@ -807,6 +833,14 @@ private fun SettlePaymentSelectionContent(
                     selectedOption = state.selectedPaymentOption,
                     onDismiss = { paymentOptionsExpanded = false },
                     onSelect = onSelectPaymentOption
+                )
+            }
+
+            if (state.isSafSelectorVisible()) {
+                SafModeCompactDropdown(
+                    selectedMode = state.selectedSafMode,
+                    onSelectMode = onSelectSafMode,
+                    enabled = !state.isStartingPayment,
                 )
             }
 

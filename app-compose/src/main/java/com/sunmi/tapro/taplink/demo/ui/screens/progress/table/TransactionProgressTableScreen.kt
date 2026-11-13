@@ -18,6 +18,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import com.sunmi.tapro.taplink.demo.service.SafModeOption
 import com.sunmi.tapro.taplink.demo.ui.screens.main.PaymentOption
 import com.sunmi.tapro.taplink.demo.ui.screens.progress.SettleLeftPanel
 import com.sunmi.tapro.taplink.demo.ui.screens.progress.SettleRightPanel
@@ -45,7 +46,8 @@ fun TransactionProgressTableScreen(
     onTipSelection: () -> Unit,
     showTipSelectionButton: Boolean,
     onDone: () -> Unit = {},
-    onCancelOrder: () -> Unit = {}
+    onCancelOrder: () -> Unit = {},
+    onSelectSafMode: (SafModeOption) -> Unit = {}
 ) {
     var showSummary by rememberSaveable { mutableStateOf(false) }
     val fontScale = LocalDensity.current.fontScale
@@ -103,6 +105,7 @@ fun TransactionProgressTableScreen(
             onRetry = onRetry,
             onQuery = onQuery,
             onSelectPaymentOption = onSelectPaymentOption,
+            onSelectSafMode = onSelectSafMode,
             onStartPayment = onStartPayment,
             onToggleSplit = onToggleSplit,
             onSplitAmountChange = onSplitAmountChange,

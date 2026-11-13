@@ -6,6 +6,7 @@ import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.sunmi.tapro.taplink.demo.model.CardInfo
+import com.sunmi.tapro.taplink.demo.model.ConnectionMode
 import com.sunmi.tapro.taplink.demo.model.Message
 import com.sunmi.tapro.taplink.demo.model.MessageAction
 import com.sunmi.tapro.taplink.demo.model.MessageType
@@ -15,16 +16,22 @@ import com.sunmi.tapro.taplink.demo.model.TransactionType
 import com.sunmi.tapro.taplink.demo.model.isSafOfflineAcceptanceComplete
 import com.sunmi.tapro.taplink.demo.model.resolveSafTransactionStatus
 import com.sunmi.tapro.taplink.demo.repository.TransactionRepository
+import com.sunmi.tapro.taplink.demo.service.ConnectionState
 import com.sunmi.tapro.taplink.demo.service.HeadlessProgressEvent
 import com.sunmi.tapro.taplink.demo.service.PaymentCallback
 import com.sunmi.tapro.taplink.demo.service.PaymentResult
 import com.sunmi.tapro.taplink.demo.service.PaymentService
+import com.sunmi.tapro.taplink.demo.service.SafCallback
+import com.sunmi.tapro.taplink.demo.service.SafModeOption
+import com.sunmi.tapro.taplink.demo.service.SafOperationError
+import com.sunmi.tapro.taplink.demo.ui.components.OfflineAcceptancePrompts
 import com.sunmi.tapro.taplink.demo.ui.screens.main.PaymentOption
 import com.sunmi.tapro.taplink.demo.util.ConnectionPreferences
 import com.sunmi.tapro.taplink.demo.util.Constants
 import com.sunmi.tapro.taplink.demo.util.ErrorHandler
 import com.sunmi.tapro.taplink.demo.util.RetryManager
 import com.sunmi.tapro.taplink.demo.util.RetryManagerFactory
+import com.sunmi.tapro.taplink.demo.util.SafPreferences
 import com.sunmi.tapro.taplink.demo.util.StaffInfoPreferences
 import com.sunmi.tapro.taplink.demo.di.DependencyProvider
 import com.sunmi.tapro.taplink.sdk.model.common.PaymentCategory
@@ -66,6 +73,9 @@ class TransactionProgressViewModel(
 
     /** Debit surcharge removal prompt claimed for this POS; cleared when Tapro applies an answer. */
     val surchargeRemovalPrompt: StateFlow<SurchargeRemovalPrompt?> = SurchargeRemovalPrompts.prompt
+
+    /** SAF offline acceptance confirmation prompt shared across Main and Progress screens. */
+    val offlineAcceptancePrompt: StateFlow<OfflineAcceptancePrompts.Prompt?> = OfflineAcceptancePrompts.prompt
 
     companion object {
         private const val TAG = "TransactionProgressVM"
@@ -116,6 +126,9 @@ class TransactionProgressViewModel(
             is TransactionProgressIntent.SelectPaymentOption -> {
                 _state.update { it.copy(selectedPaymentOption = intent.option) }
             }
+            is TransactionProgressIntent.SelectSafMode -> selectSafMode(intent.mode)
+            is TransactionProgressIntent.AnswerOfflineAcceptance ->
+                OfflineAcceptancePrompts.answer(intent.accept)
             is TransactionProgressIntent.StartSelectedPayment -> startSelectedPayment()
             is TransactionProgressIntent.ToggleSplitMode -> {
                 _state.update { current ->
@@ -279,6 +292,68 @@ class TransactionProgressViewModel(
         navigateBack()
     }
     
+    private fun refreshSafState() {
+        try {
+            if (!DependencyProvider.isInitialized()) return
+            val context = DependencyProvider.requireContext()
+            val savedMode = SafPreferences.getSaleMode(context)
+            val connectionManager = DependencyProvider.connectionManager
+            val connection = connectionManager.connectionState.value as? ConnectionState.Connected
+            if (connection == null || connection.mode == ConnectionMode.CLOUD) {
+                _state.update {
+                    it.copy(
+                        safOfflineModeEnabled = false,
+                        selectedSafMode = currentTransaction?.safMode ?: savedMode
+                    )
+                }
+                return
+            }
+            val feature = DependencyProvider.safResultCoordinator.feature
+            _state.update {
+                it.copy(
+                    safOfflineModeEnabled = feature.isEnabled,
+                    selectedSafMode = currentTransaction?.safMode ?: savedMode
+                )
+            }
+            feature.refresh(
+                connectionManager.connectionGeneration to connection,
+                callback = object : SafCallback<Boolean> {
+                    override fun onSuccess(result: Boolean) {
+                        viewModelScope.launch {
+                            _state.update { it.copy(safOfflineModeEnabled = result) }
+                        }
+                    }
+
+                    override fun onFailure(error: SafOperationError) {
+                        viewModelScope.launch {
+                            _state.update { it.copy(safOfflineModeEnabled = false) }
+                        }
+                    }
+                }
+            )
+        } catch (e: Exception) {
+            Log.w(TAG, "Unable to refresh SAF state: ${e.message}")
+        }
+    }
+
+    private fun selectSafMode(mode: SafModeOption) {
+        _state.update { it.copy(selectedSafMode = mode) }
+        try {
+            if (DependencyProvider.isInitialized()) {
+                SafPreferences.setSaleMode(DependencyProvider.requireContext(), mode)
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "Unable to persist SAF mode preference: ${e.message}")
+        }
+        currentTransaction?.let { txn ->
+            val updated = txn.copy(safMode = mode)
+            currentTransaction = updated
+            transactionRepository.updateTransaction(txn.transactionRequestId) {
+                it.copy(safMode = mode)
+            }
+        }
+    }
+
     /**
      * Load and observe transaction by ID
      * Sets up observation of transaction status changes
@@ -288,6 +363,7 @@ class TransactionProgressViewModel(
     fun observeTransaction(transactionId: String) {
         Log.d(TAG, "Start observing transaction requestId=$transactionId")
         _state.update { it.copy(transactionId = transactionId, isLoading = true) }
+        refreshSafState()
 
         // Keep only one collector alive to avoid stale transaction updates overriding current UI state.
         observeTransactionJob?.cancel()
@@ -381,6 +457,7 @@ class TransactionProgressViewModel(
             } else {
                 inferPaymentOption(transaction)
             }
+            val resolvedSafMode = transaction.safMode ?: current.selectedSafMode
             current.copy(
                 transaction = transaction,
                 orderItems = orderItems,
@@ -394,6 +471,7 @@ class TransactionProgressViewModel(
                 isLoading = !isComplete && !isReadyToPay,
                 isStartingPayment = if (isReadyToPay) current.isStartingPayment else false,
                 selectedPaymentOption = selectedOption,
+                selectedSafMode = resolvedSafMode,
                 canNavigateBack = isComplete || isReadyToPay,
                 canRetry = canRetry,
                 showViewDetailsButton = isOfflineAcceptanceComplete || presentationStatus == TransactionStatus.SUCCESS,
@@ -596,7 +674,11 @@ class TransactionProgressViewModel(
             PaymentOption.TransactionType.FORCED_AUTH -> saleBaseAmount
             PaymentOption.TransactionType.AUTH -> transaction.totalAmount ?: transaction.amount
         }
-        var transactionForRequest = transaction.copy(terminalSn = targetSn)
+        val effectiveSafMode = stateValue.effectiveSafMode()
+        var transactionForRequest = transaction.copy(
+            terminalSn = targetSn,
+            safMode = if (selected.transactionType == PaymentOption.TransactionType.SALE) effectiveSafMode else null
+        )
         if (stateValue.isSplitMode) {
             val splitRequestId = generateRetryTransactionRequestId()
             val splitTransaction = transaction.copy(
@@ -608,6 +690,7 @@ class TransactionProgressViewModel(
                 authCode = null,
                 errorCode = null,
                 errorMessage = null,
+                safMode = if (selected.transactionType == PaymentOption.TransactionType.SALE) effectiveSafMode else null,
                 progressStatus = "READY_TO_PAY",
                 progressMessage = "Preparing split payment",
                 headlessProgressEvent = null,
@@ -658,6 +741,7 @@ class TransactionProgressViewModel(
                 surchargeAmount = if (stateValue.isSplitMode) null else txn.surchargeAmount,
                 cashbackAmount = if (stateValue.isSplitMode) null else txn.cashbackAmount,
                 attach = stateValue.memberInput.takeIf { it.isNotBlank() } ?: txn.attach,
+                safMode = if (selected.transactionType == PaymentOption.TransactionType.SALE) effectiveSafMode else null,
                 progressStatus = "INITIATING_PAYMENT",
                 progressMessage = if (stateValue.isSplitMode) {
                     "Initiating split payment..."
@@ -695,7 +779,10 @@ class TransactionProgressViewModel(
                         tipConfig = tipConfig,
                         callback = callback,
                         signatureConfig = resolveSignatureForSaleOrAuth(),
-                        safMode = transactionForRequest.safMode,
+                        safMode = effectiveSafMode,
+                        onOfflineAcceptanceRequired = { info, decision ->
+                            OfflineAcceptancePrompts.show(info, decision)
+                        },
                     )
                 }
 
@@ -932,6 +1019,9 @@ class TransactionProgressViewModel(
                     callback = callback,
                     signatureConfig = resolveSignatureForSaleOrAuth(),
                     safMode = transaction.safMode,
+                    onOfflineAcceptanceRequired = { info, decision ->
+                        OfflineAcceptancePrompts.show(info, decision)
+                    },
                 )
             }
             TransactionType.AUTH -> {
@@ -1004,6 +1094,7 @@ class TransactionProgressViewModel(
     private fun createPaymentCallback(transactionRequestId: String): PaymentCallback {
         return object : PaymentCallback {
             override fun onSuccess(result: PaymentResult) {
+                OfflineAcceptancePrompts.resolve(transactionRequestId)
                 Log.d(TAG, "Payment callback result: $transactionRequestId, status=${result.transactionStatus}, code=${result.code}")
                 
                 // Reset retry manager on success
@@ -1157,6 +1248,7 @@ class TransactionProgressViewModel(
             }
             
             override fun onFailure(code: String, message: String) {
+                OfflineAcceptancePrompts.resolve(transactionRequestId)
                 Log.e(TAG, "Communication error: $transactionRequestId - $code: $message")
                 
                 // onFailure = communication/technical error (connection lost, timeout, etc.)

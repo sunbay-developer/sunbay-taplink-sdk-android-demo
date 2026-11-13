@@ -219,98 +219,10 @@ fun MainScreen(
             }
 
             state.offlineAcceptancePrompt?.let { prompt ->
-                AlertDialog(
-                    onDismissRequest = { viewModel.handleIntent(MainIntent.RejectOfflineAcceptance) },
-                    title = {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Warning,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.error,
-                            )
-                            Text(
-                                text = "Accept offline payment?",
-                                style = MaterialTheme.typography.headlineSmall,
-                            )
-                        }
-                    },
-                    text = {
-                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Text(
-                                "Store-and-Forward (SAF) allows the terminal to store this eligible " +
-                                    "payment for later submission when online authorization is unavailable."
-                            )
-                            Text("Reference: ${prompt.info.referenceOrderId}")
-                            Text("Transaction request ID: ${prompt.info.transactionRequestId}")
-                            Text(
-                                "Amount: ${AmountFormatter.format(prompt.info.amount)}",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                            )
-                            Text("Decision time: ${prompt.info.timeoutSeconds} seconds remaining")
-                            Card(
-                                colors = CardDefaults.cardColors(
-                                    containerColor = MaterialTheme.colorScheme.errorContainer,
-                                ),
-                            ) {
-                                Column(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(12.dp),
-                                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                                ) {
-                                    Text(
-                                        text = "Important risk notice",
-                                        style = MaterialTheme.typography.titleSmall,
-                                        fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.onErrorContainer,
-                                    )
-                                    Text(
-                                        text = "Accepting stores the transaction as pending; it is not " +
-                                            "issuer authorization or a guarantee of payment. The issuer " +
-                                            "may decline it after upload, and the merchant bears the " +
-                                            "associated risk.",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onErrorContainer,
-                                    )
-                                }
-                            }
-                        }
-                    },
-                    confirmButton = {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            OutlinedButton(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(48.dp),
-                                onClick = rememberDebouncedClick {
-                                    viewModel.handleIntent(MainIntent.RejectOfflineAcceptance)
-                                },
-                            ) {
-                                Text("Decline")
-                            }
-                            Button(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(48.dp),
-                                onClick = rememberDebouncedClick {
-                                    viewModel.handleIntent(MainIntent.AcceptOfflineAcceptance)
-                                },
-                            ) {
-                                Text(
-                                    text = "Accept Offline",
-                                    fontWeight = FontWeight.Bold,
-                                    maxLines = 1,
-                                )
-                            }
-                        }
-                    },
+                OfflineAcceptanceDialog(
+                    info = prompt.info,
+                    onAccept = { viewModel.handleIntent(MainIntent.AcceptOfflineAcceptance) },
+                    onDecline = { viewModel.handleIntent(MainIntent.RejectOfflineAcceptance) },
                 )
             }
         }
@@ -459,7 +371,18 @@ internal fun CheckoutWorkspace(
             showTotal = false
         )
     }
-    val payment: @Composable () -> Unit = {
+    val showSafSelector = state.isSafSelectorVisible(landscapeCheckout)
+    val safSelector: @Composable (Modifier) -> Unit = { modifier ->
+        if (showSafSelector) {
+            SafModeSelector(
+                selectedMode = state.selectedSafMode,
+                onSelectMode = { onIntent(MainIntent.SelectSafMode(it)) },
+                enabled = !state.isInitiatingPayment && !state.isAwaitingSecondaryTipSelection,
+                modifier = modifier,
+            )
+        }
+    }
+    val payment: @Composable (Boolean) -> Unit = { inlineSafSelector ->
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 12.dp),
             horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -468,6 +391,9 @@ internal fun CheckoutWorkspace(
             Text(AmountFormatter.format(state.totalAmount),
                 style = MaterialTheme.typography.headlineMedium.copy(fontFeatureSettings = "tnum"),
                 fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.brandEmphasis)
+        }
+        if (inlineSafSelector && showSafSelector) {
+            safSelector(Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp))
         }
         if (landscapeCheckout) {
             Button(
@@ -492,9 +418,14 @@ internal fun CheckoutWorkspace(
         }
     }
     BoxWithConstraints(Modifier.fillMaxSize().imePadding()) {
-        val orderMaxHeight = if (maxHeight < 600.dp) (maxHeight * .28f).coerceAtMost(140.dp) else maxHeight * .42f
+        val compactHeight = maxHeight < 480.dp
+        val orderMaxHeight = when {
+            maxHeight < 600.dp -> (maxHeight * .26f).coerceAtMost(140.dp)
+            showSafSelector -> (maxHeight * .36f).coerceAtMost(240.dp)
+            else -> maxHeight * .42f
+        }
         val orderPaneWidth = (maxWidth * .38f).coerceIn(if (maxWidth < 720.dp) 280.dp else 320.dp, 440.dp)
-        if (maxWidth >= 720.dp || (maxWidth >= 560.dp && maxHeight < 480.dp)) {
+        if (maxWidth >= 720.dp || (maxWidth >= 560.dp && compactHeight)) {
             Row(Modifier.fillMaxSize()) {
                 ProductGrid(state.products, { onIntent(MainIntent.AddProduct(it)) },
                     { onIntent(MainIntent.ShowAddProductDialog) }, Modifier.weight(1f), quantities)
@@ -502,10 +433,16 @@ internal fun CheckoutWorkspace(
                 Surface(Modifier.width(orderPaneWidth).fillMaxHeight(),
                     color = MaterialTheme.colorScheme.brandSurface) {
                     Column {
-                        Box(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp)) {
+                        Column(
+                            Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
                             summary(Modifier.fillMaxWidth())
+                            if (compactHeight && showSafSelector) {
+                                safSelector(Modifier.fillMaxWidth())
+                            }
                         }
-                        payment()
+                        payment(!compactHeight)
                     }
                 }
             }
@@ -515,11 +452,17 @@ internal fun CheckoutWorkspace(
                     { onIntent(MainIntent.ShowAddProductDialog) }, Modifier.weight(1f), quantities)
                 Surface(color = MaterialTheme.colorScheme.brandSurface) {
                     Column {
-                        Box(Modifier.heightIn(max = orderMaxHeight).verticalScroll(rememberScrollState())
-                            .padding(horizontal = 16.dp, vertical = 8.dp)) {
+                        Column(
+                            Modifier.heightIn(max = orderMaxHeight).verticalScroll(rememberScrollState())
+                                .padding(horizontal = 16.dp, vertical = 8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
                             summary(Modifier.fillMaxWidth())
+                            if (showSafSelector) {
+                                safSelector(Modifier.fillMaxWidth())
+                            }
                         }
-                        payment()
+                        payment(false)
                     }
                 }
             }

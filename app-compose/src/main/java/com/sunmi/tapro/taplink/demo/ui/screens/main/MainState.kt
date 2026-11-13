@@ -87,6 +87,19 @@ data class MainState(
         return orderItems.fold(BigDecimal.ZERO) { acc, item -> acc.add(item.calculateSubtotal()) }
     }
 
+    /**
+     * Whether the 3 SAF configuration options should be shown on the MainScreen checkout area.
+     */
+    fun isSafSelectorVisible(landscapeCheckout: Boolean = false): Boolean =
+        safOfflineModeEnabled == true &&
+            (landscapeCheckout || selectedPaymentOption.transactionType == PaymentOption.TransactionType.SALE)
+
+    /**
+     * Effective SAF mode to send for SALE transactions.
+     */
+    fun effectiveSafMode(): SafModeOption =
+        if (safOfflineModeEnabled == true) selectedSafMode else SafModeOption.DEFAULT
+
     data class OfflineAcceptancePrompt(
         val info: OfflineAcceptanceInfo,
         val decision: OfflineAcceptanceDecision

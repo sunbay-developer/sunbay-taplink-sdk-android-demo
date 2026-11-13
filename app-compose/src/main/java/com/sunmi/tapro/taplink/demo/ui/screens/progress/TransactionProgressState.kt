@@ -6,6 +6,7 @@ import com.sunmi.tapro.taplink.demo.model.Transaction
 import com.sunmi.tapro.taplink.demo.model.TransactionStatus
 import com.sunmi.tapro.taplink.demo.model.TransactionType
 import com.sunmi.tapro.taplink.demo.service.HeadlessProgressEvent
+import com.sunmi.tapro.taplink.demo.service.SafModeOption
 import com.sunmi.tapro.taplink.demo.ui.screens.main.PaymentOption
 import java.math.BigDecimal
 
@@ -54,6 +55,8 @@ data class TransactionProgressState(
     val splitLines: List<SplitLine> = emptyList(),
     val activeSplitLineIndex: Int? = null,
     val selectedPaymentOption: PaymentOption = PaymentOption.CARD_SALE,
+    val selectedSafMode: SafModeOption = SafModeOption.DEFAULT,
+    val safOfflineModeEnabled: Boolean = false,
     val canNavigateBack: Boolean = false,
     val canRetry: Boolean = false,
     val showViewDetailsButton: Boolean = false,
@@ -97,6 +100,15 @@ data class TransactionProgressState(
      */
     fun isReadyForPaymentSelection(): Boolean =
         progressStatus.equals("READY_TO_PAY", ignoreCase = true)
+
+    fun isSafSelectorVisible(): Boolean =
+        isReadyForPaymentSelection() &&
+            safOfflineModeEnabled &&
+            (selectedPaymentOption.transactionType == PaymentOption.TransactionType.SALE ||
+                (isSplitMode && splitLines.any { !it.isPaid && it.paymentOption.transactionType == PaymentOption.TransactionType.SALE }))
+
+    fun effectiveSafMode(): SafModeOption =
+        if (safOfflineModeEnabled) selectedSafMode else SafModeOption.DEFAULT
 
     fun isLocallyAccepted(): Boolean = status == TransactionStatus.LOCALLY_ACCEPTED
 
