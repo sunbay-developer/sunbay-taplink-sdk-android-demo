@@ -50,6 +50,7 @@ sealed class SettingsIntent {
 
     // Connected TaPro profile
     data class RefreshProfile(val terminalSn: String?) : SettingsIntent()
+    data class RefreshAllProfiles(val terminalSns: List<String>) : SettingsIntent()
     data object NextProfilePage : SettingsIntent()
     data class UseCloudTerminal(val terminalSn: String) : SettingsIntent()
 

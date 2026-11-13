@@ -36,7 +36,9 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.coroutines.resume
 
 /**
  * Settings Screen ViewModel
@@ -72,6 +74,9 @@ class SettingsViewModel(
 
         @Volatile
         private var cachedTerminalInfo: TerminalInfo? = null
+
+        @Volatile
+        private var cachedTerminalProfiles: Map<String, TerminalInfo> = emptyMap()
         
         // Default values
         private const val DEFAULT_IP_ADDRESS = ""
@@ -79,7 +84,10 @@ class SettingsViewModel(
     
     // MVI State
     private val _state = MutableStateFlow(
-        SettingsState(terminalInfo = cachedTerminalInfo)
+        SettingsState(
+            terminalInfo = cachedTerminalInfo,
+            terminalProfiles = cachedTerminalProfiles
+        )
     )
     val state: StateFlow<SettingsState> = _state.asStateFlow()
     
@@ -142,6 +150,7 @@ class SettingsViewModel(
                 testConnection()
             }
             is SettingsIntent.RefreshProfile -> refreshProfile(intent.terminalSn)
+            is SettingsIntent.RefreshAllProfiles -> refreshAllProfiles(intent.terminalSns)
             SettingsIntent.NextProfilePage -> before.cloudProfilePage?.nextToken?.let { refreshProfile(null, it) }
             is SettingsIntent.UpdateCloudApiKey -> updateCloudApiKey(intent.apiKey)
             is SettingsIntent.UpdateCloudBaseUrl -> updateCloudBaseUrl(intent.baseUrl)
@@ -214,7 +223,14 @@ class SettingsViewModel(
             before.cloudMerchantId != after.cloudMerchantId || before.sdkMerchantId != after.sdkMerchantId) {
             profileGeneration++
             profileJob?.cancel()
-            _state.update { it.copy(cloudProfilePage = null, isProfileLoading = false) }
+            _state.update {
+                it.copy(
+                    cloudProfilePage = null,
+                    isProfileLoading = false,
+                    isLoadingMoreCloudProfiles = false,
+                    loadingProfileSn = null
+                )
+            }
         }
     }
     
@@ -1541,14 +1557,35 @@ class SettingsViewModel(
     }
 
     private fun refreshProfile(terminalSn: String?, nextToken: String? = null) {
-        if (_state.value.isProfileLoading) return
+        val current = _state.value
+        val isPagination = current.selectedMode == ConnectionMode.CLOUD && nextToken != null
+        if (current.isProfileLoading && (isPagination || current.loadingProfileSn == terminalSn)) {
+            return
+        }
+        if (current.isLoadingMoreCloudProfiles && isPagination) {
+            return
+        }
+        profileJob?.cancel()
         val generation = ++profileGeneration
         profileJob = viewModelScope.launch {
-            _state.update { it.copy(isProfileLoading = true, message = null) }
+            _state.update {
+                if (isPagination) {
+                    it.copy(isLoadingMoreCloudProfiles = true, message = null)
+                } else {
+                    it.copy(
+                        isProfileLoading = true,
+                        loadingProfileSn = terminalSn,
+                        profileErrors = if (terminalSn != null) it.profileErrors - terminalSn else it.profileErrors,
+                        message = null
+                    )
+                }
+            }
 
             val currentState = _state.value
             if (!validateConfiguration(currentState)) {
-                _state.update { it.copy(isProfileLoading = false) }
+                _state.update {
+                    it.copy(isProfileLoading = false, isLoadingMoreCloudProfiles = false, loadingProfileSn = null)
+                }
                 return@launch
             }
 
@@ -1558,71 +1595,201 @@ class SettingsViewModel(
                         currentState.cloudApiKey, currentState.cloudBaseUrl, currentState.cloudAppId,
                         currentState.cloudMerchantId.ifBlank { currentState.sdkMerchantId }, nextToken
                     )
-                    _state.update { it.copy(cloudProfilePage = page, isProfileLoading = false) }
+                    if (generation != profileGeneration) return@launch
+                    _state.update { state ->
+                        val mergedPage = if (isPagination) {
+                            val existing = state.cloudProfilePage?.records.orEmpty()
+                            page.copy(records = (existing + page.records).distinctBy { it.sn })
+                        } else {
+                            page
+                        }
+                        state.copy(
+                            cloudProfilePage = mergedPage,
+                            isProfileLoading = false,
+                            isLoadingMoreCloudProfiles = false,
+                            loadingProfileSn = null
+                        )
+                    }
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    showProfileQueryError((e as? CloudBusinessException)?.code ?: "CLOUD_ERROR",
-                        e.localizedMessage ?: "Terminal list query failed.")
+                    if (generation == profileGeneration) {
+                        showProfileQueryError(
+                            (e as? CloudBusinessException)?.code ?: "CLOUD_ERROR",
+                            e.localizedMessage ?: "Terminal list query failed."
+                        )
+                    }
                 }
                 return@launch
             }
 
-            if (!connectionManager.isConnected()) {
-                saveSettingsInternal()
-                connectionManager.connect()
+            if (!ensureConnectedForProfile(generation)) return@launch
 
-                val connectionResult = withTimeoutOrNull(20_000L) {
-                    connectionManager.connectionState.first {
-                        it is ConnectionState.Connected || it is ConnectionState.Error
-                    }
+            when (val result = awaitTerminalInfo(terminalSn)) {
+                is TerminalInfoResult.Success -> {
+                    if (generation != profileGeneration) return@launch
+                    recordTerminalInfo(terminalSn, result.info, keepLoading = false)
                 }
-
-                when (connectionResult) {
-                    is ConnectionState.Connected -> Unit
-                    is ConnectionState.Error -> {
-                        showProfileQueryError(
-                            code = connectionResult.code,
-                            detail = connectionResult.message
-                        )
-                        return@launch
-                    }
-                    else -> {
-                        showProfileQueryError(
-                            code = "CONNECTION_TIMEOUT",
-                            detail = "Connection attempt timed out. Check the connection configuration and try again."
-                        )
-                        return@launch
+                is TerminalInfoResult.Failure -> {
+                    if (generation != profileGeneration) return@launch
+                    if (terminalSn.isNullOrBlank()) {
+                        showProfileQueryError(result.code, result.message)
+                    } else {
+                        recordProfileError(terminalSn, "[${result.code}] ${result.message}", keepLoading = false)
                     }
                 }
             }
-
-            queryTerminalInfo(terminalSn, generation)
         }
     }
 
-    private fun queryTerminalInfo(terminalSn: String?, generation: Int) {
-        DependencyProvider.paymentService.forTerminal(terminalSn).getTerminalInfo(object : TerminalInfoCallback {
-            override fun onSuccess(info: TerminalInfo) {
-                viewModelScope.launch {
-                    if (generation != profileGeneration) return@launch
-                    cachedTerminalInfo = info
-                    _state.update { it.copy(terminalInfo = info, isProfileLoading = false) }
+    private fun refreshAllProfiles(terminalSns: List<String>) {
+        val targets = terminalSns.filter { it.isNotBlank() }.distinct()
+        if (targets.isEmpty()) {
+            refreshProfile(null)
+            return
+        }
+        profileJob?.cancel()
+        val generation = ++profileGeneration
+        profileJob = viewModelScope.launch {
+            _state.update {
+                it.copy(
+                    isProfileLoading = true,
+                    loadingProfileSn = targets.first(),
+                    profileErrors = it.profileErrors - targets.toSet(),
+                    message = null
+                )
+            }
+
+            val currentState = _state.value
+            if (!validateConfiguration(currentState)) {
+                _state.update { it.copy(isProfileLoading = false, loadingProfileSn = null) }
+                return@launch
+            }
+
+            if (!ensureConnectedForProfile(generation)) return@launch
+
+            targets.forEachIndexed { index, sn ->
+                if (generation != profileGeneration) return@launch
+                _state.update { it.copy(loadingProfileSn = sn) }
+                val keepLoading = index < targets.lastIndex
+                when (val result = awaitTerminalInfo(sn)) {
+                    is TerminalInfoResult.Success -> {
+                        if (generation != profileGeneration) return@launch
+                        recordTerminalInfo(sn, result.info, keepLoading = keepLoading)
+                    }
+                    is TerminalInfoResult.Failure -> {
+                        if (generation != profileGeneration) return@launch
+                        recordProfileError(sn, "[${result.code}] ${result.message}", keepLoading = keepLoading)
+                    }
                 }
             }
 
-            override fun onFailure(code: String, message: String) {
-                viewModelScope.launch {
-                    if (generation == profileGeneration) showProfileQueryError(code, message)
-                }
+            if (generation == profileGeneration) {
+                _state.update { it.copy(isProfileLoading = false, loadingProfileSn = null) }
             }
-        })
+        }
+    }
+
+    private suspend fun ensureConnectedForProfile(generation: Int): Boolean {
+        if (connectionManager.isConnected()) return true
+        saveSettingsInternal()
+        connectionManager.connect()
+
+        val connectionResult = withTimeoutOrNull(20_000L) {
+            connectionManager.connectionState.first {
+                it is ConnectionState.Connected || it is ConnectionState.Error
+            }
+        }
+
+        if (generation != profileGeneration) return false
+        return when (connectionResult) {
+            is ConnectionState.Connected -> true
+            is ConnectionState.Error -> {
+                showProfileQueryError(
+                    code = connectionResult.code,
+                    detail = connectionResult.message
+                )
+                false
+            }
+            else -> {
+                showProfileQueryError(
+                    code = "CONNECTION_TIMEOUT",
+                    detail = "Connection attempt timed out. Check the connection configuration and try again."
+                )
+                false
+            }
+        }
+    }
+
+    private sealed interface TerminalInfoResult {
+        data class Success(val info: TerminalInfo) : TerminalInfoResult
+        data class Failure(val code: String, val message: String) : TerminalInfoResult
+    }
+
+    private suspend fun awaitTerminalInfo(terminalSn: String?): TerminalInfoResult {
+        val result = withTimeoutOrNull(15_000L) {
+            suspendCancellableCoroutine { continuation ->
+                DependencyProvider.paymentService.forTerminal(terminalSn).getTerminalInfo(object : TerminalInfoCallback {
+                    override fun onSuccess(info: TerminalInfo) {
+                        if (continuation.isActive) {
+                            continuation.resume(TerminalInfoResult.Success(info))
+                        }
+                    }
+
+                    override fun onFailure(code: String, message: String) {
+                        if (continuation.isActive) {
+                            continuation.resume(TerminalInfoResult.Failure(code, message))
+                        }
+                    }
+                })
+            }
+        }
+        return result ?: TerminalInfoResult.Failure(
+            code = "PROFILE_TIMEOUT",
+            message = "Terminal profile query timed out."
+        )
+    }
+
+    private fun recordTerminalInfo(requestedSn: String?, info: TerminalInfo, keepLoading: Boolean) {
+        val resolvedSn = info.terminal.sn.takeIf { it.isNotBlank() } ?: requestedSn
+        cachedTerminalInfo = info
+        if (!resolvedSn.isNullOrBlank()) {
+            cachedTerminalProfiles = cachedTerminalProfiles + (resolvedSn to info)
+        }
+        if (!requestedSn.isNullOrBlank() && requestedSn != resolvedSn) {
+            cachedTerminalProfiles = cachedTerminalProfiles + (requestedSn to info)
+        }
+        _state.update { state ->
+            val updatedErrors = buildSet {
+                requestedSn?.let { add(it) }
+                resolvedSn?.let { add(it) }
+            }
+            state.copy(
+                terminalInfo = info,
+                terminalProfiles = cachedTerminalProfiles,
+                profileErrors = state.profileErrors - updatedErrors,
+                isProfileLoading = keepLoading,
+                loadingProfileSn = if (keepLoading) state.loadingProfileSn else null
+            )
+        }
+    }
+
+    private fun recordProfileError(terminalSn: String, errorDetail: String, keepLoading: Boolean) {
+        _state.update { state ->
+            state.copy(
+                profileErrors = state.profileErrors + (terminalSn to errorDetail),
+                isProfileLoading = keepLoading,
+                loadingProfileSn = if (keepLoading) state.loadingProfileSn else null
+            )
+        }
     }
 
     private fun showProfileQueryError(code: String, detail: String) {
         _state.update {
             it.copy(
                 isProfileLoading = false,
+                isLoadingMoreCloudProfiles = false,
+                loadingProfileSn = null,
                 message = Message(
                     type = MessageType.ERROR,
                     title = "Profile Query Failed",

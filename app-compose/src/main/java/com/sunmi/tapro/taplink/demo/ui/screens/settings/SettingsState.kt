@@ -156,8 +156,12 @@ data class SettingsState(
 
     // Profile data loaded from the currently connected TaPro terminal.
     val terminalInfo: TerminalInfo? = null,
+    val terminalProfiles: Map<String, TerminalInfo> = emptyMap(),
     val isProfileLoading: Boolean = false,
+    val loadingProfileSn: String? = null,
+    val profileErrors: Map<String, String> = emptyMap(),
     val cloudProfilePage: CloudQueryPage<CloudTerminalProfile>? = null,
+    val isLoadingMoreCloudProfiles: Boolean = false,
     
     // UI State
     val isLoading: Boolean = false,
@@ -176,6 +180,10 @@ data class SettingsState(
     // Navigation event: set to true when connection succeeds to navigate back
     val shouldNavigateBack: Boolean = false
 ) {
+    fun profileFor(sn: String?): TerminalInfo? =
+        if (sn.isNullOrBlank()) terminalInfo
+        else terminalProfiles[sn] ?: terminalInfo?.takeIf { it.terminal.sn == sn }
+
     /**
      * Check if current configuration is valid for the selected mode
      */
