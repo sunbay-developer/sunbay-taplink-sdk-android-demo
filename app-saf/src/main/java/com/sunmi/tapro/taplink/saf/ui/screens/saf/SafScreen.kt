@@ -8,6 +8,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -473,6 +475,7 @@ private fun SafConfigurationCard(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun UploadModeCard(
     state: SafState,
@@ -482,16 +485,22 @@ private fun UploadModeCard(
         title = "Upload Mode",
         icon = Icons.Default.CloudUpload
     ) {
-        Row(
+        FlowRow(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             SafUploadModeOption.entries.forEach { mode ->
+                val label = when (mode) {
+                    SafUploadModeOption.AUTO -> "Auto"
+                    SafUploadModeOption.MANUAL -> "Manual"
+                }
                 FilterChip(
                     selected = state.uploadMode == mode,
                     onClick = { onIntent(SafIntent.SetUploadMode(mode.name)) },
-                    label = { Text(mode.name) },
-                    enabled = !state.isBusy
+                    label = { Text(label) },
+                    enabled = !state.isBusy,
+                    modifier = Modifier.heightIn(min = 48.dp)
                 )
             }
         }
@@ -927,9 +936,12 @@ private fun SummaryValue(
     value: String,
     modifier: Modifier = Modifier
 ) {
-    Card(
+    val colors = MaterialTheme.colorScheme
+    androidx.compose.material3.Surface(
         modifier = modifier,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
+        color = colors.surfaceVariant.copy(alpha = 0.4f),
+        border = BorderStroke(1.dp, colors.outlineVariant)
     ) {
         Column(
             modifier = Modifier
@@ -939,13 +951,13 @@ private fun SummaryValue(
         ) {
             Text(
                 value,
-                style = MaterialTheme.typography.titleMedium,
+                style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
                 fontWeight = FontWeight.Bold
             )
             Text(
                 label,
                 style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = colors.onSurfaceVariant
             )
         }
     }
@@ -970,7 +982,7 @@ private fun KeyValueRow(label: String, value: String) {
         Text(
             value,
             modifier = Modifier.weight(0.6f),
-            style = MaterialTheme.typography.bodySmall,
+            style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
             fontWeight = FontWeight.Medium
         )
     }

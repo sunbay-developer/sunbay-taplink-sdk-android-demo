@@ -6,6 +6,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -23,6 +25,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Inbox
@@ -30,6 +33,7 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -122,7 +126,7 @@ fun SafScreen(
                             CircularProgressIndicator(
                                 modifier = Modifier.size(20.dp),
                                 strokeWidth = 2.dp,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                                color = MaterialTheme.colorScheme.primary
                             )
                         } else {
                             Icon(Icons.Default.Refresh, contentDescription = "Refresh SAF data")
@@ -132,12 +136,12 @@ fun SafScreen(
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = MaterialTheme.colorScheme.surface,
                     titleContentColor = MaterialTheme.colorScheme.onSurface,
-                    navigationIconContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                    actionIconContentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                    navigationIconContentColor = MaterialTheme.colorScheme.onSurface,
+                    actionIconContentColor = MaterialTheme.colorScheme.onSurface
                 )
             )
         },
-        containerColor = MaterialTheme.colorScheme.surfaceVariant
+        containerColor = MaterialTheme.colorScheme.background
     ) { padding ->
         Box(
             modifier = Modifier
@@ -285,6 +289,7 @@ private fun TerminalStateCard(
     state: SafState,
     onIntent: (SafIntent) -> Unit
 ) {
+    val colors = MaterialTheme.colorScheme
     SafSectionCard(
         title = "Terminal SAF State",
         icon = Icons.Default.Sync
@@ -304,45 +309,103 @@ private fun TerminalStateCard(
             Text("Accept eligible offline payments", modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
             Switch(checked = state.offlineModeEnabled, enabled = !state.isLoading, onCheckedChange = null)
         }
-        HorizontalDivider()
+        HorizontalDivider(color = colors.outlineVariant)
         Text(
             text = "Home screen Sale mode",
             style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.SemiBold
+            fontWeight = FontWeight.SemiBold,
+            color = colors.onSurface
         )
-        SafModeOption.entries.forEach { mode ->
-            FilterChip(
-                selected = state.selectedSaleMode == mode,
-                onClick = { onIntent(SafIntent.SelectSaleMode(mode)) },
-                label = {
-                    Text(
-                        when (mode) {
-                            SafModeOption.DEFAULT -> "DEFAULT - online, then confirm offline"
-                            SafModeOption.ONLINE_ONLY -> "ONLINE ONLY"
-                            SafModeOption.OFFLINE_ONLY -> "OFFLINE ONLY"
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            SafModeOption.entries.forEach { mode ->
+                val selected = state.selectedSaleMode == mode
+                val title = when (mode) {
+                    SafModeOption.DEFAULT -> "Default"
+                    SafModeOption.ONLINE_ONLY -> "Online only"
+                    SafModeOption.OFFLINE_ONLY -> "Offline only"
+                }
+                val description = when (mode) {
+                    SafModeOption.DEFAULT -> "Try online first, then confirm offline acceptance"
+                    SafModeOption.ONLINE_ONLY -> "Require online authorization without SAF fallback"
+                    SafModeOption.OFFLINE_ONLY -> "Queue eligible payments offline immediately"
+                }
+                Surface(
+                    onClick = { onIntent(SafIntent.SelectSaleMode(mode)) },
+                    shape = RoundedCornerShape(12.dp),
+                    color = if (selected) colors.primaryContainer else colors.surface,
+                    contentColor = if (selected) colors.onPrimaryContainer else colors.onSurface,
+                    border = BorderStroke(if (selected) 1.5.dp else 1.dp, if (selected) colors.primary else colors.outlineVariant),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                text = title,
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
+                            )
+                            Text(
+                                text = description,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (selected) colors.onPrimaryContainer.copy(alpha = 0.85f) else colors.onSurfaceVariant
+                            )
                         }
-                    )
-                },
-                modifier = Modifier.fillMaxWidth()
-            )
+                        if (selected) {
+                            Icon(
+                                imageVector = Icons.Default.CheckCircle,
+                                contentDescription = "Selected",
+                                tint = colors.brandEmphasis,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    }
+                }
+            }
         }
         if (state.selectedSaleMode == SafModeOption.OFFLINE_ONLY && !state.offlineModeEnabled) {
             Text(
-                text = "Enable offline payments to use OFFLINE ONLY.",
+                text = "Enable offline payments to use Offline only.",
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.error
+                color = colors.error
             )
         }
-        HorizontalDivider()
+        HorizontalDivider(color = colors.outlineVariant)
         val networkStatus = state.networkStatus
-        KeyValueRow(
-            label = "Terminal network",
-            value = when (networkStatus) {
-                "ONLINE" -> "Online"
-                "OFFLINE" -> "Offline"
-                else -> "Unknown"
+        val (networkLabel, networkColor) = when (networkStatus) {
+            "ONLINE" -> "Online" to colors.tertiary
+            "OFFLINE" -> "Offline" to colors.error
+            else -> "Unknown" to colors.onSurfaceVariant
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(
+                text = "Terminal network",
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.onSurfaceVariant
+            )
+            Surface(
+                shape = RoundedCornerShape(8.dp),
+                color = networkColor.copy(alpha = 0.1f),
+                contentColor = networkColor,
+                border = BorderStroke(1.dp, networkColor.copy(alpha = 0.4f))
+            ) {
+                Text(
+                    text = networkLabel,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold
+                )
             }
-        )
+        }
     }
 }
 
@@ -406,6 +469,7 @@ private fun SafConfigurationCard(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun UploadModeCard(
     state: SafState,
@@ -415,16 +479,22 @@ private fun UploadModeCard(
         title = "Upload Mode",
         icon = Icons.Default.CloudUpload
     ) {
-        Row(
+        FlowRow(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             SafUploadModeOption.entries.forEach { mode ->
+                val label = when (mode) {
+                    SafUploadModeOption.AUTO -> "Auto"
+                    SafUploadModeOption.MANUAL -> "Manual"
+                }
                 FilterChip(
                     selected = state.uploadMode == mode,
                     onClick = { onIntent(SafIntent.SetUploadMode(mode.name)) },
-                    label = { Text(mode.name) },
-                    enabled = !state.isLoading
+                    label = { Text(label) },
+                    enabled = !state.isLoading,
+                    modifier = Modifier.heightIn(min = 48.dp)
                 )
             }
         }
@@ -458,10 +528,11 @@ private fun PendingTransactionsCard(
             if (pending.items.isEmpty()) {
                 InlineEmptyState("No pending transactions.")
             } else {
-                pending.items.forEach { item ->
+                pending.items.forEachIndexed { index, item ->
                     SafTransactionRow(
                         item = item,
                         actionLabel = "Select",
+                        showDivider = index < pending.items.lastIndex,
                         onAction = { onTransactionRequestIdChange(item.transactionRequestId) }
                     )
                 }
@@ -525,6 +596,7 @@ private fun PendingTransactionsCard(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun TransactionHistoryCard(
     state: SafState,
@@ -534,9 +606,10 @@ private fun TransactionHistoryCard(
         title = "Transaction History",
         icon = Icons.Default.History
     ) {
-        Row(
+        FlowRow(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             SafHistoryRange.entries.forEach { range ->
                 FilterChip(
@@ -550,35 +623,38 @@ private fun TransactionHistoryCard(
                                 SafHistoryRange.LAST_7_DAYS -> "7 days"
                             }
                         )
-                    }
+                    },
+                    modifier = Modifier.heightIn(min = 48.dp)
                 )
             }
         }
-        Row(
+        FlowRow(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             listOf(
-                "PROCESSING",
-                "SUCCESS",
-                "FAILED"
-            ).forEach { status ->
+                "PROCESSING" to "Processing",
+                "SUCCESS" to "Success",
+                "FAILED" to "Failed"
+            ).forEach { (status, label) ->
                 FilterChip(
                     selected = status == state.selectedTransactionStatus,
                     onClick = { onIntent(SafIntent.ToggleStatus(status)) },
                     label = {
                         Text(
-                            text = status,
+                            text = label,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
-                    }
+                    },
+                    modifier = Modifier.heightIn(min = 48.dp)
                 )
             }
         }
         OutlinedButton(
             onClick = rememberDebouncedClick { onIntent(SafIntent.QueryTransactions) },
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
         ) {
             Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(8.dp))
@@ -595,7 +671,12 @@ private fun TransactionHistoryCard(
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-            history.items.forEach { SafTransactionRow(it) }
+            history.items.forEachIndexed { index, item ->
+                SafTransactionRow(
+                    item = item,
+                    showDivider = index < history.items.lastIndex
+                )
+            }
         }
         PageControls(
             pageNo = state.historyPageNo,
@@ -819,33 +900,35 @@ private fun LoadingButton(
     outlined: Boolean = false,
     onClick: () -> Unit
 ) {
+    val colors = MaterialTheme.colorScheme
+    val debouncedClick = rememberDebouncedClick(onClick = onClick)
     val content: @Composable () -> Unit = {
         if (isLoading) {
             CircularProgressIndicator(
                 modifier = Modifier.size(18.dp),
                 strokeWidth = 2.dp,
-                color = if (outlined) {
-                    MaterialTheme.colorScheme.primary
-                } else {
-                    MaterialTheme.colorScheme.onPrimary
-                }
+                color = if (outlined) colors.primary else colors.onPrimary
             )
             Spacer(Modifier.width(8.dp))
         }
-        Text(if (isLoading) loadingText else text)
+        Text(if (isLoading) loadingText else text, maxLines = 1)
     }
     if (outlined) {
         OutlinedButton(
-            onClick = rememberDebouncedClick(onClick = onClick),
-            modifier = Modifier.fillMaxWidth(),
-            enabled = enabled && !isLoading,
+            onClick = { if (enabled && !isLoading) debouncedClick() },
+            modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
+            enabled = enabled,
             content = { content() }
         )
     } else {
         Button(
-            onClick = rememberDebouncedClick(onClick = onClick),
-            modifier = Modifier.fillMaxWidth(),
-            enabled = enabled && !isLoading,
+            onClick = { if (enabled && !isLoading) debouncedClick() },
+            modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
+            enabled = enabled,
+            colors = ButtonDefaults.buttonColors(
+                disabledContainerColor = colors.outlineVariant,
+                disabledContentColor = colors.onSurfaceVariant.copy(alpha = 0.6f)
+            ),
             content = { content() }
         )
     }
@@ -855,6 +938,7 @@ private fun LoadingButton(
 private fun SafTransactionRow(
     item: SafUploadSummary,
     actionLabel: String? = null,
+    showDivider: Boolean = true,
     onAction: () -> Unit = {}
 ) {
     Column(
@@ -871,7 +955,7 @@ private fun SafTransactionRow(
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     item.transactionRequestId,
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
                     fontWeight = FontWeight.Medium,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -888,20 +972,23 @@ private fun SafTransactionRow(
                             append(it)
                         }
                     },
-                    style = MaterialTheme.typography.bodySmall,
+                    style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
             actionLabel?.let {
                 OutlinedButton(
                     onClick = rememberDebouncedClick(onClick = onAction),
+                    modifier = Modifier.heightIn(min = 48.dp),
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
                 ) {
                     Text(it)
                 }
             }
         }
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+        if (showDivider) {
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+        }
     }
 }
 
@@ -926,7 +1013,7 @@ private fun SummaryValue(
         ) {
             Text(
                 value,
-                style = MaterialTheme.typography.titleMedium,
+                style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
                 fontWeight = FontWeight.Bold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
@@ -956,7 +1043,7 @@ private fun KeyValueRow(label: String, value: String) {
         Text(
             value,
             modifier = Modifier.weight(0.6f),
-            style = MaterialTheme.typography.bodySmall,
+            style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
             fontWeight = FontWeight.Medium
         )
     }
