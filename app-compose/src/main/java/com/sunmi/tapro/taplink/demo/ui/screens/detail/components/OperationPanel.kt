@@ -104,20 +104,18 @@ fun OperationPanel(
 
     // POS-style operations dialog
     if (showActionsDialog && !showDirectButton) {
-        val dialogSurface = if (isSystemInDarkTheme()) Color(0xFF202124) else Color.White
+        val colors = MaterialTheme.colorScheme
         Dialog(
             onDismissRequest = { showActionsDialog = false },
             properties = DialogProperties(usePlatformDefaultWidth = false)
         ) {
-            Card(
+            Surface(
                 modifier = Modifier
                     .widthIn(max = 480.dp)
                     .fillMaxWidth(0.92f),
                 shape = RoundedCornerShape(20.dp),
-                elevation = CardDefaults.cardElevation(defaultElevation = 8.dp),
-                colors = CardDefaults.cardColors(
-                    containerColor = dialogSurface
-                )
+                color = colors.surface,
+                border = androidx.compose.foundation.BorderStroke(1.dp, colors.outlineVariant)
             ) {
                 Column(
                     modifier = Modifier
@@ -129,7 +127,7 @@ fun OperationPanel(
                         text = "Operations",
                         style = MaterialTheme.typography.headlineSmall,
                         fontWeight = FontWeight.Bold,
-                        color = if (isSystemInDarkTheme()) Color(0xFFF1F3F4) else Color(0xFF202124)
+                        color = colors.onSurface
                     )
                     Spacer(modifier = Modifier.height(8.dp))
 

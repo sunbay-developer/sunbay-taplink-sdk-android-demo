@@ -47,7 +47,8 @@ private fun RefundButton(
         icon = Icons.Default.Refresh, // Using Refresh icon as placeholder
         modifier = modifier.height(56.dp),
         colors = ButtonDefaults.buttonColors(
-            containerColor = Color(0xFFFFA726) // Amber
+            containerColor = androidx.compose.material3.MaterialTheme.colorScheme.primary,
+            contentColor = androidx.compose.material3.MaterialTheme.colorScheme.onPrimary
         ),
         size = ButtonSize.Large
     )

@@ -1059,7 +1059,7 @@ private fun SettleCancelPaymentRow(
 
 @Composable
 private fun SettleTransactionStatusContent(state: TransactionProgressState) {
-    val successColor = Color(0xFF35A854)
+    val successColor = MaterialTheme.colorScheme.tertiary
     when {
         state.isPending() -> {
             val eventCode = state.headlessProgressEvent?.eventCode ?: state.progressStatus
@@ -1575,14 +1575,14 @@ private fun TransactionProgressScreenPreview(
                         Icon(
                             imageVector = Icons.Filled.CheckCircle,
                             contentDescription = null,
-                            tint = Color(0xFF4CAF50),
+                            tint = MaterialTheme.colorScheme.tertiary,
                             modifier = Modifier.size(80.dp)
                         )
                         Spacer(modifier = Modifier.height(24.dp))
                         Text(
                             text = previewState.getStatusDisplayText(),
                             style = MaterialTheme.typography.titleLarge,
-                            color = Color(0xFF4CAF50),
+                            color = MaterialTheme.colorScheme.tertiary,
                             fontWeight = FontWeight.Bold,
                             textAlign = TextAlign.Center
                         )

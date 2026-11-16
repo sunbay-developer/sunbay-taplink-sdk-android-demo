@@ -2,6 +2,7 @@ package com.sunmi.tapro.taplink.demo.ui.screens.settings
 
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.sunmi.tapro.taplink.demo.model.LanEndpoint
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -40,6 +41,8 @@ import com.sunmi.tapro.taplink.demo.di.DependencyProvider
 import com.sunmi.tapro.taplink.demo.repository.lanStatus
 import com.sunmi.tapro.taplink.demo.repository.TerminalDirectoryState
 import com.sunmi.tapro.taplink.demo.service.ConnectionState
+import com.sunmi.tapro.taplink.demo.ui.theme.brandEmphasis
+import com.sunmi.tapro.taplink.demo.ui.theme.brandSurface
 import com.sunmi.tapro.taplink.demo.ui.utils.rememberDebouncedClick
 import com.sunmi.tapro.taplink.demo.util.CloudPreferences
 import com.sunmi.tapro.taplink.demo.util.ConnectionPreferences
@@ -342,19 +345,36 @@ fun SdkCredentialsCard(
     onSecretKeyChange: (String) -> Unit,
     onApply: () -> Unit
 ) {
-    Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
-        Column(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
-            Text("Taplink SDK Parameters", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.Bold)
-            Spacer(modifier = Modifier.height(12.dp))
-            OutlinedTextField(value = appId, onValueChange = onAppIdChange, label = { Text("App ID (required)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-            Spacer(modifier = Modifier.height(8.dp))
-            OutlinedTextField(value = merchantId, onValueChange = onMerchantIdChange, label = { Text("Merchant ID (optional)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-            Spacer(modifier = Modifier.height(8.dp))
-            OutlinedTextField(value = secretKey, onValueChange = onSecretKeyChange, label = { Text("Secret Key") }, placeholder = { if (hasExistingSecretKey && secretKey.isEmpty()) Text("••••••••") }, modifier = Modifier.fillMaxWidth(), singleLine = true, visualTransformation = PasswordVisualTransformation(), supportingText = { Text(if (hasExistingSecretKey && secretKey.isEmpty()) "Existing key hidden." else "Can be empty for some environments") })
-            Spacer(modifier = Modifier.height(12.dp))
-            Button(onClick = rememberDebouncedClick(onClick = onApply), modifier = Modifier.fillMaxWidth(), enabled = isValid && !isApplying) {
-                if (isApplying) { CircularProgressIndicator(modifier = Modifier.size(20.dp), color = MaterialTheme.colorScheme.onPrimary); Spacer(modifier = Modifier.width(8.dp)) }
-                Text("Save & Apply SDK Params")
+    val colors = MaterialTheme.colorScheme
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(18.dp),
+        color = colors.surface,
+        border = BorderStroke(1.dp, colors.outlineVariant)
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Surface(color = colors.brandSurface) {
+                Text(
+                    text = "Taplink SDK Parameters",
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = colors.brandEmphasis,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+            Column(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
+                OutlinedTextField(value = appId, onValueChange = onAppIdChange, label = { Text("App ID (required)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                Spacer(modifier = Modifier.height(8.dp))
+                OutlinedTextField(value = merchantId, onValueChange = onMerchantIdChange, label = { Text("Merchant ID (optional)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                Spacer(modifier = Modifier.height(8.dp))
+                OutlinedTextField(value = secretKey, onValueChange = onSecretKeyChange, label = { Text("Secret Key") }, placeholder = { if (hasExistingSecretKey && secretKey.isEmpty()) Text("••••••••") }, modifier = Modifier.fillMaxWidth(), singleLine = true, visualTransformation = PasswordVisualTransformation(), supportingText = { Text(if (hasExistingSecretKey && secretKey.isEmpty()) "Existing key hidden." else "Can be empty for some environments") })
+                Spacer(modifier = Modifier.height(12.dp))
+                Button(onClick = rememberDebouncedClick(onClick = onApply), modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp), enabled = isValid && !isApplying) {
+                    if (isApplying) { CircularProgressIndicator(modifier = Modifier.size(20.dp), color = colors.onPrimary); Spacer(modifier = Modifier.width(8.dp)) }
+                    Text("Save & Apply SDK Params")
+                }
             }
         }
     }
@@ -760,8 +780,6 @@ fun AddCloudOptionDialog(
 ) {
     var inputValue by remember { mutableStateOf("") }
     var showValue by remember { mutableStateOf(false) }
-    val dialogSurface = if (isSystemInDarkTheme()) Color(0xFF202124) else Color.White
-    val dialogText = if (isSystemInDarkTheme()) Color(0xFFF1F3F4) else Color(0xFF202124)
     AlertDialog(
         onDismissRequest = onDismiss,
         title = {
@@ -791,9 +809,9 @@ fun AddCloudOptionDialog(
             )
         },
         shape = RoundedCornerShape(20.dp),
-        containerColor = dialogSurface,
-        titleContentColor = dialogText,
-        textContentColor = dialogText,
+        containerColor = MaterialTheme.colorScheme.surface,
+        titleContentColor = MaterialTheme.colorScheme.onSurface,
+        textContentColor = MaterialTheme.colorScheme.onSurface,
         confirmButton = {
             TextButton(
                 onClick = rememberDebouncedClick { onConfirm(inputValue.trim()) },
