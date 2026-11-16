@@ -53,7 +53,10 @@ fun AmountText(
         modifier = modifier,
         color = color,
         fontSize = style.fontSize.sp,
-        fontWeight = style.fontWeight
+        fontWeight = style.fontWeight,
+        style = androidx.compose.material3.LocalTextStyle.current.copy(
+            fontFeatureSettings = "tnum"
+        )
     )
 }
 

@@ -1,11 +1,12 @@
 package com.sunmi.tapro.taplink.demo.ui.components
 
-import androidx.compose.foundation.background
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Surface
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
@@ -88,31 +89,34 @@ fun StatusBadge(
         )
     }
 
-    Row(
-        modifier = modifier
-            .background(
-                color = backgroundColor,
-                shape = RoundedCornerShape(16.dp)
-            )
-            .padding(
+    Surface(
+        modifier = modifier,
+        shape = CircleShape,
+        color = textColor.copy(alpha = 0.08f),
+        contentColor = textColor,
+        border = BorderStroke(1.dp, textColor.copy(alpha = 0.45f))
+    ) {
+        Row(
+            modifier = Modifier.padding(
                 horizontal = size.horizontalPadding.dp,
                 vertical = size.verticalPadding.dp
             ),
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = textColor,
-            modifier = Modifier.size(size.iconSize.dp)
-        )
-        Text(
-            text = text,
-            color = textColor,
-            fontSize = size.fontSize.sp,
-            fontWeight = FontWeight.Medium
-        )
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = textColor,
+                modifier = Modifier.size(size.iconSize.dp)
+            )
+            Text(
+                text = text,
+                color = textColor,
+                fontSize = size.fontSize.sp,
+                fontWeight = FontWeight.SemiBold
+            )
+        }
     }
 }
 

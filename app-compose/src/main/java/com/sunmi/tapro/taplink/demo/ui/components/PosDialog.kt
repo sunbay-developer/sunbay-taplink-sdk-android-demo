@@ -63,9 +63,10 @@ fun PosDialog(
     confirmLoading: Boolean = false,
     content: (@Composable ColumnScope.() -> Unit)? = null
 ) {
-    val dialogSurface = if (isSystemInDarkTheme()) Color(0xFF202124) else Color.White
-    val dialogText = if (isSystemInDarkTheme()) Color(0xFFF1F3F4) else Color(0xFF202124)
-    val dialogSecondaryText = if (isSystemInDarkTheme()) Color(0xFFDADCE0) else Color(0xFF4A4A4A)
+    val colors = MaterialTheme.colorScheme
+    val dialogSurface = colors.surface
+    val dialogText = colors.onSurface
+    val dialogSecondaryText = colors.onSurfaceVariant
 
     Dialog(
         onDismissRequest = onDismissRequest,
@@ -80,7 +81,8 @@ fun PosDialog(
                 .heightIn(max = 640.dp)
                 .padding(vertical = 24.dp),
             shape = RoundedCornerShape(20.dp),
-            elevation = CardDefaults.cardElevation(defaultElevation = 8.dp),
+            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+            border = androidx.compose.foundation.BorderStroke(1.dp, colors.outlineVariant),
             colors = CardDefaults.cardColors(
                 containerColor = dialogSurface
             )

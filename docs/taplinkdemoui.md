@@ -1,6 +1,6 @@
 # taplinkdemoui — TapLink Demo UI Standard
 
-Version: 1.8 · 2026-11-09 · Scope: `app-compose` and `app-saf`
+Version: 1.9 · 2026-11-16 · Scope: `app-compose` and `app-saf`
 
 ## Intent and authority
 
@@ -67,6 +67,18 @@ Follow [Demo interaction flows](demo-interaction-flow.md) for the separate Compo
 - Wide rows align identity, status and actions. Narrow panes and large fonts stack status below identity and wrap long serials. Use the settings page's existing scroll container; avoid nested scrolling and fixed row heights.
 - Keep lifecycle polling, snapshot errors and connection operations in the existing directory and connection manager. Status refreshes should not animate or reorder the interface gratuitously.
 - Legacy LAN peers may connect without a verified-terminal snapshot. Match the active connection callback's actual IP and port to the settings row, and show the address under Connected devices with connection state only. Keep serial, readiness and Internet status unknown until supplied by the SDK. Clearly label legacy release as Disconnect all; verified terminals retain their individual disconnect action. Keep connected address fields read-only and readable, stacking IP and port at narrow widths or large font scales.
+
+## Tapro UI alignment (v1.3.8)
+
+Synced from `tapro/docs/knowledge-base/Tapro UI 设计规范方案.md` (v1.3.8), adapted for `taplinkdemo`'s light/dark theme parity and SUNMI orange `#FF6000` palette:
+
+- **4 dp grid & containment hierarchy**: All spacing and component sizes follow the 4 dp grid (`4 / 8 / 12 / 16 / 24 dp`), with outer page gutters ≥ card padding ≥ inner item gaps.
+- **Single-emphasis & anti-slop discipline**: Each element uses at most one visual emphasis mechanism (no stacked shadow + border + gradient). Cards use flat `E0` surfaces with quiet 1 px `outlineVariant` borders rather than drop shadows. Keep at most two bold weight tiers per screen (title and primary amount). Never place emoji in UI copy.
+- **Tabular figures (`tnum`) & negative amounts**: Monetary amounts, timestamps, counts, card tails (`****1234`), and numeric identifiers (SN, MID, TID, batch/order IDs) use `fontFeatureSettings = "tnum"`. Refunds, voids, and negative amounts use `error` with a minus sign; never use green for ordinary positive amounts.
+- **Outlined semantic status badges**: Status pills use `CircleShape` with a 1 px semantic border (`tertiary` / `error` / warning / `outlineVariant`), a subtle tinted container, ≥ 4.5:1 readable text, and an accompanying icon or text label.
+- **Buttons, disabled state & loading state**: Action buttons default to `56 dp` height (`48 dp` for compact utility controls); filter chips use `40 dp` visual height with a `48 dp` touch target. Disabled buttons use neutral gray (`outlineVariant` container + muted `onSurfaceVariant` content) rather than tinted orange so interactivity is unmistakable. Loading buttons preserve their active container color and width while replacing the label with a `20 dp` progress indicator.
+- **Dividers & missing values**: Use `0.5–1 dp` `outlineVariant` dividers aligned with text and omit the divider after the final row. Display missing values as `--` or `Not available`, never `null`.
+- **Motion tiers**: Quick `120 ms` (press/toggle), Standard `200 ms` (expand/crossfade), Emphasized `300 ms` (route/sheet transitions). Limit concurrent animations to ≤ 2 and avoid `infiniteRepeatable` or `animateContentSize` inside scrolling list items.
 
 ## Eight-dimension acceptance checklist
 

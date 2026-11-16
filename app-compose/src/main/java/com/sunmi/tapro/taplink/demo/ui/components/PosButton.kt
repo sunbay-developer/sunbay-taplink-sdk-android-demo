@@ -55,17 +55,23 @@ fun PosButton(
     icon: ImageVector? = null,
     enabled: Boolean = true,
     loading: Boolean = false,
-    colors: ButtonColors = ButtonDefaults.buttonColors(),
+    colors: ButtonColors = ButtonDefaults.buttonColors(
+        disabledContainerColor = MaterialTheme.colorScheme.outlineVariant,
+        disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
+    ),
     size: ButtonSize = ButtonSize.Large
 ) {
+    val isInteractive = enabled && !loading
+    val debouncedClick = rememberDebouncedClick(onClick = onClick)
     Button(
-        onClick = rememberDebouncedClick(onClick = onClick),
+        onClick = { if (isInteractive) debouncedClick() },
         modifier = modifier
             .defaultMinSize(
                 minWidth = size.minWidth.dp,
                 minHeight = size.height.dp
             ),
-        enabled = enabled && !loading,
+        // Preserve active button colors while loading (Tapro UI v1.3).
+        enabled = enabled,
         colors = colors,
         shape = RoundedCornerShape(12.dp),
         contentPadding = PaddingValues(
@@ -75,7 +81,7 @@ fun PosButton(
     ) {
         if (loading) {
             CircularProgressIndicator(
-                modifier = Modifier.size(24.dp),
+                modifier = Modifier.size(20.dp),
                 color = MaterialTheme.colorScheme.onPrimary,
                 strokeWidth = 2.dp
             )
@@ -93,8 +99,9 @@ fun PosButton(
                 }
                 Text(
                     text = text,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Medium
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1
                 )
             }
         }
