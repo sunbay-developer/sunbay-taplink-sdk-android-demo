@@ -45,8 +45,9 @@ private fun mapSafTaskStatus(status: SafUploadTaskStatus): SafUploadTaskStatusOp
         SafUploadTaskStatus.COMPLETED_WITH_PENDING -> SafUploadTaskStatusOption.COMPLETED_WITH_PENDING
     }
 
-internal fun mapSafError(error: SdkPaymentError): SafOperationError =
-    SafOperationError(
+internal fun mapSafError(error: SdkPaymentError): SafOperationError {
+    SafUploadTaskHistory.record(error.uploadTaskId)
+    return SafOperationError(
         code = error.code,
         message = error.message,
         suggestion = error.suggestion.takeIf(String::isNotBlank),
@@ -67,9 +68,11 @@ internal fun mapSafError(error: SdkPaymentError): SafOperationError =
         transactionRequestId = error.transactionRequestId,
         terminalSn = error.terminalSn
     )
+}
 
-internal fun mapSafTask(result: SdkSafUploadTaskResult): SafUploadTask =
-    SafUploadTask(
+internal fun mapSafTask(result: SdkSafUploadTaskResult): SafUploadTask {
+    SafUploadTaskHistory.record(result.uploadTaskId)
+    return SafUploadTask(
         uploadTaskId = result.uploadTaskId,
         status = mapSafTaskStatus(result.status),
         operationId = result.operationId,
@@ -79,4 +82,5 @@ internal fun mapSafTask(result: SdkSafUploadTaskResult): SafUploadTask =
         items = result.items.map(::toSafSummary),
         errors = result.errors.map { SafUploadError(it.transactionRequestId, it.errorCode, it.errorMessage) }
     )
+}
 

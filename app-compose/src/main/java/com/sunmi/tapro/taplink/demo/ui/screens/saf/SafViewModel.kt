@@ -23,6 +23,7 @@ import com.sunmi.tapro.taplink.demo.service.SafStatusOption
 import com.sunmi.tapro.taplink.demo.service.SafUploadModeOption
 import com.sunmi.tapro.taplink.demo.service.SafUploadSummary
 import com.sunmi.tapro.taplink.demo.service.SafUploadTask
+import com.sunmi.tapro.taplink.demo.service.SafUploadTaskHistory
 import com.sunmi.tapro.taplink.demo.util.ErrorHandler
 import com.sunmi.tapro.taplink.demo.util.SafAmountFormatter
 import com.sunmi.tapro.taplink.demo.util.SafPreferences
@@ -54,6 +55,12 @@ class SafViewModel(
     private var taskPollingJob: Job? = null
 
     init {
+        SafUploadTaskHistory.init(application)
+        viewModelScope.launch {
+            SafUploadTaskHistory.taskIds.collect { ids ->
+                _state.update { it.copy(uploadTaskIds = ids) }
+            }
+        }
         observeSafResults()
         refresh()
     }
@@ -422,6 +429,7 @@ class SafViewModel(
     ): SafCallback<SafUploadTask> = callback(
         onSuccess = { task ->
             if (acceptsTaskCallback(generation)) {
+                SafUploadTaskHistory.record(task.uploadTaskId)
                 task.items.forEach(transactionRepository::applySafFinalResult)
                 _state.update { it.copy(uploadTask = task, isUploading = false, isRefreshingTask = false) }
                 scheduleTaskPolling(task, generation, service)
@@ -502,6 +510,7 @@ class SafViewModel(
         }
 
     private fun showError(error: SafOperationError) {
+        SafUploadTaskHistory.record(error.uploadTaskId)
         _state.update {
             it.copy(
                 isLoading = false,

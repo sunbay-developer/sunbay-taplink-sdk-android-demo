@@ -104,4 +104,26 @@ class SafResultMapperTest {
         assertEquals("SUCCESS", task.items.single().transactionStatus)
         assertEquals(task.items.single().transactionRequestId, task.errors.single().transactionRequestId)
     }
+
+    @Test fun uploadTaskAndErrorRecordNonBlankTaskIdsInMostRecentFirstOrder() {
+        SafUploadTaskHistory.clearForTest()
+        try {
+            mapSafTask(com.sunmi.tapro.taplink.sdk.model.response.saf.SafUploadTaskResult(
+                "task-1", "op-1", com.sunmi.tapro.taplink.sdk.enums.SafUploadTaskStatus.RUNNING,
+                1, 0, 1, emptyList(), emptyList()))
+            mapSafError(com.sunmi.tapro.taplink.sdk.error.PaymentError(
+                detail = com.sunmi.tapro.taplink.sdk.error.PaymentError(code = "306", message = "Timeout").detail,
+                uploadTaskId = "task-2"))
+            mapSafTask(com.sunmi.tapro.taplink.sdk.model.response.saf.SafUploadTaskResult(
+                "  ", "op-2", com.sunmi.tapro.taplink.sdk.enums.SafUploadTaskStatus.COMPLETED,
+                0, 0, 0, emptyList(), emptyList()))
+            mapSafTask(com.sunmi.tapro.taplink.sdk.model.response.saf.SafUploadTaskResult(
+                "task-1", "op-1", com.sunmi.tapro.taplink.sdk.enums.SafUploadTaskStatus.COMPLETED,
+                1, 1, 0, emptyList(), emptyList()))
+
+            assertEquals(listOf("task-1", "task-2"), SafUploadTaskHistory.taskIds.value)
+        } finally {
+            SafUploadTaskHistory.clearForTest()
+        }
+    }
 }

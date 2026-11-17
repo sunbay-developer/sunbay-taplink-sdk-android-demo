@@ -30,6 +30,7 @@ data class SafState(
     val pendingPageNo: Int = 1,
     val historyPageNo: Int = 1,
     val uploadTask: SafUploadTask? = null,
+    val uploadTaskIds: List<String> = emptyList(),
     val lastUpload: SafUploadSummary? = null,
     val isLoading: Boolean = false,
     val isSavingConfig: Boolean = false,

@@ -15,6 +15,7 @@ import com.sunmi.tapro.taplink.demo.service.SafResultEventType
 import com.sunmi.tapro.taplink.demo.service.SafStatusOption
 import com.sunmi.tapro.taplink.demo.service.SafUploadModeOption
 import com.sunmi.tapro.taplink.demo.service.SafUploadSummary
+import com.sunmi.tapro.taplink.demo.service.SafUploadTaskHistory
 import com.sunmi.tapro.taplink.saf.di.SafDependencies
 import com.sunmi.tapro.taplink.saf.model.Message
 import com.sunmi.tapro.taplink.saf.model.MessageAction
@@ -51,6 +52,12 @@ class SafViewModel(
     private val paymentGeneration = AtomicInteger(0)
 
     init {
+        SafUploadTaskHistory.init(application)
+        viewModelScope.launch {
+            SafUploadTaskHistory.taskIds.collect { ids ->
+                _state.update { it.copy(uploadTaskIds = ids) }
+            }
+        }
         viewModelScope.launch {
             restaurantOrderRepository.orders.collect { orders ->
                 _state.update {
@@ -386,6 +393,7 @@ class SafViewModel(
         }
         _state.update { it.copy(activeOperation = SafOperation.START_UPLOAD_ALL) }
         paymentService.startSafUploadAll(operationId, callback { value ->
+            SafUploadTaskHistory.record(value.uploadTaskId)
             transactionRepository.cachePendingTransactions(value.items)
             restaurantOrderRepository.applySafResults(value.items)
             _state.update {
@@ -420,6 +428,7 @@ class SafViewModel(
 
         _state.update { it.copy(activeOperation = SafOperation.QUERY_UPLOAD_TASK) }
         paymentService.getSafUploadTask(queryTaskId, queryOperationId, callback { value ->
+            SafUploadTaskHistory.record(value.uploadTaskId)
             transactionRepository.cachePendingTransactions(value.items)
             restaurantOrderRepository.applySafResults(value.items)
             _state.update { it.copy(uploadTask = value, activeOperation = null) }
@@ -532,6 +541,7 @@ class SafViewModel(
         }
 
     private fun showError(error: SafOperationError) {
+        SafUploadTaskHistory.record(error.uploadTaskId)
         _state.update {
             it.copy(
                 isLoading = false,

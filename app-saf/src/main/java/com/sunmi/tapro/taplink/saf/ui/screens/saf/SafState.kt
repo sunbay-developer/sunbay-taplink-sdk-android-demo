@@ -32,6 +32,7 @@ data class SafState(
     val transactionsPage: SafTransactionsPage? = null,
     val selectedTransactionStatus: String? = null,
     val uploadTask: SafUploadTask? = null,
+    val uploadTaskIds: List<String> = emptyList(),
     val lastUpload: SafUploadSummary? = null,
     val restaurantOrders: Map<String, RestaurantOrderRecord> = emptyMap(),
     val isLoading: Boolean = false,

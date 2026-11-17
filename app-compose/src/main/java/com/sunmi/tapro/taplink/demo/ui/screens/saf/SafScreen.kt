@@ -22,7 +22,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.CheckCircle
@@ -38,13 +37,17 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExposedDropdownMenuBox
+import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MenuAnchorType
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -56,6 +59,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -67,7 +71,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -105,6 +108,12 @@ fun SafScreen(
     var operationId by remember { mutableStateOf("") }
     var taskId by remember { mutableStateOf("") }
     var transactionRequestId by remember { mutableStateOf("") }
+    LaunchedEffect(state.uploadTask?.uploadTaskId) {
+        val returnedTaskId = state.uploadTask?.uploadTaskId?.trim().orEmpty()
+        if (returnedTaskId.isNotEmpty() && taskId.isBlank()) {
+            taskId = returnedTaskId
+        }
+    }
     val onIntent: (SafIntent) -> Unit = viewModel::handleIntent
 
     BackHandler(onBack = onNavigateBack)
@@ -688,6 +697,7 @@ private fun TransactionHistoryCard(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun UploadTaskCard(
     state: SafState,
@@ -697,6 +707,12 @@ private fun UploadTaskCard(
     onTaskIdChange: (String) -> Unit,
     onIntent: (SafIntent) -> Unit
 ) {
+    var taskIdExpanded by remember { mutableStateOf(false) }
+    val taskIdOptions = remember(state.uploadTaskIds, state.uploadTask?.uploadTaskId) {
+        (listOfNotNull(state.uploadTask?.uploadTaskId?.takeIf(String::isNotBlank)) + state.uploadTaskIds)
+            .distinct()
+    }
+
     SafSectionCard(
         title = "Batch Upload Task",
         icon = Icons.Default.CloudUpload
@@ -717,14 +733,56 @@ private fun UploadTaskCard(
             onClick = { onIntent(SafIntent.StartUploadAll(operationId.trim())) }
         )
         HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
-        OutlinedTextField(
-            value = taskId,
-            onValueChange = onTaskIdChange,
-            modifier = Modifier.fillMaxWidth(),
-            label = { Text("Upload task ID") },
-            supportingText = { Text("Leave blank to query by operation ID.") },
-            singleLine = true
-        )
+        ExposedDropdownMenuBox(
+            expanded = taskIdExpanded,
+            onExpandedChange = { taskIdExpanded = it }
+        ) {
+            OutlinedTextField(
+                value = taskId,
+                onValueChange = onTaskIdChange,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .menuAnchor(MenuAnchorType.PrimaryEditable),
+                label = { Text("Upload task ID") },
+                supportingText = { Text("Select a Tapro task ID or leave blank to query by operation ID.") },
+                trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = taskIdExpanded) },
+                singleLine = true
+            )
+            ExposedDropdownMenu(
+                expanded = taskIdExpanded,
+                onDismissRequest = { taskIdExpanded = false }
+            ) {
+                if (taskIdOptions.isEmpty()) {
+                    DropdownMenuItem(
+                        text = { Text("No task ID returned from Tapro yet") },
+                        onClick = {},
+                        enabled = false
+                    )
+                } else {
+                    taskIdOptions.forEach { option ->
+                        DropdownMenuItem(
+                            text = { Text(option, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                            onClick = rememberDebouncedClick {
+                                onTaskIdChange(option)
+                                taskIdExpanded = false
+                            },
+                            contentPadding = ExposedDropdownMenuDefaults.ItemContentPadding
+                        )
+                    }
+                }
+                if (taskId.isNotBlank()) {
+                    HorizontalDivider()
+                    DropdownMenuItem(
+                        text = { Text("Clear (query by operation ID)") },
+                        onClick = rememberDebouncedClick {
+                            onTaskIdChange("")
+                            taskIdExpanded = false
+                        },
+                        contentPadding = ExposedDropdownMenuDefaults.ItemContentPadding
+                    )
+                }
+            }
+        }
         LoadingButton(
             text = "Query upload task",
             loadingText = "Querying...",
@@ -881,12 +939,9 @@ private fun SafNumberField(
 ) {
     OutlinedTextField(
         value = value,
-        onValueChange = { updated ->
-            if (updated.all(Char::isDigit)) onValueChange(updated)
-        },
+        onValueChange = onValueChange,
         modifier = Modifier.fillMaxWidth(),
         label = { Text(label) },
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
         singleLine = true
     )
 }
