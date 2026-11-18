@@ -50,7 +50,8 @@ data class TransactionProgressState(
     val memberInput: String = "",
     val isAwaitingSecondaryTipSelection: Boolean = false,
     val isSplitMode: Boolean = false,
-    val splitAmountInput: String = "",
+    val orderTotalAmount: BigDecimal = BigDecimal.ZERO,
+    val orderTransaction: Transaction? = null,
     val splitCount: Int = 2,
     val splitLines: List<SplitLine> = emptyList(),
     val activeSplitLineIndex: Int? = null,
@@ -74,16 +75,45 @@ data class TransactionProgressState(
     fun isPending(): Boolean = status == TransactionStatus.PENDING || status == TransactionStatus.PROCESSING
 
     /**
-     * Calculate remaining amount after subtracting all split line amounts.
+     * Calculate total amount already paid across completed split lines.
+     */
+    fun splitPaidAmount(): BigDecimal {
+        if (!isSplitMode || splitLines.isEmpty()) return BigDecimal.ZERO
+        return splitLines
+            .filter { it.isPaid }
+            .mapNotNull { it.amountInput.toBigDecimalOrNull() }
+            .fold(BigDecimal.ZERO) { acc, value -> acc + value }
+    }
+
+    /**
+     * Resolve the total receivable amount for the order being settled.
+     */
+    fun effectiveOrderTotal(): BigDecimal {
+        if (orderTotalAmount > BigDecimal.ZERO) return orderTotalAmount
+        return orderTransaction?.getDisplayAmount()
+            ?: transaction?.getDisplayAmount()
+            ?: amount
+    }
+
+    /**
+     * Calculate remaining amount to be paid for the order.
      */
     fun splitRemaining(): BigDecimal {
-        if (!isSplitMode || splitLines.isEmpty()) return amount
-        val totalSplit = splitLines
-            .filterNot { it.isPaid }
-            .mapNotNull { it.amountInput.toBigDecimalOrNull() }
-            .fold(BigDecimal.ZERO) { acc, v -> acc + v }
-        return totalSplit.coerceAtLeast(BigDecimal.ZERO)
+        val total = effectiveOrderTotal()
+        if (!isSplitMode || splitLines.isEmpty()) return total
+        if (splitLines.all { it.isPaid }) return BigDecimal.ZERO
+        return total.subtract(splitPaidAmount()).coerceAtLeast(BigDecimal.ZERO)
     }
+
+    /**
+     * Whether at least one split line has already been paid.
+     */
+    fun hasPaidSplitLine(): Boolean = isSplitMode && splitLines.any { it.isPaid }
+
+    /**
+     * Whether all split lines have been paid.
+     */
+    fun allSplitLinesPaid(): Boolean = isSplitMode && splitLines.isNotEmpty() && splitLines.all { it.isPaid }
     
     /**
      * Check if transaction is successful
@@ -104,8 +134,11 @@ data class TransactionProgressState(
     fun isSafSelectorVisible(): Boolean =
         isReadyForPaymentSelection() &&
             safOfflineModeEnabled &&
-            (selectedPaymentOption.transactionType == PaymentOption.TransactionType.SALE ||
-                (isSplitMode && splitLines.any { !it.isPaid && it.paymentOption.transactionType == PaymentOption.TransactionType.SALE }))
+            if (isSplitMode) {
+                splitLines.any { !it.isPaid && it.paymentOption.transactionType == PaymentOption.TransactionType.SALE }
+            } else {
+                selectedPaymentOption.transactionType == PaymentOption.TransactionType.SALE
+            }
 
     fun effectiveSafMode(): SafModeOption =
         if (safOfflineModeEnabled) selectedSafMode else SafModeOption.DEFAULT

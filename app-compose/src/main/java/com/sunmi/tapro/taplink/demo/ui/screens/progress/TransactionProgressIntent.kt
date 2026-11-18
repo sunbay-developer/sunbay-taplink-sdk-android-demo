@@ -76,7 +76,7 @@ sealed class TransactionProgressIntent {
     data class AnswerOfflineAcceptance(val accept: Boolean) : TransactionProgressIntent()
 
     /**
-     * Start SDK payment request with selected option.
+     * Start SDK payment request with selected option (single non-split payment only).
      */
     object StartSelectedPayment : TransactionProgressIntent()
 
@@ -84,11 +84,6 @@ sealed class TransactionProgressIntent {
      * Toggle split mode for partial payment.
      */
     object ToggleSplitMode : TransactionProgressIntent()
-
-    /**
-     * Update split amount input (legacy single-line).
-     */
-    data class UpdateSplitAmount(val input: String) : TransactionProgressIntent()
 
     /**
      * Update split line count (+/-).

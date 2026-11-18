@@ -95,11 +95,20 @@ class TransactionProgressViewModel(
     // Current transaction being observed
     private var currentTransaction: Transaction? = null
 
-    // Active transaction observation job (switches when requestId changes, e.g. retry)
+    // Original order-level draft transaction (preserves total, tax, tip, etc. during split payments)
+    private var initialOrderTransaction: Transaction? = null
+
+    // Request IDs that have already been dispatched to the SDK (never reuse an already-sent ID)
+    private val dispatchedRequestIds = mutableSetOf<String>()
+
+    // Active transaction observation job (switches when requestId changes, e.g. retry/split)
     private var observeTransactionJob: Job? = null
 
     // Cloud mode polling job - cancelled on ViewModel clear or terminal status
     private var pollingJob: Job? = null
+
+    // Delayed reset job returning split progress screen to READY_TO_PAY after line success
+    private var splitResetJob: Job? = null
     
     /**
      * Handle user intents
@@ -109,7 +118,16 @@ class TransactionProgressViewModel(
      */
     fun handleIntent(intent: TransactionProgressIntent) {
         when (intent) {
-            is TransactionProgressIntent.LoadTransaction -> observeTransaction(intent.transactionId)
+            is TransactionProgressIntent.LoadTransaction -> {
+                if (intent.transactionId != initialOrderTransaction?.transactionRequestId &&
+                    !_state.value.isSplitMode &&
+                    _state.value.activeSplitLineIndex == null
+                ) {
+                    initialOrderTransaction = null
+                    dispatchedRequestIds.clear()
+                }
+                observeTransaction(intent.transactionId)
+            }
             is TransactionProgressIntent.RetryTransaction -> retryTransaction()
             is TransactionProgressIntent.AbortTransaction -> abortTransaction()
             is TransactionProgressIntent.NavigateBack -> navigateBack()
@@ -131,68 +149,16 @@ class TransactionProgressViewModel(
                 OfflineAcceptancePrompts.answer(intent.accept)
             is TransactionProgressIntent.StartSelectedPayment -> startSelectedPayment()
             is TransactionProgressIntent.ToggleSplitMode -> {
-                _state.update { current ->
-                    if (current.isSplitMode) {
-                        current.copy(
-                            isSplitMode = false,
-                            splitAmountInput = "",
-                            splitLines = emptyList(),
-                            splitCount = 2,
-                            activeSplitLineIndex = null
-                        )
-                    } else {
-                        val count = 2
-                        val perAmount = current.amount.divide(BigDecimal(count), 2, java.math.RoundingMode.HALF_UP)
-                        val lines = List(count) { SplitLine(paymentOption = current.selectedPaymentOption, amountInput = perAmount.toPlainString()) }
-                        current.copy(
-                            isSplitMode = true,
-                            splitAmountInput = current.amount.toPlainString(),
-                            splitCount = count,
-                            splitLines = lines,
-                            activeSplitLineIndex = null
-                        )
-                    }
-                }
-            }
-            is TransactionProgressIntent.UpdateSplitAmount -> {
-                _state.update { it.copy(splitAmountInput = intent.input) }
+                _state.update { SplitPaymentLogic.toggleSplitMode(it) }
             }
             is TransactionProgressIntent.UpdateSplitCount -> {
-                _state.update { current ->
-                    val newCount = intent.count.coerceIn(1, 10)
-                    val perAmount = current.amount.divide(BigDecimal(newCount), 2, java.math.RoundingMode.HALF_UP)
-                    val existingLines = current.splitLines
-                    val newLines = List(newCount) { index ->
-                        if (index < existingLines.size) {
-                            existingLines[index].copy(amountInput = perAmount.toPlainString())
-                        } else {
-                            SplitLine(paymentOption = current.selectedPaymentOption, amountInput = perAmount.toPlainString())
-                        }
-                    }
-                    current.copy(
-                        splitCount = newCount,
-                        splitLines = newLines,
-                        activeSplitLineIndex = current.activeSplitLineIndex?.takeIf { it in newLines.indices }
-                    )
-                }
+                _state.update { SplitPaymentLogic.updateSplitCount(it, intent.count) }
             }
             is TransactionProgressIntent.UpdateSplitLinePaymentOption -> {
-                _state.update { current ->
-                    val updatedLines = current.splitLines.toMutableList()
-                    if (intent.index in updatedLines.indices) {
-                        updatedLines[intent.index] = updatedLines[intent.index].copy(paymentOption = intent.option)
-                    }
-                    current.copy(splitLines = updatedLines)
-                }
+                _state.update { SplitPaymentLogic.updateSplitLineOption(it, intent.index, intent.option) }
             }
             is TransactionProgressIntent.UpdateSplitLineAmount -> {
-                _state.update { current ->
-                    val updatedLines = current.splitLines.toMutableList()
-                    if (intent.index in updatedLines.indices) {
-                        updatedLines[intent.index] = updatedLines[intent.index].copy(amountInput = intent.input)
-                    }
-                    current.copy(splitLines = updatedLines)
-                }
+                _state.update { SplitPaymentLogic.updateSplitLineAmount(it, intent.index, intent.input) }
             }
             is TransactionProgressIntent.StartSplitLinePayment -> {
                 startSplitLinePayment(intent.index)
@@ -208,8 +174,9 @@ class TransactionProgressViewModel(
             }
             is TransactionProgressIntent.ApplySecondaryMemberInput -> {
                 val memberInput = intent.memberInput.trim()
-                currentTransaction?.let { transaction ->
-                    transactionRepository.updateTransaction(transaction.transactionRequestId) {
+                val orderTxn = initialOrderTransaction ?: currentTransaction
+                if (orderTxn != null && orderTxn.transactionRequestId !in dispatchedRequestIds) {
+                    transactionRepository.updateTransaction(orderTxn.transactionRequestId) {
                         it.copy(attach = memberInput)
                     }
                 }
@@ -221,7 +188,7 @@ class TransactionProgressViewModel(
                 }
             }
             is TransactionProgressIntent.StartSecondaryTipSelection -> {
-                if (_state.value.isReadyForPaymentSelection()) {
+                if (_state.value.isReadyForPaymentSelection() && !_state.value.hasPaidSplitLine()) {
                     _state.update { it.copy(isAwaitingSecondaryTipSelection = true) }
                 }
             }
@@ -233,7 +200,11 @@ class TransactionProgressViewModel(
     }
 
     private fun applySecondaryTip(tipAmount: BigDecimal) {
-        val transaction = currentTransaction ?: return
+        if (_state.value.hasPaidSplitLine()) {
+            _state.update { it.copy(isAwaitingSecondaryTipSelection = false) }
+            return
+        }
+        val transaction = initialOrderTransaction ?: currentTransaction ?: return
         val normalizedTip = tipAmount.setScale(2, java.math.RoundingMode.HALF_UP)
         val previousTip = transaction.tipAmount ?: BigDecimal.ZERO
         val currentTotal = transaction.totalAmount ?: transaction.amount
@@ -254,9 +225,17 @@ class TransactionProgressViewModel(
      * The underlying order (referenceOrderId) is preserved so the user can edit and retry.
      */
     private fun cancelOrder() {
-        if (_state.value.isAborting) return
+        val current = _state.value
+        if (current.isAborting || current.isStartingPayment || current.hasPaidSplitLine()) return
 
         val transaction = currentTransaction ?: run {
+            navigateBack()
+            return
+        }
+
+        if (transaction.status != TransactionStatus.PENDING &&
+            transaction.status != TransactionStatus.PROCESSING
+        ) {
             navigateBack()
             return
         }
@@ -346,10 +325,12 @@ class TransactionProgressViewModel(
             Log.w(TAG, "Unable to persist SAF mode preference: ${e.message}")
         }
         currentTransaction?.let { txn ->
-            val updated = txn.copy(safMode = mode)
-            currentTransaction = updated
-            transactionRepository.updateTransaction(txn.transactionRequestId) {
-                it.copy(safMode = mode)
+            if (txn.transactionRequestId !in dispatchedRequestIds) {
+                val updated = txn.copy(safMode = mode)
+                currentTransaction = updated
+                transactionRepository.updateTransaction(txn.transactionRequestId) {
+                    it.copy(safMode = mode)
+                }
             }
         }
     }
@@ -451,6 +432,16 @@ class TransactionProgressViewModel(
         val displayAmount = transaction.getDisplayAmount()
         val isReadyToPay = transaction.progressStatus.equals("READY_TO_PAY", ignoreCase = true)
 
+        val isInitialOrderTxn = initialOrderTransaction == null ||
+            initialOrderTransaction?.transactionRequestId == transaction.transactionRequestId
+        val shouldSyncOrderSummary = isInitialOrderTxn &&
+            !_state.value.hasPaidSplitLine() &&
+            _state.value.activeSplitLineIndex == null &&
+            transaction.transactionRequestId !in dispatchedRequestIds
+        if (shouldSyncOrderSummary) {
+            initialOrderTransaction = transaction
+        }
+
         _state.update { current ->
             val selectedOption = if (current.transactionId == transaction.transactionRequestId) {
                 current.selectedPaymentOption
@@ -458,8 +449,24 @@ class TransactionProgressViewModel(
                 inferPaymentOption(transaction)
             }
             val resolvedSafMode = transaction.safMode ?: current.selectedSafMode
+            val updatedOrderTransaction = if (shouldSyncOrderSummary) transaction else (current.orderTransaction ?: transaction)
+            val updatedOrderTotal = if (shouldSyncOrderSummary) displayAmount else {
+                if (current.orderTotalAmount > BigDecimal.ZERO) current.orderTotalAmount else displayAmount
+            }
+            val syncedSplitLines = if (shouldSyncOrderSummary && current.isSplitMode && !current.hasPaidSplitLine()) {
+                SplitPaymentLogic.distributeSplitAmounts(
+                    total = updatedOrderTotal,
+                    existingLines = current.splitLines,
+                    targetCount = current.splitCount,
+                    defaultOption = current.selectedPaymentOption,
+                )
+            } else {
+                current.splitLines
+            }
             current.copy(
                 transaction = transaction,
+                orderTransaction = updatedOrderTransaction,
+                orderTotalAmount = updatedOrderTotal,
                 orderItems = orderItems,
                 transactionType = transaction.getDisplayName(),
                 amount = displayAmount,
@@ -472,6 +479,7 @@ class TransactionProgressViewModel(
                 isStartingPayment = if (isReadyToPay) current.isStartingPayment else false,
                 selectedPaymentOption = selectedOption,
                 selectedSafMode = resolvedSafMode,
+                splitLines = syncedSplitLines,
                 canNavigateBack = isComplete || isReadyToPay,
                 canRetry = canRetry,
                 showViewDetailsButton = isOfflineAcceptanceComplete || presentationStatus == TransactionStatus.SUCCESS,
@@ -485,87 +493,30 @@ class TransactionProgressViewModel(
         if (
             (isOfflineAcceptanceComplete || presentationStatus == TransactionStatus.SUCCESS) &&
             _state.value.isSplitMode &&
-            _state.value.activeSplitLineIndex != null
+            _state.value.activeSplitLineIndex != null &&
+            splitResetJob?.isActive != true
         ) {
-            viewModelScope.launch {
+            splitResetJob = viewModelScope.launch {
                 delay(1500L) // Brief delay to show success feedback
-                resetToReadyForNextSplit(transaction)
+                resetToReadyForNextSplit(presentationStatus)
             }
         }
     }
 
     /**
-     * After a split line payment succeeds, reset the transaction back to READY_TO_PAY
-     * so the user can continue paying the remaining split lines.
-     * Updates the remaining amount and resets UI state.
+     * After a split line payment succeeds, stop observing the completed child transaction
+     * (preserving its final status in [TransactionRepository]) and reset UI state back to
+     * READY_TO_PAY so the cashier can charge the remaining split lines.
      */
-    private fun resetToReadyForNextSplit(transaction: Transaction) {
-        val stateValue = _state.value
-        val updatedLines = stateValue.splitLines.toMutableList()
-        val activeIndex = stateValue.activeSplitLineIndex
+    private fun resetToReadyForNextSplit(presentationStatus: TransactionStatus) {
+        observeTransactionJob?.cancel()
+        observeTransactionJob = null
+        pollingJob?.cancel()
+        pollingJob = null
+        splitResetJob = null
 
-        if (activeIndex != null && activeIndex in updatedLines.indices && !updatedLines[activeIndex].isPaid) {
-            updatedLines[activeIndex] = updatedLines[activeIndex].copy(isPaid = true)
-        }
-
-        val remaining = updatedLines
-            .filterNot { it.isPaid }
-            .mapNotNull { it.amountInput.toBigDecimalOrNull() }
-            .fold(BigDecimal.ZERO) { acc, value -> acc + value }
-
-        if (remaining <= BigDecimal.ZERO) {
-            // All split lines have been paid. Keep split page visible with all lines marked as paid.
-            transactionRepository.updateTransaction(transaction.transactionRequestId) { txn ->
-                txn.copy(
-                    status = transaction.status,
-                    progressStatus = "READY_TO_PAY",
-                    progressMessage = "All split orders have been paid",
-                    errorMessage = null,
-                    errorCode = null
-                )
-            }
-
-            _state.update {
-                it.copy(
-                    splitLines = updatedLines,
-                    status = transaction.status,
-                    progressStatus = "READY_TO_PAY",
-                    progressMessage = "All split orders have been paid",
-                    activeSplitLineIndex = null,
-                    isStartingPayment = false,
-                    canNavigateBack = true,
-                    canRetry = false,
-                    showViewDetailsButton = true,
-                    errorMessage = ""
-                )
-            }
-            return
-        }
-
-        // Reset the transaction progress back to READY_TO_PAY
-        transactionRepository.updateTransaction(transaction.transactionRequestId) { txn ->
-            txn.copy(
-                status = TransactionStatus.PROCESSING,
-                progressStatus = "READY_TO_PAY",
-                progressMessage = "Ready for next split payment",
-                errorMessage = null,
-                errorCode = null
-            )
-        }
-
-        _state.update {
-            it.copy(
-                splitLines = updatedLines,
-                status = TransactionStatus.PROCESSING,
-                progressStatus = "READY_TO_PAY",
-                progressMessage = "Ready for next split payment",
-                isStartingPayment = false,
-                activeSplitLineIndex = null,
-                canNavigateBack = true,
-                canRetry = false,
-                showViewDetailsButton = false,
-                errorMessage = ""
-            )
+        _state.update { current ->
+            SplitPaymentLogic.completeActiveSplitLine(current, presentationStatus)
         }
     }
     
@@ -599,29 +550,135 @@ class TransactionProgressViewModel(
     }
 
     /**
-     * Start payment for a specific split line by temporarily overriding selectedPaymentOption
-     * and splitAmountInput, then delegating to startSelectedPayment.
+     * Start payment for a specific split line directly using that line's payment option and amount.
+     * Reuses the initial un-dispatched READY_TO_PAY draft transaction for the first attempt, and
+     * creates a fresh child transaction under the same referenceOrderId for subsequent split lines.
      */
     private fun startSplitLinePayment(index: Int) {
         val stateValue = _state.value
-        val lines = stateValue.splitLines
-        if (index !in lines.indices) return
-        val line = lines[index]
+        if (!stateValue.isSplitMode || !stateValue.isReadyForPaymentSelection() || stateValue.isStartingPayment) {
+            return
+        }
+        val line = stateValue.splitLines.getOrNull(index) ?: return
         if (line.isPaid) return
-        // Temporarily set the selected option and split amount from the specific line
+
+        val validation = SplitPaymentLogic.validateSplitLinePayment(stateValue, index)
+        if (validation is SplitPaymentLogic.ValidationResult.Invalid) {
+            _state.update {
+                it.copy(
+                    message = Message(
+                        type = MessageType.WARNING,
+                        title = validation.title,
+                        content = validation.content,
+                        actions = listOf(MessageAction.DISMISS),
+                    )
+                )
+            }
+            return
+        }
+        val splitAmount = (validation as SplitPaymentLogic.ValidationResult.Valid).amount
+
+        val baseOrderTxn = initialOrderTransaction ?: currentTransaction ?: return
+        val targetSn = DependencyProvider.checkoutTerminalSn()
+        val paymentService = basePaymentService.forTerminal(targetSn)
+        val effectiveSafMode = stateValue.effectiveSafMode()
+        val selectedOption = line.paymentOption
+        val resolvedSafMode = if (selectedOption.transactionType == PaymentOption.TransactionType.SALE) {
+            effectiveSafMode
+        } else {
+            null
+        }
+
+        val canReuseInitialDraft = !stateValue.hasPaidSplitLine() &&
+            baseOrderTxn.transactionRequestId !in dispatchedRequestIds &&
+            baseOrderTxn.status == TransactionStatus.PENDING &&
+            baseOrderTxn.progressStatus.equals("READY_TO_PAY", ignoreCase = true) &&
+            baseOrderTxn.transactionId == null
+
+        val transactionForRequest = if (canReuseInitialDraft) {
+            baseOrderTxn.copy(
+                terminalSn = targetSn,
+                safMode = resolvedSafMode,
+            )
+        } else {
+            val splitRequestId = generateRetryTransactionRequestId()
+            val splitTransaction = baseOrderTxn.copy(
+                terminalSn = targetSn,
+                transactionRequestId = splitRequestId,
+                status = TransactionStatus.PENDING,
+                timestamp = System.currentTimeMillis(),
+                transactionId = null,
+                authCode = null,
+                errorCode = null,
+                errorMessage = null,
+                tipAmount = null,
+                taxAmount = null,
+                serviceFee = null,
+                surchargeAmount = null,
+                cashbackAmount = null,
+                safMode = resolvedSafMode,
+                progressStatus = "READY_TO_PAY",
+                progressMessage = "Preparing split payment",
+                headlessProgressEvent = null,
+                completeTime = null,
+                cardInfo = null,
+                receiptJson = null,
+                offlineApproved = false,
+                safStatus = null,
+                safDetail = null,
+            )
+            if (!transactionRepository.addTransaction(splitTransaction)) {
+                _state.update {
+                    it.copy(
+                        message = Message(
+                            type = MessageType.ERROR,
+                            title = "Split Payment Error",
+                            content = "Failed to create split transaction ID. Please try again.",
+                            actions = listOf(MessageAction.DISMISS),
+                        )
+                    )
+                }
+                return
+            }
+            splitTransaction
+        }
+
+        dispatchedRequestIds.add(transactionForRequest.transactionRequestId)
+        currentTransaction = transactionForRequest
         _state.update {
             it.copy(
-                selectedPaymentOption = line.paymentOption,
-                splitAmountInput = line.amountInput,
-                activeSplitLineIndex = index
+                activeSplitLineIndex = index,
+                isStartingPayment = true,
             )
         }
-        startSelectedPayment()
+        if (_state.value.transactionId != transactionForRequest.transactionRequestId) {
+            observeTransaction(transactionForRequest.transactionRequestId)
+        }
+
+        dispatchPaymentRequest(
+            transactionForRequest = transactionForRequest,
+            paymentService = paymentService,
+            targetSn = targetSn,
+            selected = selectedOption,
+            requestedAmount = splitAmount,
+            isSplitPayment = true,
+            effectiveSafMode = effectiveSafMode,
+            memberAttach = stateValue.memberInput.takeIf { it.isNotBlank() },
+        )
     }
 
+    /**
+     * Start a single non-split payment from READY_TO_PAY.
+     * Ignored when split mode is active; split lines must be charged individually.
+     */
     private fun startSelectedPayment() {
+        val stateValue = _state.value
+        if (stateValue.isSplitMode) {
+            Log.w(TAG, "startSelectedPayment ignored in split mode; use StartSplitLinePayment")
+            return
+        }
         val transaction = currentTransaction ?: return
-        if (!transaction.progressStatus.equals("READY_TO_PAY", ignoreCase = true)) {
+        if (!transaction.progressStatus.equals("READY_TO_PAY", ignoreCase = true) || stateValue.isStartingPayment) {
             return
         }
 
@@ -630,31 +687,7 @@ class TransactionProgressViewModel(
         val paymentService = basePaymentService.forTerminal(targetSn)
         currentTransaction = transaction.copy(terminalSn = targetSn)
 
-        val selected = _state.value.selectedPaymentOption
-        val stateValue = _state.value
-        val splitAmount = if (stateValue.isSplitMode) {
-            stateValue.splitAmountInput.toBigDecimalOrNull()
-        } else {
-            null
-        }
-
-        if (stateValue.isSplitMode) {
-            val maxAllowed = stateValue.splitRemaining()
-            if (splitAmount == null || splitAmount <= BigDecimal.ZERO || splitAmount > maxAllowed) {
-                _state.update {
-                    it.copy(
-                        message = Message(
-                            type = MessageType.WARNING,
-                            title = "Invalid Split Amount",
-                            content = "Enter a valid amount between 0 and $maxAllowed.",
-                            actions = listOf(MessageAction.DISMISS)
-                        )
-                    )
-                }
-                return
-            }
-        }
-
+        val selected = stateValue.selectedPaymentOption
         val extrasTotal = (transaction.tipAmount ?: BigDecimal.ZERO)
             .add(transaction.taxAmount ?: BigDecimal.ZERO)
             .add(transaction.serviceFee ?: BigDecimal.ZERO)
@@ -665,7 +698,7 @@ class TransactionProgressViewModel(
             ?.takeIf { it > BigDecimal.ZERO }
             ?: transaction.amount
 
-        val requestedAmount = splitAmount ?: when (selected.transactionType) {
+        val requestedAmount = when (selected.transactionType) {
             // Keep checkout parity with MainScreen flows:
             // - SALE/FORCED_AUTH must send goods(subtotal) as base amount; extras are passed separately.
             //   Derive from total-extras when available to avoid subtotal/total mix-ups.
@@ -675,48 +708,36 @@ class TransactionProgressViewModel(
             PaymentOption.TransactionType.AUTH -> transaction.totalAmount ?: transaction.amount
         }
         val effectiveSafMode = stateValue.effectiveSafMode()
-        var transactionForRequest = transaction.copy(
+        val transactionForRequest = transaction.copy(
             terminalSn = targetSn,
             safMode = if (selected.transactionType == PaymentOption.TransactionType.SALE) effectiveSafMode else null
         )
-        if (stateValue.isSplitMode) {
-            val splitRequestId = generateRetryTransactionRequestId()
-            val splitTransaction = transaction.copy(
-                terminalSn = targetSn,
-                transactionRequestId = splitRequestId,
-                status = TransactionStatus.PENDING,
-                timestamp = System.currentTimeMillis(),
-                transactionId = null,
-                authCode = null,
-                errorCode = null,
-                errorMessage = null,
-                safMode = if (selected.transactionType == PaymentOption.TransactionType.SALE) effectiveSafMode else null,
-                progressStatus = "READY_TO_PAY",
-                progressMessage = "Preparing split payment",
-                headlessProgressEvent = null,
-                completeTime = null,
-                cardInfo = null
-            )
-            if (!transactionRepository.addTransaction(splitTransaction)) {
-                _state.update {
-                    it.copy(
-                        message = Message(
-                            type = MessageType.ERROR,
-                            title = "Split Payment Error",
-                            content = "Failed to create split transaction ID. Please try again.",
-                            actions = listOf(MessageAction.DISMISS)
-                        )
-                    )
-                }
-                return
-            }
-            transactionForRequest = splitTransaction
-            currentTransaction = splitTransaction
-            observeTransaction(splitRequestId)
-        }
 
+        dispatchedRequestIds.add(transactionForRequest.transactionRequestId)
         _state.update { it.copy(isStartingPayment = true) }
 
+        dispatchPaymentRequest(
+            transactionForRequest = transactionForRequest,
+            paymentService = paymentService,
+            targetSn = targetSn,
+            selected = selected,
+            requestedAmount = requestedAmount,
+            isSplitPayment = false,
+            effectiveSafMode = effectiveSafMode,
+            memberAttach = stateValue.memberInput.takeIf { it.isNotBlank() },
+        )
+    }
+
+    private fun dispatchPaymentRequest(
+        transactionForRequest: Transaction,
+        paymentService: PaymentService,
+        targetSn: String?,
+        selected: PaymentOption,
+        requestedAmount: BigDecimal,
+        isSplitPayment: Boolean,
+        effectiveSafMode: SafModeOption,
+        memberAttach: String?,
+    ) {
         transactionRepository.updateTransaction(transactionForRequest.transactionRequestId) { txn ->
             txn.copy(
                 terminalSn = targetSn,
@@ -730,20 +751,20 @@ class TransactionProgressViewModel(
                 subPaymentMethodId = selected.subPaymentMethodId,
                 cardNetworkType = selected.cardNetworkType,
                 amount = requestedAmount,
-                totalAmount = if (stateValue.isSplitMode) {
+                totalAmount = if (isSplitPayment) {
                     requestedAmount
                 } else {
                     txn.totalAmount ?: requestedAmount
                 },
-                tipAmount = if (stateValue.isSplitMode) null else txn.tipAmount,
-                taxAmount = if (stateValue.isSplitMode) null else txn.taxAmount,
-                serviceFee = if (stateValue.isSplitMode) null else txn.serviceFee,
-                surchargeAmount = if (stateValue.isSplitMode) null else txn.surchargeAmount,
-                cashbackAmount = if (stateValue.isSplitMode) null else txn.cashbackAmount,
-                attach = stateValue.memberInput.takeIf { it.isNotBlank() } ?: txn.attach,
+                tipAmount = if (isSplitPayment) null else txn.tipAmount,
+                taxAmount = if (isSplitPayment) null else txn.taxAmount,
+                serviceFee = if (isSplitPayment) null else txn.serviceFee,
+                surchargeAmount = if (isSplitPayment) null else txn.surchargeAmount,
+                cashbackAmount = if (isSplitPayment) null else txn.cashbackAmount,
+                attach = memberAttach ?: txn.attach,
                 safMode = if (selected.transactionType == PaymentOption.TransactionType.SALE) effectiveSafMode else null,
                 progressStatus = "INITIATING_PAYMENT",
-                progressMessage = if (stateValue.isSplitMode) {
+                progressMessage = if (isSplitPayment) {
                     "Initiating split payment..."
                 } else {
                     "Initiating payment..."
@@ -769,12 +790,12 @@ class TransactionProgressViewModel(
                         paymentMethodId = selected.paymentMethodId,
                         subPaymentMethodId = selected.subPaymentMethodId,
                         cardNetworkType = selected.cardNetworkType,
-                        tipAmount = if (stateValue.isSplitMode) null else transactionForRequest.tipAmount,
-                        taxAmount = if (stateValue.isSplitMode) null else transactionForRequest.taxAmount,
-                        serviceFee = if (stateValue.isSplitMode) null else transactionForRequest.serviceFee,
-                        surchargeAmount = if (stateValue.isSplitMode) null else transactionForRequest.surchargeAmount,
-                        cashbackAmount = if (stateValue.isSplitMode) null else transactionForRequest.cashbackAmount,
-                        attach = stateValue.memberInput.takeIf { it.isNotBlank() } ?: transactionForRequest.attach,
+                        tipAmount = if (isSplitPayment) null else transactionForRequest.tipAmount,
+                        taxAmount = if (isSplitPayment) null else transactionForRequest.taxAmount,
+                        serviceFee = if (isSplitPayment) null else transactionForRequest.serviceFee,
+                        surchargeAmount = if (isSplitPayment) null else transactionForRequest.surchargeAmount,
+                        cashbackAmount = if (isSplitPayment) null else transactionForRequest.cashbackAmount,
+                        attach = memberAttach ?: transactionForRequest.attach,
                         staffInfo = StaffInfoPreferences.buildSdkStaffInfo(DependencyProvider.requireContext()),
                         tipConfig = tipConfig,
                         callback = callback,
@@ -793,7 +814,7 @@ class TransactionProgressViewModel(
                         amount = requestedAmount,
                         currency = transactionForRequest.currency,
                         description = "Auth - ${_state.value.orderItems.size} items",
-                        attach = stateValue.memberInput.takeIf { it.isNotBlank() } ?: transactionForRequest.attach,
+                        attach = memberAttach ?: transactionForRequest.attach,
                         staffInfo = StaffInfoPreferences.buildSdkStaffInfo(DependencyProvider.requireContext()),
                         callback = callback,
                         signatureConfig = resolveSignatureForSaleOrAuth()
@@ -807,16 +828,16 @@ class TransactionProgressViewModel(
                         amount = requestedAmount,
                         currency = transactionForRequest.currency,
                         description = "Forced Auth - ${_state.value.orderItems.size} items",
-                        tipAmount = if (stateValue.isSplitMode) null else transactionForRequest.tipAmount,
-                        taxAmount = if (stateValue.isSplitMode) null else transactionForRequest.taxAmount,
-                        attach = stateValue.memberInput.takeIf { it.isNotBlank() } ?: transactionForRequest.attach,
+                        tipAmount = if (isSplitPayment) null else transactionForRequest.tipAmount,
+                        taxAmount = if (isSplitPayment) null else transactionForRequest.taxAmount,
+                        attach = memberAttach ?: transactionForRequest.attach,
                         staffInfo = StaffInfoPreferences.buildSdkStaffInfo(DependencyProvider.requireContext()),
                         callback = callback
                     )
                 }
             }
         } catch (e: Exception) {
-            Log.e(TAG, "Failed to start selected payment", e)
+            Log.e(TAG, "Failed to start payment", e)
             _state.update {
                 it.copy(
                     isStartingPayment = false,
@@ -923,6 +944,7 @@ class TransactionProgressViewModel(
         }
 
         // Switch current screen observation to the new request ID immediately.
+        dispatchedRequestIds.add(retryTransactionRequestId)
         currentTransaction = retryTransaction
         observeTransaction(retryTransactionRequestId)
 
@@ -1654,9 +1676,20 @@ class TransactionProgressViewModel(
     }
     
     /**
-     * Navigate back to main screen
+     * Navigate back to split selection if a split line failed, or back to main screen otherwise.
      */
     private fun navigateBack() {
+        val current = _state.value
+        if (current.isSplitMode && !current.isReadyForPaymentSelection() && current.isFailed()) {
+            splitResetJob?.cancel()
+            splitResetJob = null
+            observeTransactionJob?.cancel()
+            observeTransactionJob = null
+            pollingJob?.cancel()
+            pollingJob = null
+            _state.update { SplitPaymentLogic.returnToSplitSelectionAfterFailure(it) }
+            return
+        }
         _state.update {
             it.copy(navigationEvent = TransactionProgressNavigationEvent.ToMain)
         }
@@ -1883,6 +1916,8 @@ class TransactionProgressViewModel(
      */
     override fun onCleared() {
         super.onCleared()
+        splitResetJob?.cancel()
+        splitResetJob = null
         observeTransactionJob?.cancel()
         observeTransactionJob = null
         pollingJob?.cancel()

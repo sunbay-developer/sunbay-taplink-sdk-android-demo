@@ -36,7 +36,6 @@ fun TransactionProgressTableScreen(
     onSelectPaymentOption: (PaymentOption) -> Unit,
     onStartPayment: () -> Unit,
     onToggleSplit: () -> Unit,
-    onSplitAmountChange: (String) -> Unit,
     onSplitCountChange: (Int) -> Unit,
     onSplitLinePaymentOptionChange: (Int, PaymentOption) -> Unit,
     onSplitLineAmountChange: (Int, String) -> Unit,
@@ -79,7 +78,8 @@ fun TransactionProgressTableScreen(
                 }
                 if (showTipSelectionButton &&
                     state.isReadyForPaymentSelection() &&
-                    state.transaction?.tipAmount == null
+                    !state.hasPaidSplitLine() &&
+                    (state.orderTransaction ?: state.transaction)?.tipAmount == null
                 ) {
                     OutlinedButton(
                         onClick = onTipSelection,
@@ -108,7 +108,6 @@ fun TransactionProgressTableScreen(
             onSelectSafMode = onSelectSafMode,
             onStartPayment = onStartPayment,
             onToggleSplit = onToggleSplit,
-            onSplitAmountChange = onSplitAmountChange,
             onSplitCountChange = onSplitCountChange,
             onSplitLinePaymentOptionChange = onSplitLinePaymentOptionChange,
             onSplitLineAmountChange = onSplitLineAmountChange,

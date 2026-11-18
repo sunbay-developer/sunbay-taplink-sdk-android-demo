@@ -67,15 +67,17 @@ data class OrderGroup(
                 // and there is no successful transaction after (newer than) the last failure.
                 val sorted = transactions.sortedByDescending { it.timestamp }
                 val latestFailedIndex = sorted.indexOfFirst { it.status == TransactionStatus.FAILED }
-                val latestSuccessIndex = sorted.indexOfFirst { it.status == TransactionStatus.SUCCESS }
+                val latestSettledIndex = sorted.indexOfFirst { it.isSettledOrAccepted() }
 
                 when {
-                    // No failures at all, but has success
-                    latestFailedIndex == -1 && latestSuccessIndex != -1 -> TransactionStatus.SUCCESS
-                    // Has failure, and the latest success is newer than the latest failure → SUCCESS
-                    latestFailedIndex != -1 && latestSuccessIndex != -1 && latestSuccessIndex < latestFailedIndex -> TransactionStatus.SUCCESS
-                    // Has failure, and no success is newer than the latest failure → FAILED
-                    latestFailedIndex != -1 && (latestSuccessIndex == -1 || latestSuccessIndex > latestFailedIndex) -> TransactionStatus.FAILED
+                    // No failures at all, but has settled/accepted transaction
+                    latestFailedIndex == -1 && latestSettledIndex != -1 -> sorted[latestSettledIndex].status
+                    // Has failure, and the latest settled/accepted is newer than the latest failure
+                    latestFailedIndex != -1 && latestSettledIndex != -1 && latestSettledIndex < latestFailedIndex ->
+                        sorted[latestSettledIndex].status
+                    // Has failure, and no settled/accepted is newer than the latest failure → FAILED
+                    latestFailedIndex != -1 && (latestSettledIndex == -1 || latestSettledIndex > latestFailedIndex) ->
+                        TransactionStatus.FAILED
                     // Fallback
                     else -> sorted.firstOrNull()?.status ?: TransactionStatus.PENDING
                 }
@@ -145,52 +147,79 @@ fun groupTransactionsByOrder(transactions: List<Transaction>): List<OrderGroup> 
         // Sort transactions by timestamp descending (newest first)
         val sortedTransactions = orderTransactions.sortedByDescending { it.timestamp }
         
-        // Find primary transaction: use the last (most recent) successful transaction
-        // If first transaction is failed, the order is failed
-        val primaryTransaction = sortedTransactions.firstOrNull { it.isSuccess() } 
+        // Find primary transaction: use the most recent settled/accepted transaction
+        // If all failed, fall back to the most recent transaction
+        val primaryTransaction = sortedTransactions.firstOrNull { it.isSettledOrAccepted() }
             ?: sortedTransactions.first()
         
         // Determine order amount display logic:
-        // 1. If has POST_AUTH (success) -> show POST_AUTH amount
-        // 2. Else if has AUTH -> show AUTH amount (+ INCREMENT_AUTH if any)
-        // 3. Else if has SALE -> show SALE amount
-        // 4. Other types don't affect order amount
+        // 1. If has POST_AUTH -> show POST_AUTH amount (+ any uncaptured/split payments)
+        // 2. Else if has AUTH -> show AUTH amount (+ INCREMENT_AUTH + any split SALE/FORCED_AUTH)
+        // 3. Else if has SALE/FORCED_AUTH -> sum all settled split payments
+        // 4. Other types fall back to primary transaction
         
-        val postAuthTx = sortedTransactions.find { 
-            it.type == TransactionType.POST_AUTH && it.isSuccess() 
+        val postAuthTxs = sortedTransactions.filter {
+            it.type == TransactionType.POST_AUTH && it.isSettledOrAccepted()
         }
-        val authTx = sortedTransactions.find { 
-            it.type == TransactionType.AUTH && it.isSuccess() 
+        val authTxs = sortedTransactions.filter {
+            it.type == TransactionType.AUTH && it.isSettledOrAccepted()
         }
-        val saleTx = sortedTransactions.find { 
-            it.type == TransactionType.SALE && it.isSuccess() 
+        val saleTxs = sortedTransactions.filter {
+            it.type == TransactionType.SALE && it.isSettledOrAccepted()
         }
+        val forcedAuthTxs = sortedTransactions.filter {
+            it.type == TransactionType.FORCED_AUTH && it.isSettledOrAccepted()
+        }
+        val incrementAuthSum = sortedTransactions
+            .filter { it.type == TransactionType.INCREMENT_AUTH && it.isSettledOrAccepted() }
+            .sumOf { it.getDisplayAmount() }
+        val splitPaymentsTotal = saleTxs.sumOf { it.getDisplayAmount() }
+            .add(forcedAuthTxs.sumOf { it.getDisplayAmount() })
         
         val (adjustedPrimaryTransaction, totalAmount) = when {
             // Priority 1: POST_AUTH
-            postAuthTx != null -> {
-                postAuthTx to postAuthTx.getDisplayAmount()
+            postAuthTxs.isNotEmpty() -> {
+                val capturedReqIds = postAuthTxs.mapNotNull { it.originalTransactionRequestId }.toSet()
+                val capturedTxIds = postAuthTxs.mapNotNull { it.originalTransactionId }.toSet()
+                val uncapturedAuths = if (
+                    capturedReqIds.isEmpty() &&
+                    capturedTxIds.isEmpty() &&
+                    postAuthTxs.size == 1 &&
+                    authTxs.size == 1
+                ) {
+                    emptyList()
+                } else {
+                    authTxs.filter {
+                        it.transactionRequestId !in capturedReqIds &&
+                            (it.transactionId == null || it.transactionId !in capturedTxIds)
+                    }
+                }
+                val postAuthTotal = postAuthTxs.sumOf { it.getDisplayAmount() }
+                    .add(uncapturedAuths.sumOf { it.getDisplayAmount() })
+                    .add(splitPaymentsTotal)
+                postAuthTxs.first() to postAuthTotal
             }
-            // Priority 2: AUTH (with INCREMENT_AUTH cumulative)
-            authTx != null -> {
-                val incrementAuthSum = sortedTransactions
-                    .filter { it.type == TransactionType.INCREMENT_AUTH && it.isSuccess() }
-                    .sumOf { it.getDisplayAmount() }
-                
-                if (incrementAuthSum > BigDecimal.ZERO) {
-                    val adjustedAuth = authTx.copy(
-                        totalAmount = (authTx.totalAmount ?: authTx.amount).add(incrementAuthSum)
+            // Priority 2: AUTH (with INCREMENT_AUTH cumulative and any split payments)
+            authTxs.isNotEmpty() -> {
+                val authTotal = authTxs.sumOf { it.getDisplayAmount() }
+                    .add(incrementAuthSum)
+                    .add(splitPaymentsTotal)
+                if (authTxs.size == 1 && splitPaymentsTotal == BigDecimal.ZERO && incrementAuthSum > BigDecimal.ZERO) {
+                    val primaryAuth = authTxs.first()
+                    val adjustedAuth = primaryAuth.copy(
+                        totalAmount = (primaryAuth.totalAmount ?: primaryAuth.amount).add(incrementAuthSum)
                     )
                     adjustedAuth to adjustedAuth.getDisplayAmount()
                 } else {
-                    authTx to authTx.getDisplayAmount()
+                    authTxs.first() to authTotal
                 }
             }
-            // Priority 3: SALE
-            saleTx != null -> {
-                saleTx to saleTx.getDisplayAmount()
+            // Priority 3: SALE / FORCED_AUTH (supports single or multiple split payments)
+            saleTxs.isNotEmpty() || forcedAuthTxs.isNotEmpty() -> {
+                val primary = saleTxs.firstOrNull() ?: forcedAuthTxs.first()
+                primary to splitPaymentsTotal
             }
-            // Fallback: use primary transaction (latest successful)
+            // Fallback: use primary transaction (latest settled/accepted or most recent)
             else -> {
                 primaryTransaction to primaryTransaction.getDisplayAmount()
             }
@@ -209,3 +238,6 @@ fun groupTransactionsByOrder(transactions: List<Transaction>): List<OrderGroup> 
         )
     }.sortedByDescending { it.latestTimestamp }
 }
+
+private fun Transaction.isSettledOrAccepted(): Boolean =
+    isSuccess() || status == TransactionStatus.LOCALLY_ACCEPTED
