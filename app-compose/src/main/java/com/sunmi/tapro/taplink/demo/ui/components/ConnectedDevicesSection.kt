@@ -1,6 +1,7 @@
 package com.sunmi.tapro.taplink.demo.ui.components
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -30,7 +31,10 @@ import com.sunmi.tapro.taplink.demo.ui.theme.brandSurface
 import java.util.Locale
 
 @Composable
-fun ConnectedDevicesSection() {
+fun ConnectedDevicesSection(
+    selectedSn: String? = null,
+    onSelectTerminal: ((String) -> Unit)? = null
+) {
     val state = observeTerminals(pollAvailability = true)
     val directory = DependencyProvider.terminalDirectory
     val connectionManager = DependencyProvider.connectionManager
@@ -40,7 +44,9 @@ fun ConnectedDevicesSection() {
         onRefresh = { directory.refresh(manual = true) },
         onDisconnect = directory::disconnect,
         onDisconnectAll = connectionManager::disconnect,
-        unlistedEndpoint = state.unlistedLanEndpoint(connection)
+        unlistedEndpoint = state.unlistedLanEndpoint(connection),
+        selectedSn = selectedSn,
+        onSelectTerminal = onSelectTerminal
     )
 }
 
@@ -51,7 +57,9 @@ internal fun ConnectedDevicesContent(
     onRefresh: () -> Unit,
     onDisconnect: (String) -> Unit,
     onDisconnectAll: () -> Unit,
-    unlistedEndpoint: LanEndpoint? = null
+    unlistedEndpoint: LanEndpoint? = null,
+    selectedSn: String? = null,
+    onSelectTerminal: ((String) -> Unit)? = null
 ) {
     val colors = MaterialTheme.colorScheme
     var menuExpanded by remember { mutableStateOf(false) }
@@ -116,7 +124,15 @@ internal fun ConnectedDevicesContent(
             state.terminals.forEachIndexed { index, terminal ->
                 key(terminal.terminalSn) {
                     if (index > 0) HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = colors.outlineVariant)
-                    ConnectedDeviceRow(terminal, onDisconnect = { onDisconnect(terminal.terminalSn) })
+                    val isSelected = selectedSn != null && selectedSn == terminal.terminalSn && state.terminals.size > 1
+                    ConnectedDeviceRow(
+                        terminal = terminal,
+                        isSelected = isSelected,
+                        onSelect = if (onSelectTerminal != null && state.terminals.size > 1) {
+                            { onSelectTerminal(terminal.terminalSn) }
+                        } else null,
+                        onDisconnect = { onDisconnect(terminal.terminalSn) }
+                    )
                 }
             }
             unlistedEndpoint?.let { endpoint ->
@@ -147,34 +163,52 @@ internal fun ConnectedDevicesContent(
 }
 
 @Composable
-private fun ConnectedDeviceRow(terminal: DemoTerminal, onDisconnect: () -> Unit) {
-    BoxWithConstraints(Modifier.fillMaxWidth().padding(16.dp)) {
-        val wide = maxWidth / LocalDensity.current.fontScale >= 560.dp
-        if (wide) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(24.dp)) {
-                DeviceIdentity(terminal, Modifier.weight(1f))
-                DeviceStatus(terminal, Modifier.weight(1f))
-                DisconnectDeviceButton(terminal.terminalSn, onDisconnect)
-            }
-        } else {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    DeviceIdentity(terminal, Modifier.weight(1f))
+private fun ConnectedDeviceRow(
+    terminal: DemoTerminal,
+    isSelected: Boolean = false,
+    onSelect: (() -> Unit)? = null,
+    onDisconnect: () -> Unit
+) {
+    val colors = MaterialTheme.colorScheme
+    Surface(
+        color = if (isSelected) colors.brandSurface else Color.Transparent,
+        modifier = Modifier
+            .fillMaxWidth()
+            .then(if (onSelect != null) Modifier.clickable(onClick = onSelect) else Modifier)
+    ) {
+        BoxWithConstraints(Modifier.fillMaxWidth().padding(16.dp)) {
+            val wide = maxWidth / LocalDensity.current.fontScale >= 560.dp
+            if (wide) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+                    DeviceIdentity(terminal, isSelected = isSelected, modifier = Modifier.weight(1f))
+                    DeviceStatus(terminal, Modifier.weight(1f))
                     DisconnectDeviceButton(terminal.terminalSn, onDisconnect)
                 }
-                DeviceStatus(terminal)
+            } else {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        DeviceIdentity(terminal, isSelected = isSelected, modifier = Modifier.weight(1f))
+                        DisconnectDeviceButton(terminal.terminalSn, onDisconnect)
+                    }
+                    DeviceStatus(terminal)
+                }
             }
         }
     }
 }
 
 @Composable
-private fun DeviceIdentity(terminal: DemoTerminal, modifier: Modifier = Modifier) {
+private fun DeviceIdentity(
+    terminal: DemoTerminal,
+    isSelected: Boolean = false,
+    modifier: Modifier = Modifier
+) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(
             terminal.terminalSn,
             style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
-            fontWeight = FontWeight.SemiBold
+            fontWeight = FontWeight.SemiBold,
+            color = if (isSelected) MaterialTheme.colorScheme.brandEmphasis else MaterialTheme.colorScheme.onSurface
         )
         Text(
             (terminal.modes.distinct().map { mode ->

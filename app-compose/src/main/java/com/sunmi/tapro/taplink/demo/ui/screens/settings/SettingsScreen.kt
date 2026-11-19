@@ -13,9 +13,9 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Calculate
 import androidx.compose.material.icons.filled.CloudUpload
+import androidx.compose.material.icons.filled.Devices
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Percent
-import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material3.*
@@ -220,7 +220,7 @@ fun SettingsScreen(
 
 private fun getSectionName(section: SettingsSection): String = when (section) {
     SettingsSection.CONNECTION -> "Connection"
-    SettingsSection.PROFILE -> "Terminal Profile"
+    SettingsSection.PROFILE -> "Terminals & Profile"
     SettingsSection.TIP -> "Tip"
     SettingsSection.TAX -> "Tax"
     SettingsSection.SURCHARGE -> "Surcharge"
@@ -231,7 +231,7 @@ private fun getSectionName(section: SettingsSection): String = when (section) {
 
 private fun getSectionIcon(section: SettingsSection): ImageVector = when (section) {
     SettingsSection.CONNECTION -> Icons.Default.Wifi
-    SettingsSection.PROFILE -> Icons.Default.Person
+    SettingsSection.PROFILE -> Icons.Default.Devices
     SettingsSection.TIP -> Icons.Default.Add
     SettingsSection.TAX -> Icons.Default.Calculate
     SettingsSection.SURCHARGE -> Icons.Default.Percent

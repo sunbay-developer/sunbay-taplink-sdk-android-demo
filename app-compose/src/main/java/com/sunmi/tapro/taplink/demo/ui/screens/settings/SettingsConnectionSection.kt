@@ -93,7 +93,7 @@ import com.sunmi.tapro.taplink.demo.model.LanEndpoint
 import com.sunmi.tapro.taplink.demo.repository.TerminalDirectoryState
 import com.sunmi.tapro.taplink.demo.repository.lanStatus
 import com.sunmi.tapro.taplink.demo.service.ConnectionState
-import com.sunmi.tapro.taplink.demo.ui.components.ConnectedDevicesSection
+import com.sunmi.tapro.taplink.demo.ui.components.observeTerminals
 import com.sunmi.tapro.taplink.demo.ui.theme.brandEmphasis
 import com.sunmi.tapro.taplink.demo.ui.theme.brandSurface
 import com.sunmi.tapro.taplink.demo.ui.utils.rememberDebouncedClick
@@ -240,8 +240,6 @@ internal fun ConnectionSectionContent(
                 )
             }
         }
-
-        ConnectedDevicesSection()
 
         AdvancedSdkSettingsCard(
             state = state,
@@ -836,8 +834,7 @@ fun CableConfiguration(
 
 @Composable
 private fun LanAddressList(state: SettingsState, onIntent: (SettingsIntent) -> Unit) {
-    // ConnectedDevicesSection polls the same directory while this screen is visible.
-    val directory by DependencyProvider.terminalDirectory.state.collectAsStateWithLifecycle()
+    val directory = observeTerminals(pollAvailability = true)
     val connection by DependencyProvider.connectionManager.connectionState.collectAsStateWithLifecycle()
     LanAddressListContent(state, directory, connection, onIntent)
 }
@@ -851,9 +848,13 @@ internal fun LanAddressListContent(
     onIntent: (SettingsIntent) -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
-    val warningColor = if (colors.surface.luminance() > 0.5f) Color(0xFF805008) else Color(0xFFEFC078)
     val rows = state.lanEndpoints()
-    val tabularTextStyle = MaterialTheme.typography.bodyLarge.copy(fontFeatureSettings = "tnum")
+    val connectedCount = rows.count { directory.lanStatus(it, connection).hasConnection }
+    val summaryLabel = when {
+        rows.size == 1 -> "Terminal address"
+        connectedCount > 0 -> "Terminals ($connectedCount/${rows.size} connected)"
+        else -> "Terminals (${rows.size})"
+    }
 
     fun update(index: Int, endpoint: LanEndpoint) {
         if (index == 0) {
@@ -878,28 +879,250 @@ internal fun LanAddressListContent(
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(
-            text = "Connect terminals on the same local network.",
-            style = MaterialTheme.typography.bodySmall,
-            color = colors.onSurfaceVariant
-        )
-        rows.forEachIndexed { index, endpoint ->
-            val key = endpoint.normalized()
-            val endpointStatus = directory.lanStatus(endpoint, connection)
-            val terminal = endpointStatus.terminal
-            val editable = !endpointStatus.hasConnection && !state.isTesting
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = summaryLabel,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = colors.onSurface
+                )
+                Text(
+                    text = "Connect terminals on the same local network.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.onSurfaceVariant
+                )
+            }
+            TextButton(
+                enabled = !state.isTesting,
+                onClick = rememberDebouncedClick {
+                    onIntent(SettingsIntent.UpdateAdditionalEndpoints(state.additionalEndpoints + LanEndpoint()))
+                }
+            ) {
+                Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(modifier = Modifier.width(4.dp))
+                Text("Add")
+            }
+        }
 
-            if (index > 0) {
-                HorizontalDivider(color = colors.outlineVariant)
+        directory.error?.let { err ->
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(12.dp),
+                color = colors.errorContainer
+            ) {
+                Text(
+                    text = "Status unavailable: $err",
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.onErrorContainer
+                )
+            }
+        }
+
+        rows.forEachIndexed { index, endpoint ->
+            LanEndpointItemCard(
+                index = index,
+                showIndexLabel = rows.size > 1,
+                endpoint = endpoint,
+                state = state,
+                directory = directory,
+                connection = connection,
+                onEndpointChange = { updated -> update(index, updated) },
+                onRemove = if (index > 0) {
+                    {
+                        onIntent(
+                            SettingsIntent.UpdateAdditionalEndpoints(
+                                state.additionalEndpoints.filterIndexed { i, _ -> i != index - 1 }
+                            )
+                        )
+                    }
+                } else null,
+                onConnect = { onIntent(SettingsIntent.ConnectEndpoint(endpoint)) },
+                onDisconnect = { onIntent(SettingsIntent.DisconnectEndpoint(endpoint)) }
+            )
+        }
+
+        if (state.lanBatchStatus.isNotEmpty()) {
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(12.dp),
+                color = colors.surfaceContainerLow
+            ) {
+                Text(
+                    text = state.lanBatchStatus,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun LanEndpointItemCard(
+    index: Int,
+    showIndexLabel: Boolean,
+    endpoint: LanEndpoint,
+    state: SettingsState,
+    directory: TerminalDirectoryState,
+    connection: ConnectionState,
+    onEndpointChange: (LanEndpoint) -> Unit,
+    onRemove: (() -> Unit)?,
+    onConnect: () -> Unit,
+    onDisconnect: () -> Unit
+) {
+    val colors = MaterialTheme.colorScheme
+    val warningColor = if (colors.surface.luminance() > 0.5f) Color(0xFF805008) else Color(0xFFEFC078)
+    val tabularBody = MaterialTheme.typography.bodyLarge.copy(fontFeatureSettings = "tnum")
+    val key = endpoint.normalized()
+    val endpointStatus = directory.lanStatus(endpoint, connection)
+    val terminal = endpointStatus.terminal
+    val isConnecting = state.connectingEndpoint == key
+    val editable = !endpointStatus.hasConnection && !state.isTesting && !isConnecting
+    val canConnect = !state.isTesting && !isConnecting && state.isValidIpAddress(endpoint.ip) && endpoint.isValidPort()
+
+    val (badgeLabel, badgeColor) = when {
+        isConnecting -> "Connecting…" to colors.brandEmphasis
+        directory.error != null -> "Status unavailable" to colors.error
+        terminal != null -> {
+            val availabilityLabel = humanizeEnumLabel(terminal.availability)
+            val color = when (terminal.availability) {
+                "READY" -> colors.tertiary
+                "BUSY", "RECOVERING", "NOT_READY" -> warningColor
+                else -> colors.onSurfaceVariant
+            }
+            availabilityLabel to color
+        }
+        endpointStatus.connectedWithoutDetails -> "Connected" to colors.tertiary
+        else -> "Disconnected" to colors.onSurfaceVariant
+    }
+
+    val containerColor = if (endpointStatus.hasConnection) colors.brandSurface else colors.surfaceContainerLow
+    val borderColor = if (endpointStatus.hasConnection) colors.primary.copy(alpha = 0.35f) else colors.outlineVariant
+
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(14.dp),
+        color = containerColor,
+        border = BorderStroke(1.dp, borderColor)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            // Card header: terminal label + status pill + optional remove action
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                FlowRow(
+                    modifier = Modifier.weight(1f),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    if (showIndexLabel) {
+                        Text(
+                            text = "Terminal ${index + 1}",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            color = colors.onSurface,
+                            modifier = Modifier.align(Alignment.CenterVertically)
+                        )
+                    }
+                    InlineStatusPill(
+                        label = badgeLabel,
+                        accentColor = badgeColor,
+                        modifier = Modifier.align(Alignment.CenterVertically)
+                    )
+                }
+
+                if (onRemove != null) {
+                    IconButton(
+                        enabled = editable,
+                        onClick = rememberDebouncedClick(onClick = onRemove),
+                        modifier = Modifier.size(48.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Close,
+                            contentDescription = "Remove terminal ${index + 1}",
+                            modifier = Modifier.size(18.dp),
+                            tint = if (editable) colors.onSurfaceVariant else colors.onSurfaceVariant.copy(alpha = 0.38f)
+                        )
+                    }
+                }
             }
 
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            // Address display: compact read-only summary when connected; editable inputs otherwise
+            if (endpointStatus.hasConnection) {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(2.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        Text(
+                            text = endpoint.ip,
+                            style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
+                            fontWeight = FontWeight.SemiBold,
+                            color = colors.onSurface
+                        )
+                        Text(
+                            text = ":${endpoint.port}",
+                            style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
+                            color = colors.onSurfaceVariant
+                        )
+                    }
+
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        directory.endpointSerials[key]?.let { sn ->
+                            Text(
+                                text = "SN $sn",
+                                style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                                color = colors.onSurfaceVariant,
+                                modifier = Modifier.align(Alignment.CenterVertically)
+                            )
+                        }
+                        terminal?.let {
+                            Row(
+                                modifier = Modifier.align(Alignment.CenterVertically),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Language,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(14.dp),
+                                    tint = colors.onSurfaceVariant
+                                )
+                                Text(
+                                    text = "Internet ${humanizeEnumLabel(it.networkStatus).lowercase(Locale.ROOT)}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = colors.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                }
+            } else {
                 val ipField: @Composable (Modifier) -> Unit = { modifier ->
                     OutlinedTextField(
                         value = endpoint.ip,
-                        onValueChange = { update(index, endpoint.copy(ip = it.trim())) },
+                        onValueChange = { onEndpointChange(endpoint.copy(ip = it.trim())) },
                         label = { Text("IP address") },
-                        textStyle = tabularTextStyle,
+                        placeholder = { Text("192.168.1.100") },
+                        textStyle = tabularBody,
                         singleLine = true,
                         readOnly = !editable,
                         enabled = !state.isTesting,
@@ -911,9 +1134,9 @@ internal fun LanAddressListContent(
                 val portField: @Composable (Modifier) -> Unit = { modifier ->
                     OutlinedTextField(
                         value = endpoint.port,
-                        onValueChange = { update(index, endpoint.copy(port = it)) },
+                        onValueChange = { onEndpointChange(endpoint.copy(port = it)) },
                         label = { Text("Port") },
-                        textStyle = tabularTextStyle,
+                        textStyle = tabularBody,
                         singleLine = true,
                         readOnly = !editable,
                         enabled = !state.isTesting,
@@ -922,165 +1145,68 @@ internal fun LanAddressListContent(
                         modifier = modifier
                     )
                 }
-                val removeButton: @Composable () -> Unit = {
-                    if (index > 0) {
-                        IconButton(
-                            enabled = editable,
-                            onClick = {
-                                onIntent(
-                                    SettingsIntent.UpdateAdditionalEndpoints(
-                                        state.additionalEndpoints.filterIndexed { i, _ -> i != index - 1 }
-                                    )
-                                )
-                            }
-                        ) {
-                            Icon(
-                                Icons.Default.Close,
-                                contentDescription = "Remove terminal ${index + 1}"
-                            )
-                        }
-                    }
-                }
 
                 BoxWithConstraints(Modifier.fillMaxWidth()) {
-                    if (maxWidth / LocalDensity.current.fontScale < 400.dp) {
+                    if (maxWidth / LocalDensity.current.fontScale < 320.dp) {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             ipField(Modifier.fillMaxWidth())
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                portField(Modifier.weight(1f))
-                                removeButton()
-                            }
+                            portField(Modifier.fillMaxWidth())
                         }
                     } else {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            ipField(Modifier.weight(1.7f))
+                            ipField(Modifier.weight(1.8f))
                             portField(Modifier.weight(1f))
-                            removeButton()
                         }
                     }
                 }
+            }
 
-                val (badgeLabel, badgeColor) = when {
-                    state.connectingEndpoint == key -> "Connecting…" to colors.brandEmphasis
-                    directory.error != null -> "Status unavailable" to colors.error
-                    terminal != null -> {
-                        val availabilityLabel = humanizeEnumLabel(terminal.availability)
-                        val color = when (terminal.availability) {
-                            "READY" -> colors.tertiary
-                            "BUSY", "RECOVERING", "NOT_READY" -> warningColor
-                            else -> colors.onSurfaceVariant
-                        }
-                        availabilityLabel to color
+            // Endpoint error & action row
+            val endpointError = state.endpointErrors[key]
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Box(modifier = Modifier.weight(1f)) {
+                    endpointError?.let { err ->
+                        Text(
+                            text = err,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.error
+                        )
                     }
-                    endpointStatus.connectedWithoutDetails -> "Connected" to colors.tertiary
-                    else -> "Disconnected" to colors.onSurfaceVariant
                 }
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Column(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                if (endpointStatus.hasConnection) {
+                    TextButton(
+                        enabled = !state.isTesting,
+                        onClick = rememberDebouncedClick(onClick = onDisconnect)
                     ) {
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            InlineStatusPill(
-                                label = badgeLabel,
-                                accentColor = badgeColor,
-                                modifier = Modifier.align(Alignment.CenterVertically)
-                            )
-                            terminal?.let {
-                                Row(
-                                    modifier = Modifier.align(Alignment.CenterVertically),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Outlined.Language,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(14.dp),
-                                        tint = colors.onSurfaceVariant
-                                    )
-                                    Text(
-                                        text = "Internet ${humanizeEnumLabel(it.networkStatus).lowercase(Locale.ROOT)}",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = colors.onSurfaceVariant
-                                    )
-                                }
-                            }
-                        }
-                        directory.endpointSerials[key]?.let { sn ->
-                            Text(
-                                text = "SN $sn",
-                                style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
-                                color = colors.onSurfaceVariant
-                            )
-                        }
-                        directory.error?.let { err ->
-                            Text(
-                                text = err,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = colors.error
-                            )
-                        }
-                        state.endpointErrors[key]?.let { err ->
-                            Text(
-                                text = err,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = colors.error
-                            )
-                        }
+                        Text(if (endpointStatus.connectedWithoutDetails) "Disconnect all" else "Disconnect")
                     }
-
-                    if (endpointStatus.hasConnection) {
-                        TextButton(
-                            enabled = !state.isTesting,
-                            onClick = { onIntent(SettingsIntent.DisconnectEndpoint(endpoint)) }
-                        ) {
-                            Text(if (endpointStatus.connectedWithoutDetails) "Disconnect all" else "Disconnect")
-                        }
-                    } else {
-                        TextButton(
-                            enabled = !state.isTesting && state.isValidIpAddress(endpoint.ip) && endpoint.isValidPort(),
-                            onClick = { onIntent(SettingsIntent.ConnectEndpoint(endpoint)) }
-                        ) {
+                } else {
+                    TextButton(
+                        enabled = canConnect,
+                        onClick = rememberDebouncedClick(onClick = onConnect)
+                    ) {
+                        if (isConnecting) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(16.dp),
+                                strokeWidth = 2.dp
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Connecting…")
+                        } else {
                             Text("Connect")
                         }
                     }
                 }
             }
         }
-
-        TextButton(
-            enabled = !state.isTesting,
-            onClick = {
-                onIntent(SettingsIntent.UpdateAdditionalEndpoints(state.additionalEndpoints + LanEndpoint()))
-            }
-        ) {
-            Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-            Spacer(modifier = Modifier.width(6.dp))
-            Text("Add terminal")
-        }
-    }
-
-    if (state.lanBatchStatus.isNotEmpty()) {
-        Text(
-            text = state.lanBatchStatus,
-            style = MaterialTheme.typography.bodyMedium,
-            color = colors.onSurfaceVariant,
-            modifier = Modifier.padding(top = 8.dp)
-        )
     }
 }
 
