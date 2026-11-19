@@ -278,23 +278,27 @@ private fun SettingsCategorySidebar(
         Column(modifier = Modifier.padding(12.dp)) {
             Button(
                 onClick = rememberDebouncedClick(onClick = onConnect),
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp),
                 enabled = !isTesting && isConfigValid
             ) {
                 if (isTesting) {
                     CircularProgressIndicator(
-                        modifier = Modifier.size(16.dp),
+                        modifier = Modifier.size(20.dp),
                         color = MaterialTheme.colorScheme.onPrimary,
                         strokeWidth = 2.dp
                     )
-                    Spacer(modifier = Modifier.width(6.dp))
+                } else {
+                    Text(connectLabel)
                 }
-                Text(connectLabel)
             }
             Spacer(modifier = Modifier.height(8.dp))
             OutlinedButton(
                 onClick = rememberDebouncedClick(onClick = onExit),
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp),
                 colors = ButtonDefaults.outlinedButtonColors(
                     contentColor = MaterialTheme.colorScheme.error
                 )
@@ -496,18 +500,18 @@ private fun PortraitSettingsDetail(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp, vertical = 12.dp)
-                        .heightIn(min = 48.dp),
+                        .heightIn(min = 56.dp),
                     enabled = !state.isTesting && state.isConfigurationValid()
                 ) {
                     if (state.isTesting) {
                         CircularProgressIndicator(
-                            modifier = Modifier.size(18.dp),
+                            modifier = Modifier.size(20.dp),
                             color = MaterialTheme.colorScheme.onPrimary,
                             strokeWidth = 2.dp
                         )
-                        Spacer(modifier = Modifier.width(8.dp))
+                    } else {
+                        Text(if (state.usesLan) "Connect all" else "Connect", style = MaterialTheme.typography.labelLarge)
                     }
-                    Text(if (state.usesLan) "Connect all" else "Connect", style = MaterialTheme.typography.labelLarge)
                 }
             }
         }

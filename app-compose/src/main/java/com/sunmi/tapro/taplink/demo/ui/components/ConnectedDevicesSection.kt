@@ -2,6 +2,7 @@ package com.sunmi.tapro.taplink.demo.ui.components
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Devices
@@ -108,7 +109,7 @@ internal fun ConnectedDevicesContent(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Icon(Icons.Outlined.Devices, contentDescription = null, tint = colors.onSurfaceVariant)
-                    Text("No registered terminals", style = MaterialTheme.typography.bodyMedium,
+                    Text("No terminals connected", style = MaterialTheme.typography.bodyMedium,
                         color = colors.onSurfaceVariant)
                 }
             }
@@ -128,8 +129,14 @@ internal fun ConnectedDevicesContent(
                     Icon(Icons.Outlined.Devices, contentDescription = null, tint = colors.onSurfaceVariant)
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         FlowRow {
-                            Text("${endpoint.ip}:", style = MaterialTheme.typography.titleMedium)
-                            Text(endpoint.port, style = MaterialTheme.typography.titleMedium)
+                            Text(
+                                "${endpoint.ip}:",
+                                style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum")
+                            )
+                            Text(
+                                endpoint.port,
+                                style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum")
+                            )
                         }
                         Text("LAN · Connected", style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
                     }
@@ -164,13 +171,17 @@ private fun ConnectedDeviceRow(terminal: DemoTerminal, onDisconnect: () -> Unit)
 @Composable
 private fun DeviceIdentity(terminal: DemoTerminal, modifier: Modifier = Modifier) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(terminal.terminalSn, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+        Text(
+            terminal.terminalSn,
+            style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
+            fontWeight = FontWeight.SemiBold
+        )
         Text(
             (terminal.modes.distinct().map { mode ->
                 when (mode.uppercase(Locale.ROOT)) {
                     "LAN" -> "LAN"
                     "CABLE", "USB" -> "USB"
-                    "APP_TO_APP" -> "App-to-app"
+                    "APP_TO_APP" -> "On-Device"
                     else -> readableStatus(mode)
                 }
             } + readableStatus(terminal.state)).joinToString(" · "),
@@ -198,10 +209,11 @@ private fun DeviceStatus(terminal: DemoTerminal, modifier: Modifier = Modifier) 
         Surface(
             color = availabilityColor.copy(alpha = .10f),
             contentColor = availabilityColor,
-            shape = RoundedCornerShape(8.dp),
+            shape = CircleShape,
+            border = BorderStroke(1.dp, availabilityColor.copy(alpha = .45f)),
             modifier = Modifier.align(Alignment.CenterVertically)
         ) {
-            Text(readableStatus(terminal.availability), Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+            Text(readableStatus(terminal.availability), Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
                 style = MaterialTheme.typography.labelLarge)
         }
         Row(
@@ -211,7 +223,7 @@ private fun DeviceStatus(terminal: DemoTerminal, modifier: Modifier = Modifier) 
         ) {
             Icon(Icons.Outlined.Language, contentDescription = null, modifier = Modifier.size(18.dp),
                 tint = colors.onSurfaceVariant)
-            Text("Network ${readableStatus(terminal.networkStatus).lowercase(Locale.ROOT)}",
+            Text("Internet ${readableStatus(terminal.networkStatus).lowercase(Locale.ROOT)}",
                 style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
         }
     }
