@@ -85,4 +85,66 @@ class ConnectionStatusIndicatorTest {
         assertTrue(buildConnectedModeGroups(ConnectionState.Connecting, emptyList()).isEmpty())
         assertTrue(buildConnectedModeGroups(ConnectionState.Error("306", "Timeout"), emptyList()).isEmpty())
     }
+
+    @Test
+    fun collapsesMultiModePillsWhenAvailablePortraitWidthIsExceeded() {
+        val groups = buildConnectedModeGroups(
+            connectionState = ConnectionState.Connected(ConnectionMode.LAN, "SN-001", "1.0.0"),
+            terminals = listOf(
+                DemoTerminal("SN-001", "CONNECTED", "READY", listOf("LAN", "CABLE"), "ONLINE"),
+                DemoTerminal("SN-002", "CONNECTED", "BUSY", listOf("LAN"), "ONLINE"),
+                DemoTerminal("SN-003", "CONNECTED", "READY", listOf("APP_TO_APP"), "ONLINE")
+            ),
+            selectedSn = "SN-003"
+        )
+
+        // Portrait inline header budget (~115dp) cannot fit LAN + USB + App-to-App side by side
+        assertTrue(
+            shouldCollapseModeGroups(
+                modeGroups = groups,
+                availableWidthDp = 115f,
+                compact = true
+            )
+        )
+        // Wide landscape header budget (~360dp) fits all mode pills on a single row without collapsing
+        assertFalse(
+            shouldCollapseModeGroups(
+                modeGroups = groups,
+                availableWidthDp = 360f,
+                compact = false
+            )
+        )
+
+        val primary = selectPrimaryModeGroup(groups)
+        assertEquals("APP_TO_APP", primary.modeKey)
+        assertEquals(
+            "App-to-App +2",
+            formatModeGroupPillLabel(
+                group = primary,
+                extraModeCount = groups.size - 1,
+                includeTerminalCount = false
+            )
+        )
+    }
+
+    @Test
+    fun singleModeNeverCollapsesEvenOnNarrowPortraitWidth() {
+        val singleGroup = buildConnectedModeGroups(
+            connectionState = ConnectionState.Connected(ConnectionMode.LAN, "SN-001", "1.0.0"),
+            terminals = listOf(
+                DemoTerminal("SN-001", "CONNECTED", "READY", listOf("LAN"), "ONLINE"),
+                DemoTerminal("SN-002", "CONNECTED", "READY", listOf("LAN"), "ONLINE")
+            ),
+            selectedSn = "SN-001"
+        )
+
+        assertFalse(
+            shouldCollapseModeGroups(
+                modeGroups = singleGroup,
+                availableWidthDp = 90f,
+                compact = true
+            )
+        )
+        assertEquals("LAN · 2", formatModeGroupPillLabel(singleGroup.single()))
+    }
 }

@@ -3,7 +3,9 @@ package com.sunmi.tapro.taplink.demo.ui.components
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -38,10 +40,12 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.sunmi.tapro.taplink.demo.model.ConnectionMode
@@ -155,14 +159,66 @@ internal fun buildConnectedModeGroups(
     return emptyList()
 }
 
+internal fun selectPrimaryModeGroup(
+    modeGroups: List<ConnectedModeGroup>
+): ConnectedModeGroup {
+    require(modeGroups.isNotEmpty()) { "modeGroups must not be empty" }
+    return modeGroups.firstOrNull { group -> group.terminals.any { it.isSelected } }
+        ?: modeGroups.first()
+}
+
+internal fun formatModeGroupPillLabel(
+    group: ConnectedModeGroup,
+    extraModeCount: Int = 0,
+    includeTerminalCount: Boolean = true
+): String {
+    val countSuffix = if (includeTerminalCount && group.terminals.size > 1) " · ${group.terminals.size}" else ""
+    val extraSuffix = if (extraModeCount > 0) " +$extraModeCount" else ""
+    return "${group.label}$countSuffix$extraSuffix"
+}
+
+internal fun estimateModePillWidthDp(
+    label: String,
+    compact: Boolean,
+    fontScale: Float = 1f
+): Float {
+    val chromeDp = if (compact) 48f else 66f
+    val charWidthDp = if (compact) 5.6f else 6.6f
+    return (chromeDp + label.length * charWidthDp * fontScale).coerceAtLeast(48f)
+}
+
+internal fun shouldCollapseModeGroups(
+    modeGroups: List<ConnectedModeGroup>,
+    availableWidthDp: Float,
+    compact: Boolean,
+    fontScale: Float = 1f,
+    hasTransientStatusPill: Boolean = false
+): Boolean {
+    if (modeGroups.size <= 1) return false
+    if (!availableWidthDp.isFinite() || availableWidthDp <= 0f) return false
+    val spacingDp = 4f * (modeGroups.size - 1 + if (hasTransientStatusPill) 1 else 0)
+    val transientWidthDp = if (hasTransientStatusPill) {
+        if (compact) 96f * fontScale else 116f * fontScale
+    } else {
+        0f
+    }
+    val totalPillsWidthDp = modeGroups.sumOf { group ->
+        estimateModePillWidthDp(
+            label = formatModeGroupPillLabel(group),
+            compact = compact,
+            fontScale = fontScale
+        ).toDouble()
+    }.toFloat() + spacingDp + transientWidthDp
+    return totalPillsWidthDp > availableWidthDp
+}
+
 /**
  * ConnectionStatusIndicator - POS-style pill badge(s) showing connection status.
  *
- * When connected (single or multi-connection), renders a wrapped list of connected
- * mode pills; tapping any mode pill expands a dropdown listing the SNs connected
- * under that mode.
+ * Renders on a single horizontal line so the header never wraps into multiple rows.
+ * When multiple modes are connected and available width cannot fit all pills side-by-side,
+ * collapses them into a single summary pill whose dropdown lists all connected modes and SNs.
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ConnectionStatusIndicator(
     connectionState: ConnectionState,
@@ -170,42 +226,95 @@ fun ConnectionStatusIndicator(
     connectedTerminals: List<DemoTerminal> = emptyList(),
     selectedTerminalSn: String? = null,
     onSelectTerminal: ((String) -> Unit)? = null,
-    horizontalAlignment: Alignment.Horizontal = Alignment.Start
+    horizontalAlignment: Alignment.Horizontal = Alignment.Start,
+    compact: Boolean = false
 ) {
     val modeGroups = remember(connectionState, connectedTerminals, selectedTerminalSn) {
         buildConnectedModeGroups(connectionState, connectedTerminals, selectedTerminalSn)
     }
     var expandedModeKey by remember { mutableStateOf<String?>(null) }
-
-    if (modeGroups.isEmpty()) {
-        SingleStatusPill(connectionState = connectionState, modifier = modifier)
-        return
+    val fontScale = LocalDensity.current.fontScale
+    val boxAlignment = when (horizontalAlignment) {
+        Alignment.End -> Alignment.CenterEnd
+        Alignment.CenterHorizontally -> Alignment.Center
+        else -> Alignment.CenterStart
     }
 
-    FlowRow(
+    BoxWithConstraints(
         modifier = modifier,
-        horizontalArrangement = Arrangement.spacedBy(4.dp, horizontalAlignment),
-        verticalArrangement = Arrangement.spacedBy(0.dp)
+        contentAlignment = boxAlignment
     ) {
-        modeGroups.forEach { group ->
-            ConnectedModePill(
-                group = group,
-                expanded = expandedModeKey == group.modeKey,
-                onToggleExpand = {
-                    expandedModeKey = if (expandedModeKey == group.modeKey) null else group.modeKey
-                },
-                onDismiss = {
-                    if (expandedModeKey == group.modeKey) expandedModeKey = null
-                },
-                onSelectTerminal = onSelectTerminal
+        if (modeGroups.isEmpty()) {
+            SingleStatusPill(
+                connectionState = connectionState,
+                compact = compact
             )
+            return@BoxWithConstraints
         }
-        if (connectionState is ConnectionState.Connecting || connectionState is ConnectionState.Error) {
-            Box(
-                modifier = Modifier.defaultMinSize(minHeight = 48.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                SingleStatusPill(connectionState = connectionState)
+
+        val hasTransientStatus =
+            connectionState is ConnectionState.Connecting || connectionState is ConnectionState.Error
+        val availableWidthDp = maxWidth.value
+        val collapseMultiModes = shouldCollapseModeGroups(
+            modeGroups = modeGroups,
+            availableWidthDp = availableWidthDp,
+            compact = compact,
+            fontScale = fontScale,
+            hasTransientStatusPill = hasTransientStatus
+        )
+
+        val renderedPillCount = (if (collapseMultiModes) 1 else modeGroups.size) +
+            if (hasTransientStatus) 1 else 0
+        val rowModifier = if (renderedPillCount > 1) {
+            Modifier.horizontalScroll(rememberScrollState())
+        } else {
+            Modifier
+        }
+
+        Row(
+            modifier = rowModifier,
+            horizontalArrangement = Arrangement.spacedBy(4.dp, horizontalAlignment),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (collapseMultiModes) {
+                ConnectedMultiModePill(
+                    modeGroups = modeGroups,
+                    expanded = expandedModeKey == "__ALL__",
+                    onToggleExpand = {
+                        expandedModeKey = if (expandedModeKey == "__ALL__") null else "__ALL__"
+                    },
+                    onDismiss = {
+                        if (expandedModeKey == "__ALL__") expandedModeKey = null
+                    },
+                    onSelectTerminal = onSelectTerminal,
+                    compact = compact
+                )
+            } else {
+                modeGroups.forEach { group ->
+                    ConnectedModePill(
+                        group = group,
+                        expanded = expandedModeKey == group.modeKey,
+                        onToggleExpand = {
+                            expandedModeKey = if (expandedModeKey == group.modeKey) null else group.modeKey
+                        },
+                        onDismiss = {
+                            if (expandedModeKey == group.modeKey) expandedModeKey = null
+                        },
+                        onSelectTerminal = onSelectTerminal,
+                        compact = compact
+                    )
+                }
+            }
+            if (hasTransientStatus) {
+                Box(
+                    modifier = Modifier.defaultMinSize(minHeight = if (compact) 32.dp else 48.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    SingleStatusPill(
+                        connectionState = connectionState,
+                        compact = compact
+                    )
+                }
             }
         }
     }
@@ -217,7 +326,8 @@ private fun ConnectedModePill(
     expanded: Boolean,
     onToggleExpand: () -> Unit,
     onDismiss: () -> Unit,
-    onSelectTerminal: ((String) -> Unit)?
+    onSelectTerminal: ((String) -> Unit)?,
+    compact: Boolean = false
 ) {
     val colors = MaterialTheme.colorScheme
     val contentColor = colors.tertiary
@@ -227,14 +337,15 @@ private fun ConnectedModePill(
         animationSpec = tween(durationMillis = 150),
         label = "modeExpandChevron"
     )
-    val countSuffix = if (group.terminals.size > 1) " · ${group.terminals.size}" else ""
+    val pillLabel = formatModeGroupPillLabel(group)
     val a11yLabel = "${group.label} connected, ${group.terminals.size} terminal" +
         if (group.terminals.size == 1) "" else "s"
+    val iconSize = if (compact) 14.dp else 16.dp
 
     Box {
         Box(
             modifier = Modifier
-                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                .defaultMinSize(minWidth = 48.dp, minHeight = if (compact) 32.dp else 48.dp)
                 .clip(RoundedCornerShape(20.dp))
                 .clickable(
                     role = Role.Button,
@@ -250,29 +361,33 @@ private fun ConnectedModePill(
                 tonalElevation = 0.dp
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                    modifier = Modifier.padding(
+                        horizontal = if (compact) 8.dp else 12.dp,
+                        vertical = if (compact) 4.dp else 6.dp
+                    ),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    horizontalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 6.dp)
                 ) {
                     Icon(
                         imageVector = getModeIcon(group.modeKey),
                         contentDescription = null,
                         tint = contentColor,
-                        modifier = Modifier.size(16.dp)
+                        modifier = Modifier.size(iconSize)
                     )
                     Text(
-                        text = "${group.label}$countSuffix",
-                        style = MaterialTheme.typography.labelMedium,
+                        text = pillLabel,
+                        style = if (compact) MaterialTheme.typography.labelSmall else MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.SemiBold,
                         color = contentColor,
-                        maxLines = 1
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                     Icon(
                         imageVector = Icons.Default.KeyboardArrowDown,
                         contentDescription = null,
                         tint = contentColor,
                         modifier = Modifier
-                            .size(16.dp)
+                            .size(iconSize)
                             .rotate(chevronRotation)
                     )
                 }
@@ -283,73 +398,186 @@ private fun ConnectedModePill(
             expanded = expanded,
             onDismissRequest = onDismiss
         ) {
-            Text(
-                text = "${group.label} · Connected SNs",
-                style = MaterialTheme.typography.labelMedium,
-                color = colors.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+            ModeGroupDropdownSection(
+                group = group,
+                onDismiss = onDismiss,
+                onSelectTerminal = onSelectTerminal
             )
-            HorizontalDivider(color = colors.outlineVariant)
-            if (group.terminals.isEmpty()) {
-                DropdownMenuItem(
-                    text = {
-                        Text(
-                            text = "Connected (SN unavailable)",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = colors.onSurfaceVariant
-                        )
-                    },
-                    onClick = onDismiss
+        }
+    }
+}
+
+@Composable
+private fun ConnectedMultiModePill(
+    modeGroups: List<ConnectedModeGroup>,
+    expanded: Boolean,
+    onToggleExpand: () -> Unit,
+    onDismiss: () -> Unit,
+    onSelectTerminal: ((String) -> Unit)?,
+    compact: Boolean = false
+) {
+    val colors = MaterialTheme.colorScheme
+    val contentColor = colors.tertiary
+    val backgroundColor = colors.tertiaryContainer.copy(alpha = 0.6f)
+    val chevronRotation by animateFloatAsState(
+        targetValue = if (expanded) 180f else 0f,
+        animationSpec = tween(durationMillis = 150),
+        label = "multiModeExpandChevron"
+    )
+    val primaryGroup = selectPrimaryModeGroup(modeGroups)
+    val extraModeCount = (modeGroups.size - 1).coerceAtLeast(0)
+    val pillLabel = formatModeGroupPillLabel(
+        group = primaryGroup,
+        extraModeCount = extraModeCount,
+        includeTerminalCount = !compact
+    )
+    val totalTerminals = modeGroups.flatMap { it.terminals }.map { it.sn }.distinct().size
+    val a11yLabel = "${modeGroups.joinToString { it.label }} connected, $totalTerminals terminal" +
+        if (totalTerminals == 1) "" else "s"
+    val iconSize = if (compact) 14.dp else 16.dp
+
+    Box {
+        Box(
+            modifier = Modifier
+                .defaultMinSize(minWidth = 48.dp, minHeight = if (compact) 32.dp else 48.dp)
+                .clip(RoundedCornerShape(20.dp))
+                .clickable(
+                    role = Role.Button,
+                    onClickLabel = "Show connected modes and SNs",
+                    onClick = onToggleExpand
                 )
-            } else {
-                group.terminals.forEach { terminal ->
-                    val statusText = terminal.availability
-                        ?.takeIf { it.isNotBlank() && !it.equals("UNKNOWN", ignoreCase = true) }
-                        ?.let(::formatStatusText)
-                        ?: terminal.state
-                            ?.takeIf { it.isNotBlank() && !it.equals("UNKNOWN", ignoreCase = true) }
-                            ?.let(::formatStatusText)
-                    val warningColor = if (colors.surface.luminance() > 0.5f) Color(0xFF805008) else Color(0xFFEFC078)
-                    val statusColor = when (terminal.availability?.uppercase(Locale.ROOT)) {
-                        "READY" -> colors.tertiary
-                        "BUSY", "RECOVERING", "NOT_READY" -> warningColor
-                        else -> colors.onSurfaceVariant
-                    }
-                    DropdownMenuItem(
-                        text = {
-                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Text(
-                                    text = terminal.sn,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = colors.onSurface
-                                )
-                                if (statusText != null) {
-                                    Text(
-                                        text = statusText,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = statusColor
-                                    )
-                                }
-                            }
-                        },
-                        trailingIcon = if (terminal.isSelected && onSelectTerminal != null) {
-                            {
-                                Icon(
-                                    imageVector = Icons.Default.Check,
-                                    contentDescription = "Selected terminal",
-                                    tint = colors.primary,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
-                        } else null,
-                        onClick = {
-                            onSelectTerminal?.invoke(terminal.sn)
-                            onDismiss()
-                        }
+                .semantics { contentDescription = a11yLabel },
+            contentAlignment = Alignment.Center
+        ) {
+            Surface(
+                shape = RoundedCornerShape(20.dp),
+                color = backgroundColor,
+                tonalElevation = 0.dp
+            ) {
+                Row(
+                    modifier = Modifier.padding(
+                        horizontal = if (compact) 8.dp else 12.dp,
+                        vertical = if (compact) 4.dp else 6.dp
+                    ),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 6.dp)
+                ) {
+                    Icon(
+                        imageVector = getModeIcon(primaryGroup.modeKey),
+                        contentDescription = null,
+                        tint = contentColor,
+                        modifier = Modifier.size(iconSize)
+                    )
+                    Text(
+                        text = pillLabel,
+                        style = if (compact) MaterialTheme.typography.labelSmall else MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = contentColor,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Icon(
+                        imageVector = Icons.Default.KeyboardArrowDown,
+                        contentDescription = null,
+                        tint = contentColor,
+                        modifier = Modifier
+                            .size(iconSize)
+                            .rotate(chevronRotation)
                     )
                 }
             }
+        }
+
+        DropdownMenu(
+            expanded = expanded,
+            onDismissRequest = onDismiss
+        ) {
+            modeGroups.forEachIndexed { index, group ->
+                if (index > 0) {
+                    HorizontalDivider(color = colors.outlineVariant)
+                }
+                ModeGroupDropdownSection(
+                    group = group,
+                    onDismiss = onDismiss,
+                    onSelectTerminal = onSelectTerminal
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ModeGroupDropdownSection(
+    group: ConnectedModeGroup,
+    onDismiss: () -> Unit,
+    onSelectTerminal: ((String) -> Unit)?
+) {
+    val colors = MaterialTheme.colorScheme
+    Text(
+        text = "${group.label} · Connected SNs",
+        style = MaterialTheme.typography.labelMedium,
+        color = colors.onSurfaceVariant,
+        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+    )
+    HorizontalDivider(color = colors.outlineVariant)
+    if (group.terminals.isEmpty()) {
+        DropdownMenuItem(
+            text = {
+                Text(
+                    text = "Connected (SN unavailable)",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.onSurfaceVariant
+                )
+            },
+            onClick = onDismiss
+        )
+    } else {
+        group.terminals.forEach { terminal ->
+            val statusText = terminal.availability
+                ?.takeIf { it.isNotBlank() && !it.equals("UNKNOWN", ignoreCase = true) }
+                ?.let(::formatStatusText)
+                ?: terminal.state
+                    ?.takeIf { it.isNotBlank() && !it.equals("UNKNOWN", ignoreCase = true) }
+                    ?.let(::formatStatusText)
+            val warningColor = if (colors.surface.luminance() > 0.5f) Color(0xFF805008) else Color(0xFFEFC078)
+            val statusColor = when (terminal.availability?.uppercase(Locale.ROOT)) {
+                "READY" -> colors.tertiary
+                "BUSY", "RECOVERING", "NOT_READY" -> warningColor
+                else -> colors.onSurfaceVariant
+            }
+            DropdownMenuItem(
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            text = terminal.sn,
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = colors.onSurface
+                        )
+                        if (statusText != null) {
+                            Text(
+                                text = statusText,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = statusColor
+                            )
+                        }
+                    }
+                },
+                trailingIcon = if (terminal.isSelected && onSelectTerminal != null) {
+                    {
+                        Icon(
+                            imageVector = Icons.Default.Check,
+                            contentDescription = "Selected terminal",
+                            tint = colors.primary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                } else null,
+                onClick = {
+                    onSelectTerminal?.invoke(terminal.sn)
+                    onDismiss()
+                }
+            )
         }
     }
 }
@@ -357,7 +585,8 @@ private fun ConnectedModePill(
 @Composable
 private fun SingleStatusPill(
     connectionState: ConnectionState,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    compact: Boolean = false
 ) {
     val config = getStatusConfig(connectionState)
 
@@ -374,6 +603,7 @@ private fun SingleStatusPill(
         rotation = animatedRotation
         pulseAlpha = animatedAlpha
     }
+    val iconSize = if (compact) 14.dp else 16.dp
 
     Surface(
         modifier = modifier,
@@ -382,24 +612,29 @@ private fun SingleStatusPill(
         tonalElevation = 0.dp
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+            modifier = Modifier.padding(
+                horizontal = if (compact) 8.dp else 12.dp,
+                vertical = if (compact) 4.dp else 6.dp
+            ),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 8.dp)
         ) {
             Icon(
                 imageVector = config.icon,
                 contentDescription = null,
                 tint = config.contentColor,
                 modifier = Modifier
-                    .size(16.dp)
+                    .size(iconSize)
                     .then(if (isConnecting) Modifier.rotate(rotation) else Modifier)
             )
 
             Text(
                 text = config.label,
-                style = MaterialTheme.typography.labelMedium,
+                style = if (compact) MaterialTheme.typography.labelSmall else MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.SemiBold,
-                color = config.contentColor
+                color = config.contentColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
 
             if (isConnecting) {

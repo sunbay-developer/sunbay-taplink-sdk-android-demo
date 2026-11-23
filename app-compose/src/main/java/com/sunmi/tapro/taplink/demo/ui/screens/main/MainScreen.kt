@@ -20,6 +20,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
@@ -298,7 +299,7 @@ private fun buildSecondaryOrderState(state: MainState): SecondaryOrderState? {
     )
 }
 
-/** Responsive header keeps connection state readable on narrow POS screens. */
+/** Responsive header keeps connection state readable on narrow POS screens without multi-row wrapping. */
 @Composable
 internal fun ModernTopBar(
     connectionState: ConnectionState,
@@ -310,51 +311,110 @@ internal fun ModernTopBar(
     selectedTerminalSn: String? = null,
     onSelectTerminal: ((String) -> Unit)? = null
 ) {
+    val fontScale = LocalDensity.current.fontScale
     Surface(color = MaterialTheme.colorScheme.brandSurface) {
         BoxWithConstraints(Modifier.fillMaxWidth().statusBarsPadding()) {
             val compact = maxWidth < 560.dp
-            val markSize = if (maxWidth < 360.dp) 32.dp else 40.dp
+            val stackBrandStatus = maxWidth < 350.dp || (compact && fontScale > 1.3f)
+            val markSize = when {
+                maxWidth < 360.dp -> 28.dp
+                compact -> 32.dp
+                else -> 40.dp
+            }
+            val titleStyle = if (compact) {
+                MaterialTheme.typography.titleMedium
+            } else {
+                MaterialTheme.typography.titleLarge
+            }
             Column {
-                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(
+                            start = if (compact) 12.dp else 16.dp,
+                            end = if (compact) 4.dp else 16.dp,
+                            top = if (compact) 6.dp else 12.dp,
+                            bottom = if (compact) 6.dp else 12.dp
+                        ),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    horizontalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 8.dp)
+                ) {
                     TaplinkMark(Modifier.size(markSize))
-                    Text("TapLink", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.brandEmphasis,
-                        fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    if (!compact) {
-                        ConnectionStatusIndicator(
-                            connectionState = connectionState,
-                            connectedTerminals = connectedTerminals,
-                            selectedTerminalSn = selectedTerminalSn,
-                            onSelectTerminal = onSelectTerminal,
-                            horizontalAlignment = Alignment.End,
-                            modifier = Modifier.widthIn(max = this@BoxWithConstraints.maxWidth * 0.45f)
+                    if (stackBrandStatus) {
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            Text(
+                                text = "TapLink",
+                                style = titleStyle,
+                                color = MaterialTheme.colorScheme.brandEmphasis,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            ConnectionStatusIndicator(
+                                connectionState = connectionState,
+                                connectedTerminals = connectedTerminals,
+                                selectedTerminalSn = selectedTerminalSn,
+                                onSelectTerminal = onSelectTerminal,
+                                horizontalAlignment = Alignment.Start,
+                                compact = true,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+                    } else {
+                        Text(
+                            text = "TapLink",
+                            style = titleStyle,
+                            color = MaterialTheme.colorScheme.brandEmphasis,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1
                         )
+                        Box(
+                            modifier = Modifier.weight(1f),
+                            contentAlignment = Alignment.CenterEnd
+                        ) {
+                            ConnectionStatusIndicator(
+                                connectionState = connectionState,
+                                connectedTerminals = connectedTerminals,
+                                selectedTerminalSn = selectedTerminalSn,
+                                onSelectTerminal = onSelectTerminal,
+                                horizontalAlignment = Alignment.End,
+                                compact = compact,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+                    }
+                    val actionButtonModifier = if (compact) {
+                        Modifier.size(width = 40.dp, height = 48.dp)
+                    } else {
+                        Modifier
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(0.dp)) {
-                        IconButton(onClick = rememberDebouncedClick(onClick = onSafClick)) {
-                            Icon(Icons.Default.CloudUpload,
+                        IconButton(
+                            onClick = rememberDebouncedClick(onClick = onSafClick),
+                            modifier = actionButtonModifier
+                        ) {
+                            Icon(
+                                Icons.Default.CloudUpload,
                                 contentDescription = if (safOfflineModeEnabled == true) "SAF management enabled" else "SAF management",
                                 tint = if (safOfflineModeEnabled == true) MaterialTheme.colorScheme.tertiary
-                                    else MaterialTheme.colorScheme.onSurfaceVariant)
+                                else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         }
-                        IconButton(onClick = rememberDebouncedClick(onClick = onHistoryClick)) {
+                        IconButton(
+                            onClick = rememberDebouncedClick(onClick = onHistoryClick),
+                            modifier = actionButtonModifier
+                        ) {
                             Icon(Icons.AutoMirrored.Filled.List, contentDescription = "Transaction History")
                         }
-                        IconButton(onClick = rememberDebouncedClick(onClick = onSettingsClick)) {
+                        IconButton(
+                            onClick = rememberDebouncedClick(onClick = onSettingsClick),
+                            modifier = actionButtonModifier
+                        ) {
                             Icon(Icons.Default.Settings, contentDescription = "Settings")
                         }
-                    }
-                }
-                if (compact) {
-                    Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
-                        horizontalArrangement = Arrangement.Start, verticalAlignment = Alignment.CenterVertically) {
-                        ConnectionStatusIndicator(
-                            connectionState = connectionState,
-                            connectedTerminals = connectedTerminals,
-                            selectedTerminalSn = selectedTerminalSn,
-                            onSelectTerminal = onSelectTerminal
-                        )
                     }
                 }
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
