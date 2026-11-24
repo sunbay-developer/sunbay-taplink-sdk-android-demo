@@ -508,6 +508,29 @@ class ConnectionManager(
             }
         }
     }
+
+    internal fun reconcileWithTerminals(
+        removedSns: Set<String>,
+        terminals: List<DemoTerminal>,
+        endpointForSn: (String) -> LanEndpoint?
+    ) {
+        scope.launch(Dispatchers.Main.immediate) {
+            val current = _connectionState.value
+            val updated = com.sunmi.tapro.taplink.demo.repository.reconcileConnectionState(
+                current = current,
+                removedSns = removedSns,
+                terminals = terminals,
+                endpointForSn = endpointForSn
+            )
+            if (updated != current) {
+                if (updated is ConnectionState.Disconnected) {
+                    connectionGeneration++
+                    currentMode = null
+                }
+                _connectionState.value = updated
+            }
+        }
+    }
     
     /**
      * Switch directly to Cloud mode without emitting intermediate Disconnected/Connecting states.

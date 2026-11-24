@@ -30,3 +30,29 @@ internal fun TerminalDirectoryState.lanStatus(
 internal fun TerminalDirectoryState.unlistedLanEndpoint(connection: ConnectionState): LanEndpoint? =
     (connection as? ConnectionState.Connected)?.lanEndpoint?.normalized()
         ?.takeIf { lanStatus(it, connection).connectedWithoutDetails }
+
+internal fun reconcileConnectionState(
+    current: ConnectionState,
+    removedSns: Set<String>,
+    terminals: List<DemoTerminal>,
+    endpointForSn: (String) -> LanEndpoint?
+): ConnectionState {
+    if (current !is ConnectionState.Connected) return current
+    if (current.mode == ConnectionMode.CLOUD || removedSns.isEmpty()) return current
+    val removedEndpoints = removedSns.mapNotNull(endpointForSn).map { it.normalized() }.toSet()
+    val currentEndpoint = current.lanEndpoint?.normalized()
+    val affected = current.deviceId in removedSns ||
+        (currentEndpoint != null && currentEndpoint in removedEndpoints)
+    if (!affected) return current
+    val remaining = terminals.firstOrNull { it.state == "CONNECTED" }
+    return if (remaining != null) {
+        ConnectionState.Connected(
+            mode = current.mode,
+            deviceId = remaining.terminalSn,
+            version = "",
+            lanEndpoint = endpointForSn(remaining.terminalSn)
+        )
+    } else {
+        ConnectionState.Disconnected
+    }
+}

@@ -106,4 +106,37 @@ class TerminalDirectoryTest {
         // Legacy endpoints can expose a device ID without supporting directed requests.
         assertNull(directory.targetForNewTransaction())
     }
+
+    @Test fun disconnectAndPassiveRemovalNotifyRemovedTerminals() {
+        val removedEvents = mutableListOf<Pair<Set<String>, List<String>>>()
+        var devices = listOf(device("A"), device("B"))
+        val service = Proxy.newProxyInstance(PaymentService::class.java.classLoader, arrayOf(PaymentService::class.java)) { _, method, args ->
+            when (method.name) {
+                "getConnectedTerminals" -> {
+                    @Suppress("UNCHECKED_CAST")
+                    (args[0] as (List<DemoTerminal>) -> Unit)(devices)
+                    Unit
+                }
+                "disconnectTerminal" -> {
+                    val sn = args[0] as String
+                    devices = devices.filterNot { it.terminalSn == sn }
+                    Unit
+                }
+                else -> null
+            }
+        } as PaymentService
+        val directory = TerminalDirectory(
+            service = service,
+            onTerminalsRemoved = { removed, current, _ ->
+                removedEvents += removed to current.map { it.terminalSn }
+            }
+        )
+        directory.refresh()
+        assertTrue(removedEvents.isEmpty())
+        directory.disconnect("A")
+        assertEquals(listOf(setOf("A") to listOf("B")), removedEvents)
+        devices = emptyList()
+        directory.refresh()
+        assertEquals(listOf(setOf("A") to listOf("B"), setOf("B") to emptyList()), removedEvents)
+    }
 }

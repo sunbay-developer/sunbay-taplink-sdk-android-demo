@@ -24,6 +24,9 @@ data class TerminalDirectoryState(
         return terminals.firstOrNull { it.terminalSn == sn && it.modes.any { mode -> mode.contains("LAN", ignoreCase = true) } }
     }
 
+    fun endpointFor(sn: String): LanEndpoint? =
+        endpointSerials.entries.firstOrNull { it.value == sn }?.key
+
     fun refreshed(devices: List<DemoTerminal>) = copy(
         terminals = devices,
         selectedSn = selectedSn?.takeIf { sn -> devices.any { it.terminalSn == sn } }
@@ -35,9 +38,11 @@ data class TerminalDirectoryState(
 /** Shared checkout selection; submitted transactions store their own immutable SN. */
 class TerminalDirectory(
     private val service: PaymentService,
-    private val logChange: (String) -> Unit = {}
+    private val logChange: (String) -> Unit = {},
+    private val onTerminalsRemoved: (Set<String>, List<DemoTerminal>, (String) -> LanEndpoint?) -> Unit = { _, _, _ -> }
 ) {
     private val generation = AtomicInteger()
+    private val pendingDisconnected = mutableSetOf<String>()
     private val mutableState = MutableStateFlow(TerminalDirectoryState())
     val state = mutableState.asStateFlow()
 
@@ -69,11 +74,25 @@ class TerminalDirectory(
         if (request != generation.get()) return
         val previous = state.value
         if (error != null) {
+            val drained = pendingDisconnected.toSet()
+            pendingDisconnected.clear()
             mutableState.update { it.copy(error = error) }
             if (!manual && error != previous.error) logChange("ERROR $error")
+            if (drained.isNotEmpty()) {
+                val remaining = previous.terminals.filterNot { it.terminalSn in drained }
+                onTerminalsRemoved(drained, remaining, previous::endpointFor)
+            }
             return
         }
+        val previousSns = previous.terminals.map { it.terminalSn }.toSet()
+        val currentSns = devices.map { it.terminalSn }.toSet()
+        val removedSns = (previousSns - currentSns) + (pendingDisconnected - currentSns)
+        pendingDisconnected.clear()
         mutableState.update { it.refreshed(devices) }
+        if (removedSns.isNotEmpty()) {
+            val snapshot = state.value
+            onTerminalsRemoved(removedSns, devices, snapshot::endpointFor)
+        }
         if (manual || previous.terminals == devices) return
         val before = previous.terminals.associateBy { it.terminalSn }
         val after = devices.associateBy { it.terminalSn }
@@ -90,6 +109,7 @@ class TerminalDirectory(
 
     fun disconnect(sn: String) {
         generation.incrementAndGet()
+        synchronized(this) { pendingDisconnected.add(sn) }
         service.disconnectTerminal(sn)
         refresh()
     }

@@ -67,4 +67,33 @@ class LanEndpointStatusTest {
         assertEquals(terminal, directory.lanStatus(other, connected).terminal)
         assertFalse(directory.lanStatus(other, connected).connectedWithoutDetails)
     }
+
+    @Test fun disconnectingLastVerifiedTerminalClearsGlobalConnectedState() {
+        val sn = "P339252L11100"
+        val current = ConnectionState.Connected(ConnectionMode.CROSS_DEVICE, sn, "0.0.9.0", endpoint)
+        val directory = TerminalDirectoryState().bound(endpoint, sn).refreshed(emptyList())
+        val updated = reconcileConnectionState(current, setOf(sn), emptyList(), directory::endpointFor)
+        assertEquals(ConnectionState.Disconnected, updated)
+        assertFalse(directory.lanStatus(endpoint, updated).isConnected)
+    }
+
+    @Test fun disconnectingActiveVerifiedTerminalFallsBackToRemainingConnectedTerminal() {
+        val other = endpoint.copy(port = "8444")
+        val remaining = DemoTerminal("A", "CONNECTED", "READY", listOf("LAN"))
+        val directory = TerminalDirectoryState().bound(endpoint, "A").bound(other, "B").refreshed(listOf(remaining))
+        val current = ConnectionState.Connected(ConnectionMode.CROSS_DEVICE, "B", "0.0.9.0", other)
+        val updated = reconcileConnectionState(current, setOf("B"), listOf(remaining), directory::endpointFor)
+        assertEquals(ConnectionState.Connected(ConnectionMode.CROSS_DEVICE, "A", "", endpoint), updated)
+        assertFalse(directory.lanStatus(other, updated).isConnected)
+        assertTrue(directory.lanStatus(endpoint, updated).isConnected)
+    }
+
+    @Test fun disconnectingOtherTerminalKeepsLegacyAndUnrelatedConnectionsIntact() {
+        val other = endpoint.copy(port = "8444")
+        val directory = TerminalDirectoryState().bound(other, "B").refreshed(emptyList())
+        assertEquals(connected, reconcileConnectionState(connected, setOf("B"), emptyList(), directory::endpointFor))
+        val cloud = ConnectionState.Connected(ConnectionMode.CLOUD, "B", "Cloud")
+        assertEquals(cloud, reconcileConnectionState(cloud, setOf("B"), emptyList(), directory::endpointFor))
+        assertEquals(connected, reconcileConnectionState(connected, emptySet(), emptyList(), directory::endpointFor))
+    }
 }

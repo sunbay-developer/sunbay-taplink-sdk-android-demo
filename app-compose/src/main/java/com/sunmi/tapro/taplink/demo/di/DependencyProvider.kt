@@ -36,11 +36,17 @@ import com.sunmi.tapro.taplink.demo.util.PrintReceiptMapping
  */
 object DependencyProvider {
     val terminalDirectory by lazy {
-        TerminalDirectory(taplinkPaymentService) { change ->
-            if (BuildConfig.DEBUG) {
-                TLog.Log("TaplinkConnection", "GET_CONNECTED_TERMINALS $change")
+        TerminalDirectory(
+            service = taplinkPaymentService,
+            logChange = { change ->
+                if (BuildConfig.DEBUG) {
+                    TLog.Log("TaplinkConnection", "GET_CONNECTED_TERMINALS $change")
+                }
+            },
+            onTerminalsRemoved = { removedSns, current, endpointForSn ->
+                connectionManager.reconcileWithTerminals(removedSns, current, endpointForSn)
             }
-        }
+        )
     }
 
     
