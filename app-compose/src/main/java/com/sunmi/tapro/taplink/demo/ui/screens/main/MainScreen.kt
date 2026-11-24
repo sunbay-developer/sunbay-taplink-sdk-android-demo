@@ -91,6 +91,13 @@ fun MainScreen(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
+    // Keep terminal availability (Ready / Not ready / Busy / Recovering) live on the main screen,
+    // matching SettingsConnectionSection and ConnectedDevicesSection.
+    val isCloudMode = (state.connectionStatus as? ConnectionState.Connected)?.mode == ConnectionMode.CLOUD
+    if (!isCloudMode) {
+        observeTerminals(pollAvailability = true)
+    }
+
     /**
      * Ensure secondary presentation is dismissed when MainScreen leaves composition.
      */
