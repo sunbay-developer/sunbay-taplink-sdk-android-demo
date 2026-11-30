@@ -13,6 +13,7 @@ import com.sunmi.tapro.taplink.demo.model.ConnectionMode
 import com.sunmi.tapro.taplink.demo.model.resolveSafResultStatus
 import com.sunmi.tapro.taplink.demo.service.ConnectionState
 import com.sunmi.tapro.taplink.demo.service.SafUploadSummary
+import com.sunmi.tapro.taplink.demo.service.TransactionRecovery
 import com.sunmi.tapro.taplink.demo.service.cloud.CloudOrderSummary
 import com.sunmi.tapro.taplink.demo.service.HeadlessProgressEvent
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -322,10 +323,11 @@ class TransactionRepository private constructor(context: Context) {
         val oldTransaction = transactions[index]
         val newTransaction = updater(oldTransaction)
         transactions[index] = newTransaction
+        FollowUpPropagation.apply(transactions, oldTransaction, newTransaction)
         saveTransactions()
         return true
     }
-    
+
     /**
      * Update transaction status
      * 
@@ -346,15 +348,28 @@ class TransactionRepository private constructor(context: Context) {
         errorCode: String? = null,
         errorMessage: String? = null
     ): Boolean {
-        return updateTransaction(transactionRequestId) { transaction ->
+        // The request may have reached the terminal: keep the record PROCESSING and confirm the
+        // real outcome automatically instead of declaring failure.
+        val current = getTransactionByRequestId(transactionRequestId)
+        val unknownOutcome = status == TransactionStatus.FAILED &&
+            errorCode in TransactionRecovery.UNKNOWN_OUTCOME_CODES &&
+            current != null && current.type != TransactionType.QUERY &&
+            current.status in setOf(TransactionStatus.PENDING, TransactionStatus.PROCESSING)
+        val updated = updateTransaction(transactionRequestId) { transaction ->
             transaction.copy(
-                status = status,
+                status = if (unknownOutcome) TransactionStatus.PROCESSING else status,
                 transactionId = transactionId ?: transaction.transactionId,
                 authCode = authCode ?: transaction.authCode,
                 errorCode = errorCode ?: transaction.errorCode,
-                errorMessage = errorMessage ?: transaction.errorMessage
+                errorMessage = if (unknownOutcome) {
+                    "Confirming outcome with the terminal: ${errorMessage ?: errorCode}"
+                } else {
+                    errorMessage ?: transaction.errorMessage
+                }
             )
         }
+        if (updated && unknownOutcome) TransactionRecovery.start(this, transactionRequestId)
+        return updated
     }
     
     /**
@@ -462,8 +477,12 @@ class TransactionRepository private constructor(context: Context) {
             if (hasSafOutcome && status in setOf(TransactionStatus.LOCALLY_ACCEPTED, TransactionStatus.PROCESSING)) {
                 return@updateTransaction transaction
             }
+            // A confirmed local SAF void is a successful VOID operation, not a failed one.
+            val resolvedStatus = if (transaction.type == TransactionType.VOID &&
+                safStatus == com.sunmi.tapro.taplink.demo.service.SafStatusOption.VOIDED
+            ) TransactionStatus.SUCCESS else status
             transaction.copy(
-                status = status,
+                status = resolvedStatus,
                 transactionId = transactionId ?: transaction.transactionId,
                 authCode = authCode ?: transaction.authCode,
                 errorCode = errorCode ?: transaction.errorCode,

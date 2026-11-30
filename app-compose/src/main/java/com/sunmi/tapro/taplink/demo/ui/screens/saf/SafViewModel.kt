@@ -17,6 +17,7 @@ import com.sunmi.tapro.taplink.demo.service.SafCallback
 import com.sunmi.tapro.taplink.demo.service.SafConfig
 import com.sunmi.tapro.taplink.demo.service.SafModeOption
 import com.sunmi.tapro.taplink.demo.service.SafOperationError
+import com.sunmi.tapro.taplink.demo.service.SafPendingPage
 import com.sunmi.tapro.taplink.demo.service.SafResultCoordinator
 import com.sunmi.tapro.taplink.demo.service.SafResultEventType
 import com.sunmi.tapro.taplink.demo.service.SafStatusOption
@@ -76,7 +77,7 @@ class SafViewModel(
                     it.copy(
                         lastUpload = event.result,
                         message = infoMessage(title, event.result.transactionRequestId),
-                    )
+                    ).withHistoryUpdated(listOf(event.result))
                 }
                 refresh()
             }
@@ -324,7 +325,8 @@ class SafViewModel(
         _state.update { it.copy(isUploading = true) }
         paymentService.uploadSafTransaction(transactionRequestId, callback { value ->
             transactionRepository.applySafFinalResult(value)
-            _state.update { it.copy(lastUpload = value, isUploading = false, message = infoMessage("Upload result", value.transactionStatus ?: "Query required")) }
+            _state.update { it.copy(lastUpload = value, isUploading = false, message = infoMessage("Upload result", value.transactionStatus ?: "Query required")).withHistoryUpdated(listOf(value)) }
+            refresh()
         })
     }
 
@@ -353,6 +355,11 @@ class SafViewModel(
                     }
                     _state.update {
                         it.copy(
+                            pendingPage = if (result.safStatus == SafStatusOption.VOIDED) {
+                                it.pendingPage?.withoutVoided(transactionRequestId)
+                            } else {
+                                it.pendingPage
+                            },
                             isVoiding = false,
                             message = if (result.safStatus == SafStatusOption.VOIDED) {
                                 successMessage("Pending SAF transaction voided")
@@ -362,7 +369,9 @@ class SafViewModel(
                                     "Void response received without an offline SAF status. Refreshing the host list."
                                 )
                             },
-                        )
+                        ).let { next ->
+                            if (result.safStatus == SafStatusOption.VOIDED) next.withHistoryVoided(transactionRequestId) else next
+                        }
                     }
                     refresh()
                 }
@@ -431,7 +440,10 @@ class SafViewModel(
             if (acceptsTaskCallback(generation)) {
                 SafUploadTaskHistory.record(task.uploadTaskId)
                 task.items.forEach(transactionRepository::applySafFinalResult)
-                _state.update { it.copy(uploadTask = task, isUploading = false, isRefreshingTask = false) }
+                _state.update {
+                    it.copy(uploadTask = task, isUploading = false, isRefreshingTask = false)
+                        .withHistoryUpdated(task.items)
+                }
                 scheduleTaskPolling(task, generation, service)
             }
         },
@@ -574,4 +586,47 @@ class SafViewModel(
         const val PAGE_SIZE = 20
         const val TASK_POLL_INTERVAL_MS = 1_000L
     }
+}
+
+/** Drops a locally voided record from the displayed pending page and adjusts its totals. */
+private fun SafPendingPage.withoutVoided(transactionRequestId: String): SafPendingPage {
+    val removed = items.firstOrNull { it.transactionRequestId == transactionRequestId } ?: return this
+    val removedAmount = removed.totalAmount ?: removed.amount ?: java.math.BigDecimal.ZERO
+    return copy(
+        items = items - removed,
+        totalCount = (totalCount - 1).coerceAtLeast(0),
+        totalAmount = (totalAmount - removedAmount).max(java.math.BigDecimal.ZERO),
+    )
+}
+
+
+/** Replaces matching rows of the displayed history page so it follows SDK results without a re-query. */
+private fun SafState.withHistoryUpdated(updates: List<SafUploadSummary>): SafState {
+    val page = transactionsPage ?: return this
+    if (updates.isEmpty()) return this
+    val byId = updates.associateBy { it.transactionRequestId }
+    if (page.items.none { it.transactionRequestId in byId }) return this
+    return copy(
+        transactionsPage = page.copy(
+            items = page.items.map { old ->
+                val new = byId[old.transactionRequestId] ?: return@map old
+                new.copy(
+                    referenceOrderId = new.referenceOrderId ?: old.referenceOrderId,
+                    transactionId = new.transactionId ?: old.transactionId,
+                    baseAmount = new.baseAmount ?: old.baseAmount,
+                    amount = new.amount ?: old.amount,
+                    tipAmount = new.tipAmount ?: old.tipAmount,
+                    totalAmount = new.totalAmount ?: old.totalAmount,
+                    createTime = new.createTime ?: old.createTime,
+                    maskedPan = new.maskedPan ?: old.maskedPan,
+                )
+            }
+        )
+    )
+}
+
+/** Marks a history row as locally voided. */
+private fun SafState.withHistoryVoided(transactionRequestId: String): SafState {
+    val old = transactionsPage?.items?.firstOrNull { it.transactionRequestId == transactionRequestId } ?: return this
+    return withHistoryUpdated(listOf(old.copy(safStatus = SafStatusOption.VOIDED, transactionStatus = null)))
 }

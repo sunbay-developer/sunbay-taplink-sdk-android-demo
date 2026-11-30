@@ -99,13 +99,22 @@ data class Transaction(
      * Check if transaction failed
      */
     fun isFailed(): Boolean = status == TransactionStatus.FAILED
+
+    /**
+     * True once a follow-up VOID succeeded for this transaction, or the terminal
+     * confirmed a local SAF void. Updated automatically from SDK results.
+     */
+    fun isVoided(): Boolean = type != TransactionType.VOID && (
+        relatedTransactionStatus == RELATED_STATUS_VOIDED ||
+            safStatus == com.sunmi.tapro.taplink.demo.service.SafStatusOption.VOIDED
+        )
     
     /**
      * Check if transaction can be refunded
      * Only successful transactions of type SALE and POST_AUTH can be refunded
      */
     fun canRefund(): Boolean {
-        return isSuccess() && (
+        return isSuccess() && !isVoided() && relatedTransactionStatus != RELATED_STATUS_REFUNDED && (
             type == TransactionType.SALE ||
             type == TransactionType.POST_AUTH
         )
@@ -116,7 +125,7 @@ data class Transaction(
      * Only successful transactions of type SALE, AUTH, FORCED_AUTH and POST_AUTH can be voided
      */
     fun canVoid(): Boolean {
-        return isSuccess() && (
+        return isSuccess() && !isVoided() && (
             type == TransactionType.SALE ||
             type == TransactionType.AUTH ||
             type == TransactionType.REFUND ||
@@ -129,7 +138,7 @@ data class Transaction(
      * Only successful transactions of type SALE and POST_AUTH can be tip adjusted
      */
     fun canAdjustTip(): Boolean {
-        return isSuccess() && (
+        return isSuccess() && !isVoided() && (
             type == TransactionType.SALE ||
             type == TransactionType.POST_AUTH
         )
@@ -140,7 +149,7 @@ data class Transaction(
      * Only successful transactions of type AUTH and FORCED_AUTH can be incremental authorized
      */
     fun canIncrementalAuth(): Boolean {
-        return isSuccess() && (
+        return isSuccess() && !isVoided() && relatedTransactionStatus != RELATED_STATUS_CAPTURE && (
             type == TransactionType.AUTH
         )
     }
@@ -150,7 +159,7 @@ data class Transaction(
      * Only successful transactions of type AUTH and FORCED_AUTH can be post authorized
      */
     fun canPostAuth(): Boolean {
-        return isSuccess() && (
+        return isSuccess() && !isVoided() && relatedTransactionStatus != RELATED_STATUS_CAPTURE && (
             type == TransactionType.AUTH
         )
     }
@@ -164,6 +173,7 @@ data class Transaction(
      * Get status display name
      */
     fun getStatusDisplayName(): String {
+        if (isVoided()) return "Voided"
         return when (status) {
             TransactionStatus.LOCALLY_ACCEPTED -> "Accepted offline"
             TransactionStatus.PENDING -> "Pending"
@@ -209,6 +219,13 @@ data class Transaction(
         }
     }
 }
+
+/** Value of [Transaction.relatedTransactionStatus] once the transaction has been voided. */
+const val RELATED_STATUS_VOIDED = "VOIDED"
+const val RELATED_STATUS_REFUNDED = "REFUNDED"
+const val RELATED_STATUS_PART_REFUNDED = "PART_REFUNDED"
+const val RELATED_STATUS_CAPTURE = "CAPTURE"
+const val RELATED_STATUS_INCREMENTAL = "INCREMENTAL"
 
 /**
  * Batch close information

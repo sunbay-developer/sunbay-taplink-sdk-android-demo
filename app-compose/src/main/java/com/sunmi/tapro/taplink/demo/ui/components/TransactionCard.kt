@@ -103,7 +103,8 @@ fun TransactionCard(
                 }
                 StatusBadge(
                     status = transaction.status,
-                    size = BadgeSize.Medium
+                    size = BadgeSize.Medium,
+                    voided = transaction.isVoided()
                 )
             }
         } else {
@@ -155,7 +156,8 @@ fun TransactionCard(
                 ) {
                     StatusBadge(
                         status = transaction.status,
-                        size = BadgeSize.Medium
+                        size = BadgeSize.Medium,
+                    voided = transaction.isVoided()
                     )
                     AmountText(
                         amount = transaction.getDisplayAmount(),

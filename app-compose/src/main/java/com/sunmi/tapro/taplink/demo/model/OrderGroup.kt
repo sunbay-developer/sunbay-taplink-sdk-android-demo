@@ -45,6 +45,12 @@ data class OrderGroup(
         return transactions.any { it.isFailed() }
     }
     
+    /** True when every non-VOID transaction in the order has been voided. */
+    fun isVoided(): Boolean {
+        val originals = transactions.filter { it.type != TransactionType.VOID }
+        return originals.isNotEmpty() && originals.all { it.isVoided() }
+    }
+
     /**
      * Get overall order status based on transactions.
      *

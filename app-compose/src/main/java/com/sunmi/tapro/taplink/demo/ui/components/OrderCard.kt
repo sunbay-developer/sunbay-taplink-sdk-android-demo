@@ -121,7 +121,7 @@ fun OrderCard(
                 AmountText(orderGroup.totalAmount, style = AmountStyle.Medium,
                     currency = orderGroup.primaryTransaction.currency,
                     color = if (isSelected) MaterialTheme.colorScheme.brandEmphasis else MaterialTheme.colorScheme.onSurface)
-                StatusBadge(status = status, size = BadgeSize.Small)
+                StatusBadge(status = status, size = BadgeSize.Small, voided = orderGroup.isVoided())
             }
             Spacer(Modifier.height(8.dp))
             Text(
@@ -223,7 +223,7 @@ private fun TransactionRow(
             verticalArrangement = Arrangement.spacedBy(4.dp)) {
             AmountText(transaction.getDisplayAmount(), currency = transaction.currency,
                 style = AmountStyle.Medium, color = MaterialTheme.colorScheme.onSurface)
-            StatusBadge(status = transaction.status, size = BadgeSize.Small)
+            StatusBadge(status = transaction.status, size = BadgeSize.Small, voided = transaction.isVoided())
         }
     }
 }

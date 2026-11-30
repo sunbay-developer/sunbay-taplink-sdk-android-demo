@@ -958,6 +958,22 @@ class TransactionDetailViewModel(
                                       txn?.type != TransactionType.BATCH_CLOSE
 
                     when {
+                        // Terminal confirmed a local SAF void: the VOID succeeded and the
+                        // repository marks the original record as voided automatically.
+                        txn?.type == TransactionType.VOID &&
+                            result.safStatus == SafStatusOption.VOIDED -> {
+                            transactionRepository.updateTransactionWithAmounts(
+                                transactionRequestId = transactionRequestId,
+                                status = TransactionStatus.SUCCESS,
+                                transactionId = result.transactionId ?: result.originalTransactionId,
+                                errorCode = result.transactionResultCode,
+                                errorMessage = result.transactionResultMsg,
+                                completeTime = result.completeTime,
+                                offlineApproved = result.offlineApproved,
+                                safStatus = result.safStatus,
+                                safDetail = result.safDetail
+                            )
+                        }
                         result.isFailed() -> {
                             transactionRepository.updateTransactionStatus(
                                 transactionRequestId = transactionRequestId,
@@ -1003,15 +1019,7 @@ class TransactionDetailViewModel(
                                 completeTime = result.completeTime,
                                 cardInfo = cardInfo
                             )
-                            if (txn?.type == TransactionType.VOID) {
-                                txn.originalTransactionRequestId
-                                    ?.takeIf { it.isNotBlank() }
-                                    ?.let { originalRequestId ->
-                                        transactionRepository.updateTransaction(originalRequestId) {
-                                            it.copy(relatedTransactionStatus = "VOIDED")
-                                        }
-                                    }
-                            }
+                            // A successful VOID marks the original record via TransactionRepository.
                         }
                         else -> {
                             transactionRepository.updateTransactionStatus(

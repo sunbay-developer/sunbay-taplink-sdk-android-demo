@@ -83,7 +83,8 @@ fun TransactionHeader(
             Spacer(modifier = Modifier.width(12.dp))
             StatusBadge(
                 status = transaction.status,
-                size = BadgeSize.Small
+                size = BadgeSize.Small,
+                    voided = transaction.isVoided()
             )
             onClose?.let { close ->
                 IconButton(onClick = rememberDebouncedClick(onClick = close)) {
@@ -149,7 +150,8 @@ fun TransactionHeader(
         Spacer(modifier = Modifier.height(16.dp))
         StatusBadge(
             status = transaction.status,
-            size = BadgeSize.Large
+            size = BadgeSize.Large,
+                    voided = transaction.isVoided()
         )
     }
 }

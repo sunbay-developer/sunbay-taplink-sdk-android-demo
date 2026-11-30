@@ -23,6 +23,7 @@ import com.sunmi.tapro.taplink.demo.service.PaymentResult
 import com.sunmi.tapro.taplink.demo.service.PaymentService
 import com.sunmi.tapro.taplink.demo.service.SafCallback
 import com.sunmi.tapro.taplink.demo.service.SafModeOption
+import com.sunmi.tapro.taplink.demo.service.SafStatusOption
 import com.sunmi.tapro.taplink.demo.service.SafOperationError
 import com.sunmi.tapro.taplink.demo.ui.components.OfflineAcceptancePrompts
 import com.sunmi.tapro.taplink.demo.ui.screens.main.PaymentOption
@@ -1183,11 +1184,12 @@ class TransactionProgressViewModel(
                     )
                 }
 
+                val isVoidType = currentTransaction?.type == TransactionType.VOID
                 val safTransactionStatus = resolveSafTransactionStatus(
                     offlineApproved = result.offlineApproved,
                     safStatus = result.safStatus,
                     transactionStatus = result.transactionStatus,
-                )
+                )?.let { if (isVoidType && result.safStatus == SafStatusOption.VOIDED) TransactionStatus.SUCCESS else it }
                 if (safTransactionStatus != null) {
                     transactionRepository.updateTransactionWithAmounts(
                         transactionRequestId = transactionRequestId,

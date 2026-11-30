@@ -46,17 +46,24 @@ enum class BadgeSize(
  * @param status Transaction status to display
  * @param modifier Modifier for customization
  * @param size Badge size (Small, Medium, or Large)
+ * @param voided Show "Voided" instead of [status]
  */
 @Composable
 fun StatusBadge(
     status: TransactionStatus,
     modifier: Modifier = Modifier,
-    size: BadgeSize = BadgeSize.Medium
+    size: BadgeSize = BadgeSize.Medium,
+    voided: Boolean = false
 ) {
     val warning = if (MaterialTheme.colorScheme.surface.luminance() < 0.5f) Color(0xFFEFC078) else Color(0xFF805008)
     val success = MaterialTheme.colorScheme.tertiary
     val failure = MaterialTheme.colorScheme.error
-    val (backgroundColor, textColor, icon, text) = when (status) {
+    val (backgroundColor, textColor, icon, text) = if (voided) StatusConfig(
+        backgroundColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.12f),
+        textColor = MaterialTheme.colorScheme.onSurfaceVariant,
+        icon = Icons.Default.Close,
+        text = "Voided"
+    ) else when (status) {
         TransactionStatus.LOCALLY_ACCEPTED -> StatusConfig(
             backgroundColor = warning.copy(alpha = 0.12f),
             textColor = warning,
