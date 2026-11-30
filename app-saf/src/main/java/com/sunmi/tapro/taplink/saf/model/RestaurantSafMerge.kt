@@ -10,6 +10,10 @@ internal fun mergeRestaurantSafResult(
     if (existing?.status?.keepsConfirmedSafResult(result.safStatus, result.transactionStatus) == true) {
         return existing
     }
+    // A confirmed void is terminal; later upload/query/list results must not revive the record.
+    if (existing?.status == RestaurantPaymentStatus.VOIDED && result.safStatus != SafStatusOption.VOIDED) {
+        return existing
+    }
     val now = System.currentTimeMillis()
     val subtotalCents = result.baseAmount?.toLong()
         ?: existing?.subtotalCents

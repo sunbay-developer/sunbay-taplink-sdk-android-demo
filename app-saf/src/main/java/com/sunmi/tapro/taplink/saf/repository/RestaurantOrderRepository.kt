@@ -43,6 +43,7 @@ class RestaurantOrderRepository private constructor(context: Context) {
         val amounts = result.amount?.toRestaurantPaymentAmounts(result.tipAmount)
         updateRecord(transactionRequestId) {
             if (it.status.keepsConfirmedSafResult(result.safStatus, result.transactionStatus)) return@updateRecord it
+            if (it.status == RestaurantPaymentStatus.VOIDED && result.safStatus != com.sunmi.tapro.taplink.demo.service.SafStatusOption.VOIDED) return@updateRecord it
             it.copy(
                 status = resolveRestaurantPaymentStatus(result),
                 updatedAt = System.currentTimeMillis(),

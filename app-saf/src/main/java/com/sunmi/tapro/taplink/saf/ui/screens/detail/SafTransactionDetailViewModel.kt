@@ -286,8 +286,13 @@ class SafTransactionDetailViewModel(
         _state.update { it.copy(activeOperation = operation, message = null) }
         block(object : PaymentCallback {
             override fun onSuccess(result: PaymentResult) {
-                if (operationGeneration.get() != generation) return
-                applyPaymentResult(operation, result, relatedTransaction)
+                // Always persist the SDK result; only UI state is gated by the generation.
+                applyPaymentResult(
+                    operation,
+                    result,
+                    relatedTransaction,
+                    updateUi = operationGeneration.get() == generation,
+                )
             }
 
             override fun onFailure(code: String, message: String) {
@@ -341,11 +346,12 @@ class SafTransactionDetailViewModel(
         operation: SafDetailOperation,
         result: PaymentResult,
         relatedTransaction: RestaurantRelatedTransaction? = null,
+        updateUi: Boolean = true,
     ) {
         val transaction = _state.value.transaction
         val localVoidConfirmed = result.safStatus == SafStatusOption.VOIDED
         if (operation == SafDetailOperation.VOID && localVoidConfirmed && transaction != null) {
-            transactionRepository.removePendingTransaction(transaction.transactionRequestId)
+            transactionRepository.markVoided(transaction.transactionRequestId)
         }
         relatedTransaction?.let { related ->
             val resultRequestId = result.transactionRequestId
@@ -374,7 +380,7 @@ class SafTransactionDetailViewModel(
                     transactionRepository.upsertPendingTransaction(summary)
                     val merged = transactionRepository.getSafTransaction(summary.transactionRequestId) ?: summary
                     restaurantOrderRepository.applySafResult(merged)
-                    _state.update { it.copy(transaction = merged) }
+                    if (updateUi) _state.update { it.copy(transaction = merged) }
                 }
             }
             operation == SafDetailOperation.VOID && (localVoidConfirmed || result.isSuccess()) ->
@@ -385,6 +391,7 @@ class SafTransactionDetailViewModel(
                     safStatus = if (localVoidConfirmed) SafStatusOption.VOIDED else null,
                 )
         }
+        if (!updateUi) return
         val outcome = when {
             localVoidConfirmed -> "voided locally"
             result.safStatus == SafStatusOption.APPROVED && result.transactionStatus == null -> "accepted offline"

@@ -73,6 +73,18 @@ class TransactionRepository private constructor(context: Context) {
         updateTransactions { it - transactionRequestId }
     }
 
+    /**
+     * Keep a confirmed local void as a VOIDED entry instead of deleting it, so a later
+     * pending-list refresh that still reports the record cannot revive it.
+     */
+    fun markVoided(transactionRequestId: String) {
+        val existing = getSafTransaction(transactionRequestId)
+        upsertPendingTransaction(
+            (existing ?: SafUploadSummary(transactionRequestId = transactionRequestId, safStatus = SafStatusOption.VOIDED))
+                .copy(safStatus = SafStatusOption.VOIDED, transactionStatus = null)
+        )
+    }
+
     fun getSafTransaction(transactionRequestId: String): SafUploadSummary? =
         _safTransactions.value[transactionRequestId]
 
