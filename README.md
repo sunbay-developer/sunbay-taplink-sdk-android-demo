@@ -448,7 +448,7 @@ override fun onSuccess(result: PaymentResult) {
         result.isSuccess() -> handleSuccess(result)
         result.isFailed() -> {
             // result.code    → SDK standard error code (e.g. "307", "310")
-            // result.message → Detailed error from Tapro (e.g. "K004: Insufficient funds (051)")
+            // result.message → Detailed error from Tapro (e.g. "051: Insufficient funds")
             Log.e(TAG, "Failed: code=${result.code}, message=${result.message}")
         }
     }
