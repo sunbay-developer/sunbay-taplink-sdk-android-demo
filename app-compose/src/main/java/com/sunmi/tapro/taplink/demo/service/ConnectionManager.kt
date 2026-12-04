@@ -633,10 +633,7 @@ class ConnectionManager(
     private fun createConnectionConfig(mode: ConnectionMode, lanEndpoint: Pair<String, Int>? = null): ConnectionConfig {
         return when (mode) {
             ConnectionMode.ON_DEVICE -> {
-                val appToAppMode = when (ConnectionPreferences.getAppToAppMode(context)) {
-                    ConnectionPreferences.AppToAppMode.CUSTOM -> AppToAppMode.CUSTOM
-                    ConnectionPreferences.AppToAppMode.HEADLESS -> AppToAppMode.HEADLESS
-                }
+                val appToAppMode = AppToAppMode.CUSTOM
                 Log.d(TAG, "Creating On-Device connection config, mode=$appToAppMode")
                 ConnectionConfig.createOnDeviceMode(appToAppMode)
             }
@@ -670,10 +667,7 @@ class ConnectionManager(
                 ).setAutoReconnect(autoReconnect)
             }
             ConnectionMode.APP_TO_APP -> {
-                val appToAppMode = when (ConnectionPreferences.getAppToAppMode(context)) {
-                    ConnectionPreferences.AppToAppMode.CUSTOM -> AppToAppMode.CUSTOM
-                    ConnectionPreferences.AppToAppMode.HEADLESS -> AppToAppMode.HEADLESS
-                }
+                val appToAppMode = AppToAppMode.CUSTOM
                 Log.d(TAG, "Creating App-to-App connection config, mode=$appToAppMode")
                 ConnectionConfig.createAppMode(appToAppMode)
             }
