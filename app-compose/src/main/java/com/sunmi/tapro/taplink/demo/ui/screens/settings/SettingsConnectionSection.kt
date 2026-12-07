@@ -1774,7 +1774,7 @@ private fun AdvancedSdkSettingsCard(
                         )
                         SettingsSwitchRow(
                             label = "Skip result screen on terminal",
-                            description = "Automatically return to POS after payment.",
+                            description = "Configured at TaplinkSDK.init(). Off by default (AUTO shows result screen); turn on to pass SKIP and return to POS automatically.",
                             checked = state.sdkResultDisplaySkip,
                             onCheckedChange = { onIntent(SettingsIntent.UpdateSdkResultDisplaySkip(it)) }
                         )
