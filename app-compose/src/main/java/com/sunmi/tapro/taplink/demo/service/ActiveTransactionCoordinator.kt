@@ -80,19 +80,22 @@ class ActiveTransactionCoordinator(
 
     private fun recomputeState(transactions: List<Transaction>) {
         val currentViewedId = viewedTransactionId.value
-        val minimized = minimizedIds.value
         val dismissed = dismissedIds.value
 
-        val activeNonDraftIds = transactions
-            .filter { isActiveNonDraft(it) }
-            .map { it.transactionRequestId }
-            .toSet()
-
-        if (activeNonDraftIds.isNotEmpty()) {
-            trackedCompletionIds.update { current ->
-                (current + activeNonDraftIds).filterNot { it in dismissed }.toSet()
+        // If the user is currently viewing a transaction on TransactionProgressScreen and it reaches
+        // a terminal state, clear its minimized/completion tracking so returning via Done won't keep it in the bar.
+        if (currentViewedId != null) {
+            val viewedTxn = transactions.firstOrNull { it.transactionRequestId == currentViewedId }
+            val viewedIsTerminal = viewedTxn != null &&
+                viewedTxn.status != TransactionStatus.PENDING &&
+                viewedTxn.status != TransactionStatus.PROCESSING
+            if (viewedIsTerminal) {
+                trackedCompletionIds.update { it - currentViewedId }
+                minimizedIds.update { it - currentViewedId }
             }
         }
+
+        val minimized = minimizedIds.value
 
         val activeIds = transactions
             .filter { it.status == TransactionStatus.PENDING || it.status == TransactionStatus.PROCESSING }
@@ -156,7 +159,10 @@ class ActiveTransactionCoordinator(
     fun markViewed(transactionRequestId: String) {
         viewedTransactionId.value = transactionRequestId
         val txn = transactionRepository.getTransactionByRequestId(transactionRequestId)
-        if (txn != null && (txn.status == TransactionStatus.SUCCESS || txn.status == TransactionStatus.FAILED)) {
+        if (txn != null &&
+            txn.status != TransactionStatus.PENDING &&
+            txn.status != TransactionStatus.PROCESSING
+        ) {
             trackedCompletionIds.update { it - transactionRequestId }
             minimizedIds.update { it - transactionRequestId }
         }

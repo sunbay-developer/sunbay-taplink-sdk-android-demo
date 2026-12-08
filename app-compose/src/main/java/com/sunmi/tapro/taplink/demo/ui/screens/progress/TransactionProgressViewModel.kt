@@ -783,9 +783,13 @@ class TransactionProgressViewModel(
                     val tipConfig = com.sunmi.tapro.taplink.demo.util.TipConfigBuilder.buildFromPreferences(
                         DependencyProvider.requireContext()
                     )
+                    val sdkTransactionRequestId = Constants.resolveSaleRequestIdForTest(
+                        defaultRequestId = transactionForRequest.transactionRequestId,
+                        transactions = transactionRepository.getAllTransactions()
+                    )
                     paymentService.executeSaleWithSaf(
                         referenceOrderId = transactionForRequest.referenceOrderId ?: "",
-                        transactionRequestId = transactionForRequest.transactionRequestId,
+                        transactionRequestId = sdkTransactionRequestId,
                         amount = requestedAmount,
                         currency = transactionForRequest.currency,
                         description = "Sale - ${_state.value.orderItems.size} items",
@@ -1693,6 +1697,10 @@ class TransactionProgressViewModel(
             pollingJob = null
             _state.update { SplitPaymentLogic.returnToSplitSelectionAfterFailure(it) }
             return
+        }
+        val id = _state.value.transactionId ?: currentTransaction?.transactionRequestId
+        if (!id.isNullOrBlank()) {
+            DependencyProvider.activeTransactionCoordinator.dismissCompleted(id)
         }
         _state.update {
             it.copy(navigationEvent = TransactionProgressNavigationEvent.ToMain)

@@ -719,9 +719,13 @@ class MainViewModel(
                 val tipConfig = com.sunmi.tapro.taplink.demo.util.TipConfigBuilder.buildFromPreferences(
                     getApplication()
                 )
+                val sdkTransactionRequestId = com.sunmi.tapro.taplink.demo.util.Constants.resolveSaleRequestIdForTest(
+                    defaultRequestId = transactionRequestId,
+                    transactions = transactionRepository.getAllTransactions()
+                )
                 paymentService.forTerminal(transaction.terminalSn).executeSaleWithSaf(
                     referenceOrderId = referenceOrderId,
-                    transactionRequestId = transactionRequestId,
+                    transactionRequestId = sdkTransactionRequestId,
                     amount = payableAmount,
                     currency = CURRENCY,
                     description = "Sale - ${_state.value.orderItems.size} items",
