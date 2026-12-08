@@ -88,7 +88,9 @@ class MainViewModel(
     private val safModeGeneration = AtomicInteger(0)
     
     init {
-        DependencyProvider.terminalDirectory.beginCheckout()
+        DependencyProvider.terminalDirectory.beginCheckout(
+            DependencyProvider.activeTransactionCoordinator.busyTerminalSns.value
+        )
         loadProducts()
         observeConnectionStatus()
         observeTerminalDirectory()
@@ -567,7 +569,11 @@ class MainViewModel(
                 val referenceOrderId = "${com.sunmi.tapro.taplink.demo.util.Constants.ORDER_ID_PREFIX}$timestamp"
                 val transactionRequestId = "${com.sunmi.tapro.taplink.demo.util.Constants.TRANSACTION_REQUEST_ID_PREFIX}${timestamp}"
 
-                DependencyProvider.terminalDirectory.beginCheckout()
+                if (DependencyProvider.checkoutTerminalSn() == null) {
+                    DependencyProvider.terminalDirectory.beginCheckout(
+                        DependencyProvider.activeTransactionCoordinator.busyTerminalSns.value
+                    )
+                }
                 val draftTransaction = Transaction(
                     terminalSn = DependencyProvider.checkoutTerminalSn(),
                     transactionRequestId = transactionRequestId,
@@ -1263,7 +1269,9 @@ class MainViewModel(
      * Payment buttons remain enabled to allow new transactions.
      */
     private fun clearOrder() {
-        DependencyProvider.terminalDirectory.beginCheckout()
+        DependencyProvider.terminalDirectory.beginCheckout(
+            DependencyProvider.activeTransactionCoordinator.busyTerminalSns.value
+        )
         _state.update {
             it.copy(
                 orderItems = emptyList(),

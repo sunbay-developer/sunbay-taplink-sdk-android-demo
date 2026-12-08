@@ -123,7 +123,22 @@ class TerminalDirectory(
     // An empty registry includes legacy LAN/App-to-App/Cable connections. The SDK owns that default route.
     fun targetForNewTransaction(): String? = state.value.selectedSn
 
-    fun beginCheckout() {
-        mutableState.update { it.copy(selectedSn = it.terminals.firstOrNull()?.terminalSn) }
+    fun beginCheckout(busyTerminalSns: Set<String> = emptySet()) {
+        mutableState.update { state ->
+            fun isIdle(t: DemoTerminal): Boolean =
+                t.availability.equals("READY", ignoreCase = true) ||
+                    t.availability.equals("AVAILABLE", ignoreCase = true)
+
+            val preferred = state.terminals.firstOrNull {
+                it.state.equals("CONNECTED", ignoreCase = true) &&
+                    isIdle(it) &&
+                    it.terminalSn !in busyTerminalSns
+            } ?: state.terminals.firstOrNull {
+                isIdle(it) && it.terminalSn !in busyTerminalSns
+            } ?: state.terminals.firstOrNull {
+                it.terminalSn !in busyTerminalSns
+            } ?: state.terminals.firstOrNull()
+            state.copy(selectedSn = preferred?.terminalSn)
+        }
     }
 }

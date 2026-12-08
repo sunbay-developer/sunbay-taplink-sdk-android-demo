@@ -28,6 +28,11 @@ sealed class TransactionProgressIntent {
      * Navigate back to main screen
      */
     object NavigateBack : TransactionProgressIntent()
+
+    /**
+     * Minimize ongoing transaction to the top bar and return to main screen
+     */
+    object MinimizeTransaction : TransactionProgressIntent()
     
     /**
      * Navigate to transaction detail screen

@@ -225,6 +225,7 @@ fun ConnectionStatusIndicator(
     modifier: Modifier = Modifier,
     connectedTerminals: List<DemoTerminal> = emptyList(),
     selectedTerminalSn: String? = null,
+    busyTerminalSns: Set<String> = emptySet(),
     onSelectTerminal: ((String) -> Unit)? = null,
     horizontalAlignment: Alignment.Horizontal = Alignment.Start,
     compact: Boolean = false
@@ -279,6 +280,7 @@ fun ConnectionStatusIndicator(
             if (collapseMultiModes) {
                 ConnectedMultiModePill(
                     modeGroups = modeGroups,
+                    busyTerminalSns = busyTerminalSns,
                     expanded = expandedModeKey == "__ALL__",
                     onToggleExpand = {
                         expandedModeKey = if (expandedModeKey == "__ALL__") null else "__ALL__"
@@ -293,6 +295,7 @@ fun ConnectionStatusIndicator(
                 modeGroups.forEach { group ->
                     ConnectedModePill(
                         group = group,
+                        busyTerminalSns = busyTerminalSns,
                         expanded = expandedModeKey == group.modeKey,
                         onToggleExpand = {
                             expandedModeKey = if (expandedModeKey == group.modeKey) null else group.modeKey
@@ -323,6 +326,7 @@ fun ConnectionStatusIndicator(
 @Composable
 private fun ConnectedModePill(
     group: ConnectedModeGroup,
+    busyTerminalSns: Set<String>,
     expanded: Boolean,
     onToggleExpand: () -> Unit,
     onDismiss: () -> Unit,
@@ -400,6 +404,7 @@ private fun ConnectedModePill(
         ) {
             ModeGroupDropdownSection(
                 group = group,
+                busyTerminalSns = busyTerminalSns,
                 onDismiss = onDismiss,
                 onSelectTerminal = onSelectTerminal
             )
@@ -410,6 +415,7 @@ private fun ConnectedModePill(
 @Composable
 private fun ConnectedMultiModePill(
     modeGroups: List<ConnectedModeGroup>,
+    busyTerminalSns: Set<String>,
     expanded: Boolean,
     onToggleExpand: () -> Unit,
     onDismiss: () -> Unit,
@@ -498,6 +504,7 @@ private fun ConnectedMultiModePill(
                 }
                 ModeGroupDropdownSection(
                     group = group,
+                    busyTerminalSns = busyTerminalSns,
                     onDismiss = onDismiss,
                     onSelectTerminal = onSelectTerminal
                 )
@@ -509,6 +516,7 @@ private fun ConnectedMultiModePill(
 @Composable
 private fun ModeGroupDropdownSection(
     group: ConnectedModeGroup,
+    busyTerminalSns: Set<String>,
     onDismiss: () -> Unit,
     onSelectTerminal: ((String) -> Unit)?
 ) {
@@ -533,16 +541,22 @@ private fun ModeGroupDropdownSection(
         )
     } else {
         group.terminals.forEach { terminal ->
-            val statusText = terminal.availability
-                ?.takeIf { it.isNotBlank() && !it.equals("UNKNOWN", ignoreCase = true) }
-                ?.let(::formatStatusText)
-                ?: terminal.state
+            val isLocalBusy = terminal.sn in busyTerminalSns
+            val statusText = if (isLocalBusy) {
+                "Busy (In Progress)"
+            } else {
+                terminal.availability
                     ?.takeIf { it.isNotBlank() && !it.equals("UNKNOWN", ignoreCase = true) }
                     ?.let(::formatStatusText)
+                    ?: terminal.state
+                        ?.takeIf { it.isNotBlank() && !it.equals("UNKNOWN", ignoreCase = true) }
+                        ?.let(::formatStatusText)
+            }
             val warningColor = if (colors.surface.luminance() > 0.5f) Color(0xFF805008) else Color(0xFFEFC078)
-            val statusColor = when (terminal.availability?.uppercase(Locale.ROOT)) {
-                "READY" -> colors.tertiary
-                "BUSY", "RECOVERING", "NOT_READY" -> warningColor
+            val statusColor = when {
+                isLocalBusy -> warningColor
+                terminal.availability?.uppercase(Locale.ROOT) == "READY" -> colors.tertiary
+                terminal.availability?.uppercase(Locale.ROOT) in setOf("BUSY", "RECOVERING", "NOT_READY") -> warningColor
                 else -> colors.onSurfaceVariant
             }
             DropdownMenuItem(

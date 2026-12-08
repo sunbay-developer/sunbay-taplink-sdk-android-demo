@@ -11,6 +11,7 @@ import com.fasterxml.jackson.databind.ObjectMapper
 import com.fasterxml.jackson.module.kotlin.registerKotlinModule
 import com.sunmi.tapro.taplink.demo.repository.TransactionRepository
 import com.sunmi.tapro.taplink.demo.service.cloud.CloudPaymentService
+import com.sunmi.tapro.taplink.demo.service.ActiveTransactionCoordinator
 import com.sunmi.tapro.taplink.demo.service.ConnectionManager
 import com.sunmi.tapro.taplink.demo.service.PaymentService
 import com.sunmi.tapro.taplink.demo.service.SafResultCoordinator
@@ -252,5 +253,16 @@ object DependencyProvider {
      */
     val secondaryDisplayManager: SecondaryDisplayManager by lazy {
         SecondaryDisplayManager(requireApplication())
+    }
+
+    /**
+     * Coordinator for parallel and minimized transactions.
+     */
+    val activeTransactionCoordinator: ActiveTransactionCoordinator by lazy {
+        ActiveTransactionCoordinator(
+            context = requireApplication(),
+            transactionRepository = transactionRepository,
+            paymentServiceProvider = { terminalSn -> serviceForTransaction(terminalSn, paymentService) }
+        )
     }
 }

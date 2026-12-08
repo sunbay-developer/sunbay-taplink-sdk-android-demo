@@ -132,6 +132,7 @@ class TransactionProgressViewModel(
             is TransactionProgressIntent.RetryTransaction -> retryTransaction()
             is TransactionProgressIntent.AbortTransaction -> abortTransaction()
             is TransactionProgressIntent.NavigateBack -> navigateBack()
+            is TransactionProgressIntent.MinimizeTransaction -> minimizeTransaction()
             is TransactionProgressIntent.NavigateToDetail -> navigateToDetail()
             is TransactionProgressIntent.DismissMessage -> dismissMessage()
             is TransactionProgressIntent.ClearNavigationEvent -> clearNavigationEvent()
@@ -344,6 +345,7 @@ class TransactionProgressViewModel(
      */
     fun observeTransaction(transactionId: String) {
         Log.d(TAG, "Start observing transaction requestId=$transactionId")
+        DependencyProvider.activeTransactionCoordinator.markViewed(transactionId)
         _state.update { it.copy(transactionId = transactionId, isLoading = true) }
         refreshSafState()
 
@@ -414,8 +416,8 @@ class TransactionProgressViewModel(
                 } catch (e: Exception) { false }
                 
                 if (isCloudMode) {
-                    Log.d(TAG, "Cloud PROCESSING detected via repository observation, starting polling: ${transaction.transactionRequestId}")
-                    startCloudPolling(transaction.transactionRequestId)
+                    Log.d(TAG, "Cloud PROCESSING detected via repository observation, delegating polling to coordinator: ${transaction.transactionRequestId}")
+                    DependencyProvider.activeTransactionCoordinator.ensureCloudPolling(transaction.transactionRequestId)
                 }
             }
         }
@@ -1164,7 +1166,7 @@ class TransactionProgressViewModel(
                             transactionId = result.transactionId ?: result.originalTransactionId
                         )
 
-                        startCloudPolling(transactionRequestId)
+                        DependencyProvider.activeTransactionCoordinator.ensureCloudPolling(transactionRequestId)
                         return
                     }
                 }
@@ -1696,6 +1698,16 @@ class TransactionProgressViewModel(
             it.copy(navigationEvent = TransactionProgressNavigationEvent.ToMain)
         }
     }
+
+    private fun minimizeTransaction() {
+        val id = _state.value.transactionId ?: currentTransaction?.transactionRequestId
+        if (!id.isNullOrBlank()) {
+            DependencyProvider.activeTransactionCoordinator.minimizeTransaction(id)
+        }
+        _state.update {
+            it.copy(navigationEvent = TransactionProgressNavigationEvent.ToMain)
+        }
+    }
     
     /**
      * Navigate to transaction detail screen
@@ -1918,6 +1930,9 @@ class TransactionProgressViewModel(
      */
     override fun onCleared() {
         super.onCleared()
+        _state.value.transactionId?.let { id ->
+            DependencyProvider.activeTransactionCoordinator.clearViewed(id)
+        }
         splitResetJob?.cancel()
         splitResetJob = null
         observeTransactionJob?.cancel()
