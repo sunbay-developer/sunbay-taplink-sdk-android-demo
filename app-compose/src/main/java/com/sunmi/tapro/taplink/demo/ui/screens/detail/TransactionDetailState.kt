@@ -21,7 +21,6 @@ data class TransactionDetailState(
     val transactionId: String? = null,
     val transaction: Transaction? = null,
     val orderNumber: Int? = null,
-    val followUpSnOverride: String? = null,
     /** Order items (what was ordered) for POS-style order detail */
     val orderItems: List<OrderItem> = emptyList(),
 
@@ -45,7 +44,7 @@ data class TransactionDetailState(
     val navigationEvent: TransactionDetailNavigationEvent? = null
 ) {
     val followUpTerminalSn: String?
-        get() = followUpSnOverride ?: transaction?.terminalSn
+        get() = transaction?.terminalSn
 
     /**
      * Check if transaction data is loaded

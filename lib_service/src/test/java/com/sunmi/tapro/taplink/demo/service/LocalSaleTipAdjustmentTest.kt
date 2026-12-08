@@ -50,7 +50,6 @@ class LocalSaleTipAdjustmentTest {
         LocalSaleTipPreferences.setAdjustmentAllowed(context, true)
         sale(terminal, tipAmount = BigDecimal.ONE)
         val original = requests.last() as SaleRequest
-        assertEquals("TERMINAL-A", original.terminalSn)
         assertEquals(BigDecimal("100"), original.amount.tipAmount)
         assertEquals(true, original.tipConfig?.allowTipAdjustment)
 
@@ -69,7 +68,6 @@ class LocalSaleTipAdjustmentTest {
                 tipConfig = collection, safMode = SafModeOption.OFFLINE_ONLY, callback = callback
             )
             val request = requests.last() as SaleRequest
-            assertEquals("TERMINAL-B", request.terminalSn)
             assertEquals(enabled, request.tipConfig?.allowTipAdjustment)
             assertEquals(true, request.tipConfig?.useHostConfig)
             assertEquals("OFFLINE_ONLY", request.safMode?.name)

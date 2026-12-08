@@ -38,7 +38,6 @@ fun TransactionDetailTableScreen(
     onToggleCardInfo: () -> Unit,
     onPerformOperation: (TransactionType) -> Unit,
     onQueryTransaction: () -> Unit,
-    terminalSelector: @Composable () -> Unit,
     onUploadSaf: () -> Unit,
     onVoidSaf: () -> Unit,
     orderNumber: String? = null,
@@ -102,7 +101,6 @@ fun TransactionDetailTableScreen(
                         transaction.type != TransactionType.BATCH_CLOSE
                     if (shouldShowOperations) {
                         OperationPanel(
-                            terminalSelector = terminalSelector,
                             availableOperations = availableOperations,
                             isQuerying = isQuerying,
                             isEnabled = !isLoading && !isQuerying,

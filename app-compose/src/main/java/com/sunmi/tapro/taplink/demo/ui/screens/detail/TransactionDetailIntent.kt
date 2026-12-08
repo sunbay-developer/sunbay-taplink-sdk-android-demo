@@ -7,7 +7,6 @@ import com.sunmi.tapro.taplink.demo.model.TransactionType
  * Following MVI pattern for unidirectional data flow
  */
 sealed class TransactionDetailIntent {
-    data class SelectFollowUpTerminal(val terminalSn: String?) : TransactionDetailIntent()
 
     /**
      * Load transaction details by ID

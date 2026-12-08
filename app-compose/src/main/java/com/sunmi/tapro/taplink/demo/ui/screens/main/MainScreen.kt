@@ -206,10 +206,7 @@ fun MainScreen(
                 landscapeCheckout = screenConfig.isLandscape,
                 onIntent = viewModel::handleIntent,
                 onPay = onPayClick,
-                onPayLandscape = onPayClickLandscape,
-                terminalSelection = {
-                    TerminalSelection(enabled = !state.isInitiatingPayment && !state.isAwaitingSecondaryTipSelection)
-                }
+                onPayLandscape = onPayClickLandscape
             )
 
             // Message card overlay - floats on top
@@ -437,8 +434,7 @@ internal fun CheckoutWorkspace(
     landscapeCheckout: Boolean,
     onIntent: (MainIntent) -> Unit,
     onPay: () -> Unit,
-    onPayLandscape: () -> Unit,
-    terminalSelection: @Composable () -> Unit = {}
+    onPayLandscape: () -> Unit
 ) {
     val quantities = remember(state.orderItems) {
         state.orderItems.groupBy { it.product.id }.mapValues { (_, items) -> items.sumOf { it.quantity } }
@@ -495,7 +491,6 @@ internal fun CheckoutWorkspace(
                 Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null)
             }
         } else {
-            Box(Modifier.padding(horizontal = 16.dp)) { terminalSelection() }
             ModernPaymentButton(
                 enabled = state.canProcessPayment && !state.isAwaitingSecondaryTipSelection,
                 isLoading = state.isInitiatingPayment,

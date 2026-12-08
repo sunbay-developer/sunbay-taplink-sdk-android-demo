@@ -87,7 +87,6 @@ class TransactionDetailViewModel(
      */
     fun handleIntent(intent: TransactionDetailIntent) {
         when (intent) {
-            is TransactionDetailIntent.SelectFollowUpTerminal -> _state.update { it.copy(followUpSnOverride = intent.terminalSn) }
             is TransactionDetailIntent.LoadTransaction -> loadTransaction(intent.transactionId)
             is TransactionDetailIntent.PerformOperation -> performOperation(intent.operationType)
             is TransactionDetailIntent.ShowOperationDialog -> showOperationDialog(intent.operationType)
@@ -125,8 +124,7 @@ class TransactionDetailViewModel(
             current.copy(
                 isLoading = true,
                 transactionId = transactionId,
-                isQuerying = current.transactionId == transactionId && current.isQuerying,
-                followUpSnOverride = if (current.transactionId == transactionId) current.followUpSnOverride else null
+                isQuerying = current.transactionId == transactionId && current.isQuerying
             )
         }
         

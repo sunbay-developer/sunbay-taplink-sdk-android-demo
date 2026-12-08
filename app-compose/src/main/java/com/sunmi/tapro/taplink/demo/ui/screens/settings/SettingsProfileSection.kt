@@ -57,7 +57,6 @@ import com.sunmi.tapro.taplink.demo.service.TerminalInfo
 import com.sunmi.tapro.taplink.demo.service.TerminalTid
 import com.sunmi.tapro.taplink.demo.service.cloud.CloudQueryPage
 import com.sunmi.tapro.taplink.demo.service.cloud.CloudTerminalProfile
-import com.sunmi.tapro.taplink.demo.ui.components.ConnectedDevicesSection
 import com.sunmi.tapro.taplink.demo.ui.components.observeTerminals
 import com.sunmi.tapro.taplink.demo.ui.theme.TaplinkTheme
 import com.sunmi.tapro.taplink.demo.ui.theme.brandEmphasis
@@ -97,16 +96,6 @@ private fun LocalProfileContent(
     val isTargetLoading = state.isProfileLoading && (targetSn == null || state.loadingProfileSn == targetSn)
 
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        ConnectedDevicesSection(
-            selectedSn = targetSn,
-            onSelectTerminal = { sn ->
-                selectedSn = sn
-                if (state.profileFor(sn) == null && !state.isProfileLoading) {
-                    onIntent(SettingsIntent.RefreshProfile(sn))
-                }
-            }
-        )
-
         TerminalDirectoryHeaderCard(
             terminals = terminals,
             selectedSn = targetSn,

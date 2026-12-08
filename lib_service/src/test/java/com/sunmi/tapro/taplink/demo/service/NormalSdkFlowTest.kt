@@ -22,7 +22,6 @@ class NormalSdkFlowTest {
         val target = TaplinkPaymentService(dispatch = { request, _ -> sent += request }).forTerminal("B")
         target.executeQueryWithIds("REQ-A", "TX-A", callback)
         val query = sent.single() as QueryRequest
-        assertEquals("B", query.terminalSn)
         assertEquals("REQ-A", query.transactionRequestId)
         assertEquals("TX-A", query.transactionId)
     }
@@ -34,30 +33,10 @@ class NormalSdkFlowTest {
         target.executeRefund("ORDER-A", "REFUND-B", "TX-A", "REQ-A", BigDecimal.ONE,
             "USD", "Refund", null, callback = callback)
         val query = sent[0] as QueryRequest
-        assertEquals("B", query.terminalSn)
         assertEquals("REQ-A", query.transactionRequestId)
         val refund = sent[1] as RefundRequest
-        assertEquals("B", refund.terminalSn)
         assertEquals("TX-A", refund.originalTransactionId)
         assertNull(refund.originalTransactionRequestId)
-    }
-
-    @Test fun terminalInfoRoutesToSelectedSnOrUsesLegacyOverload() {
-        val targets = mutableListOf<String?>()
-        val sdk = Proxy.newProxyInstance(TaplinkApi::class.java.classLoader, arrayOf(TaplinkApi::class.java)) { _, method, args ->
-            assertEquals("getTerminalInfo", method.name)
-            targets.add(if (args.size == 2) args[0] as String else null)
-            null
-        } as TaplinkApi
-        val service = TaplinkPaymentService(sdkProvider = { sdk })
-        val listener = object : TerminalInfoCallback {
-            override fun onSuccess(info: TerminalInfo) = Unit
-            override fun onFailure(code: String, message: String) = Unit
-        }
-        service.forTerminal("B").getTerminalInfo(listener)
-        service.forTerminal("A").getTerminalInfo(listener)
-        service.getTerminalInfo(listener)
-        assertEquals(listOf("B", "A", null), targets)
     }
 
     @Test fun normalSaleQueryAbortStayOnOriginalTerminalAfterAnotherCheckout() {
@@ -71,14 +50,10 @@ class NormalSdkFlowTest {
         original.executeQuery("REQ-A", callback)
         original.executeAbort(null, "REQ-A", "cancel original", callback)
         val sale = sent[0].second as SaleRequest
-        assertEquals("A", sale.terminalSn)
         assertEquals(BigDecimal("1234"), sale.amount.orderAmount)
         assertEquals(20000L, sale.requestTimeout)
         assertEquals(PrintReceipt.NONE, sale.printReceipt)
-        assertEquals("B", (sent[1].second as SaleRequest).terminalSn)
-        assertEquals("A", (sent[2].second as QueryRequest).terminalSn)
         assertEquals("REQ-A", (sent[2].second as QueryRequest).transactionRequestId)
-        assertEquals("A", (sent[3].second as AbortRequest).terminalSn)
         assertEquals("REQ-A", (sent[3].second as AbortRequest).originalTransactionRequestId)
     }
 
@@ -102,13 +77,11 @@ class NormalSdkFlowTest {
         service.executeTipAdjust("ORDER-A", "TIP-A", "TX-A", "REQ-A", BigDecimal.ONE, "tip", callback)
         service.executeBatchClose("BATCH-A", "batch", PrintReceipt.NONE, callback)
         assertEquals(9, sent.size)
-        sent.forEach { assertEquals(it.first, "A", (it.second as BaseTransactionRequest).terminalSn) }
         assertEquals(BigDecimal("1000"), (sent[0].second as AuthRequest).amount.orderAmount)
         assertEquals("TX-A", (sent[2].second as RefundRequest).originalTransactionId)
         assertNull((sent[2].second as RefundRequest).referenceOrderId)
         assertEquals("ORDER-A", (sent[3].second as RefundRequest).referenceOrderId)
         service.executeQueryByTransactionId("TX-A", callback)
-        assertEquals("A", (sent.last().second as QueryRequest).terminalSn)
     }
 
     @Test fun repeatedConnectDoesNotDisconnectAndCallbacksKeepTheirOwnListener() {
@@ -136,9 +109,8 @@ class NormalSdkFlowTest {
         assertEquals(listOf("second:B", "first:A"), events)
         assertTrue(disconnects.isEmpty())
         assertEquals(listOf("192.168.1.10", "192.168.1.11"), connections.map { it.first.host })
-        service.disconnectTerminal("A")
         service.disconnect()
-        assertEquals(listOf("A", "ALL"), disconnects)
+        assertEquals(listOf("ALL"), disconnects)
     }
 
     @Test fun safSaleAndLocalVoidKeepOriginalTerminalAndNullableOutcome() {
@@ -167,9 +139,7 @@ class NormalSdkFlowTest {
         original.voidPendingSafTransaction("REQ-A", listener)
         val sale = sent[0] as SaleRequest
         val void = sent[1] as VoidRequest
-        assertEquals("A", sale.terminalSn)
         assertEquals(20000L, sale.requestTimeout)
-        assertEquals("A", void.terminalSn)
         assertEquals("REQ-A", void.originalTransactionRequestId)
         assertTrue(void.transactionRequestId.length <= 32)
         assertNotEquals("REQ-A", void.transactionRequestId)

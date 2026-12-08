@@ -52,7 +52,6 @@ fun OperationPanel(
     labelOverrides: Map<TransactionType, String> = emptyMap(),
     onPerformOperation: (TransactionType) -> Unit,
     onQueryClick: () -> Unit,
-    terminalSelector: @Composable () -> Unit,
     showSafActions: Boolean = false,
     isSafOperationInProgress: Boolean = false,
     onUploadSaf: () -> Unit = {},
@@ -70,7 +69,6 @@ fun OperationPanel(
     val showDirectButton = totalActions == 1
 
     Column(modifier = modifier.fillMaxWidth()) {
-        terminalSelector()
         if (showDirectButton) {
             if (availableOperations.size == 1) {
                 OutlinedButton(

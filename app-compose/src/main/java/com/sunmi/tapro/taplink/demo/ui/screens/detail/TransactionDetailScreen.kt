@@ -1,7 +1,6 @@
 package com.sunmi.tapro.taplink.demo.ui.screens.detail
 
 import com.sunmi.tapro.taplink.demo.di.DependencyProvider
-import com.sunmi.tapro.taplink.demo.ui.components.observeTerminals
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
@@ -228,14 +227,6 @@ private fun TransactionDetailScreenContent(
                     },
                     onIntent = viewModel::handleIntent,
                     onCloseDetail = onCloseDetail,
-                    terminalSelector = {
-                        val transaction = state.transaction
-                        if (transaction.terminalSn != null || DependencyProvider.paymentService === DependencyProvider.taplinkPaymentService) {
-                            FollowUpTerminalSelector(state) { sn ->
-                                viewModel.handleIntent(TransactionDetailIntent.SelectFollowUpTerminal(sn))
-                            }
-                        }
-                    },
                 )
             }
 
@@ -263,48 +254,6 @@ private fun TransactionDetailScreenContent(
     }
 }
 
-@Composable
-private fun FollowUpTerminalSelector(state: TransactionDetailState, select: (String?) -> Unit) {
-    val devices = observeTerminals().terminals
-    var expanded by remember { mutableStateOf(false) }
-    var custom by remember { mutableStateOf(false) }
-    var input by remember { mutableStateOf("") }
-    val original = state.transaction?.terminalSn ?: "SDK default"
-    Box {
-        TextButton(onClick = { DependencyProvider.terminalDirectory.refresh(); expanded = true }, enabled = !state.isQuerying) {
-            Text("Follow-up terminal: ${state.followUpSnOverride ?: original}", modifier = Modifier.weight(1f, fill = false))
-            Icon(Icons.Default.ArrowDropDown, contentDescription = null)
-        }
-        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-            DropdownMenuItem(text = { Text("Original · $original") }, onClick = {
-                select(null)
-                expanded = false
-            })
-            devices.filter { it.terminalSn != state.transaction?.terminalSn }.forEach { device ->
-                DropdownMenuItem(text = { Text(device.terminalSn) }, onClick = {
-                    select(device.terminalSn)
-                    expanded = false
-                })
-            }
-            DropdownMenuItem(text = { Text("Enter a test SN…") }, onClick = {
-                input = state.followUpSnOverride.orEmpty()
-                expanded = false
-                custom = true
-            })
-        }
-    }
-    if (custom) {
-        AlertDialog(onDismissRequest = { custom = false }, title = { Text("Test terminal SN") },
-            text = { OutlinedTextField(value = input, onValueChange = { input = it },
-                label = { Text("Terminal SN") }, singleLine = true) },
-            confirmButton = { TextButton(enabled = input.isNotBlank(), onClick = {
-                select(input.trim())
-                custom = false
-            }) { Text("Use SN") } },
-            dismissButton = { TextButton(onClick = { custom = false }) { Text("Cancel") } })
-    }
-}
-
 /**
  * Transaction detail content - Toast POS style
  *
@@ -318,7 +267,6 @@ internal fun TransactionDetailContent(
     onDismissMessage: () -> Unit,
     onQueryTransaction: () -> Unit,
     onIntent: (TransactionDetailIntent) -> Unit,
-    terminalSelector: @Composable () -> Unit,
     onCloseDetail: (() -> Unit)? = null,
 ) {
     val transaction = state.transaction ?: return
@@ -327,7 +275,6 @@ internal fun TransactionDetailContent(
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         if (com.sunmi.tapro.taplink.demo.ui.utils.historyUsesTwoPanes(maxWidth.value, fontScale)) {
             TransactionDetailTableScreen(
-                terminalSelector = terminalSelector,
                 onCloseDetail = onCloseDetail,
                 transaction = transaction,
                 orderItems = state.orderItems,
@@ -393,8 +340,7 @@ internal fun TransactionDetailContent(
                                           transaction.type != TransactionType.BATCH_CLOSE
                 if (shouldShowOperations) {
                     OperationPanel(
-                        terminalSelector = terminalSelector,
-                        availableOperations = state.availableOperations,
+                                availableOperations = state.availableOperations,
                         isQuerying = state.isQuerying,
                         isEnabled = !state.isLoading && !state.isQuerying,
                         showQueryButton = transaction.type != TransactionType.BATCH_CLOSE,

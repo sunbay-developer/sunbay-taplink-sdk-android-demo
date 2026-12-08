@@ -801,7 +801,6 @@ private fun SettlePaymentSelectionContent(
             .padding(horizontal = 4.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        com.sunmi.tapro.taplink.demo.ui.components.TerminalSelection(enabled = !state.isStartingPayment)
         // Top bar: single payment option switch (non-split only) + split toggle
         FlowRow(
             modifier = Modifier.fillMaxWidth(),

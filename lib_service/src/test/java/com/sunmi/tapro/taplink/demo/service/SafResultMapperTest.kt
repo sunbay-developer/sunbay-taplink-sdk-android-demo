@@ -74,11 +74,10 @@ class SafResultMapperTest {
 
     @Test fun historyFilterUsesOneTransactionOutcomeAndEpochQueryTimes() {
         val builder = com.sunmi.tapro.taplink.sdk.model.request.saf.SafTransactionsQuery.builder()
-            .setTerminalSn("terminal-A").setFromTime(1000L).setToTime(2000L)
+            .setFromTime(1000L).setToTime(2000L)
         for (status in listOf(null, "SUCCESS", "FAILED", "PROCESSING")) {
             val query = builder.setTransactionStatus(status).build()
             assertEquals(status, query.transactionStatus)
-            assertEquals("terminal-A", query.terminalSn)
             assertEquals(1000L, query.fromTime)
             assertEquals(2000L, query.toTime)
         }
