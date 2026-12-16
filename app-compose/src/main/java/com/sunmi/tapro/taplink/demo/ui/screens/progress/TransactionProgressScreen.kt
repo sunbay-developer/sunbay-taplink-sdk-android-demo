@@ -33,6 +33,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Search
@@ -140,7 +141,10 @@ fun TransactionProgressScreen(
         onDispose { viewModel.handleIntent(TransactionProgressIntent.SurchargeRemovalPresenter(attached = false)) }
     }
     androidx.activity.compose.BackHandler {
-        if (state.canNavigateBack) viewModel.handleIntent(TransactionProgressIntent.NavigateBack)
+        when {
+            state.canNavigateBack -> viewModel.handleIntent(TransactionProgressIntent.NavigateBack)
+            state.isPending() -> viewModel.handleIntent(TransactionProgressIntent.MinimizeTransaction)
+        }
     }
     val connectionState by DependencyProvider.connectionManager.connectionState.collectAsState()
     var showManualEntryInputs by rememberSaveable(transactionId) { mutableStateOf(false) }
@@ -158,6 +162,12 @@ fun TransactionProgressScreen(
     // Load transaction on first composition
     LaunchedEffect(transactionId) {
         viewModel.handleIntent(TransactionProgressIntent.LoadTransaction(transactionId))
+    }
+
+    DisposableEffect(transactionId) {
+        onDispose {
+            DependencyProvider.activeTransactionCoordinator.clearViewed(transactionId)
+        }
     }
 
     // Secondary display: manage customer-facing content during payment lifecycle.
@@ -205,14 +215,42 @@ fun TransactionProgressScreen(
     
     Scaffold(
         topBar = {
+            val terminalSn = state.transaction?.terminalSn?.takeIf { it.isNotBlank() }
+            val topBarTitle = if (terminalSn != null) "Settle · $terminalSn" else "Settle"
             TopAppBar(
-                title = { Text("Settle") },
+                title = { Text(topBarTitle) },
                 navigationIcon = {
-                    if (state.canNavigateBack) {
-                        IconButton(
-                            onClick = rememberDebouncedClick { viewModel.handleIntent(TransactionProgressIntent.NavigateBack) }
+                    when {
+                        state.canNavigateBack -> {
+                            IconButton(
+                                onClick = rememberDebouncedClick { viewModel.handleIntent(TransactionProgressIntent.NavigateBack) }
+                            ) {
+                                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                            }
+                        }
+                        state.isPending() -> {
+                            IconButton(
+                                onClick = rememberDebouncedClick { viewModel.handleIntent(TransactionProgressIntent.MinimizeTransaction) }
+                            ) {
+                                Icon(Icons.Filled.KeyboardArrowDown, contentDescription = "Minimize")
+                            }
+                        }
+                    }
+                },
+                actions = {
+                    if (state.isPending()) {
+                        TextButton(
+                            onClick = rememberDebouncedClick {
+                                viewModel.handleIntent(TransactionProgressIntent.MinimizeTransaction)
+                            }
                         ) {
-                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                            Icon(
+                                imageVector = Icons.Filled.KeyboardArrowDown,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("Minimize")
                         }
                     }
                 },

@@ -146,6 +146,28 @@ object Constants {
     const val ORDER_ID_PREFIX = "ORDER"
     const val TRANSACTION_REQUEST_ID_PREFIX = "REQ_"
     const val STANDALONE_ORDER_PREFIX = "ORD_"
+
+    /**
+     * Test-only switch for certification case #2033 (duplicate transactionRequestId on SALE).
+     * Keep false for normal production/demo behavior; set to true to reuse the last successful
+     * SALE's transactionRequestId (or [TEST_DUPLICATE_REQUEST_ID] if non-blank) when sending SALE to SDK.
+     */
+    const val TEST_REUSE_LAST_SALE_REQUEST_ID = false
+    const val TEST_DUPLICATE_REQUEST_ID = ""
+
+    fun resolveSaleRequestIdForTest(
+        defaultRequestId: String,
+        transactions: List<com.sunmi.tapro.taplink.demo.model.Transaction>
+    ): String {
+        if (!TEST_REUSE_LAST_SALE_REQUEST_ID) return defaultRequestId
+        val explicit = TEST_DUPLICATE_REQUEST_ID.takeIf { it.isNotBlank() }
+        if (explicit != null) return explicit
+        return transactions.firstOrNull {
+            it.type == com.sunmi.tapro.taplink.demo.model.TransactionType.SALE &&
+                it.status == com.sunmi.tapro.taplink.demo.model.TransactionStatus.SUCCESS &&
+                it.transactionRequestId != defaultRequestId
+        }?.transactionRequestId ?: defaultRequestId
+    }
     
     // Batch close operation defaults
     const val BATCH_CLOSE_DEFAULT_COUNT = 0

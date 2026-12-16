@@ -6,14 +6,26 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.sunmi.tapro.taplink.demo.di.DependencyProvider
+import com.sunmi.tapro.taplink.demo.ui.components.ActiveTransactionsBar
 import com.sunmi.tapro.taplink.demo.ui.screens.main.MainScreen
 import com.sunmi.tapro.taplink.demo.ui.screens.progress.TransactionProgressScreen
 import com.sunmi.tapro.taplink.demo.ui.screens.list.TransactionListScreen
@@ -50,14 +62,69 @@ fun NavGraph(
         }
     }
 
-    NavHost(
-        navController = navController,
-        startDestination = startDestination,
-        enterTransition = { fadeIn(tween(180)) + slideInHorizontally(tween(220)) { it / 24 } },
-        exitTransition = { fadeOut(tween(140)) },
-        popEnterTransition = { fadeIn(tween(180)) },
-        popExitTransition = { fadeOut(tween(140)) + slideOutHorizontally(tween(180)) { it / 24 } }
-    ) {
+    fun navigateToProgress(transactionId: String) {
+        val currentRoute = navController.currentDestination?.route
+        val currentProgressId = navController.currentBackStackEntry?.arguments?.getString("transactionId")
+        if (currentRoute == Screen.TransactionProgress.route && currentProgressId == transactionId) {
+            return
+        }
+        if (!navigationGate.accept("open:${Screen.TransactionProgress.createRoute(transactionId)}", SystemClock.elapsedRealtime())) {
+            return
+        }
+        val targetRoute = Screen.TransactionProgress.createRoute(transactionId)
+        if (currentRoute == Screen.TransactionProgress.route) {
+            navController.navigate(targetRoute) {
+                popUpTo(Screen.TransactionProgress.route) { inclusive = true }
+                launchSingleTop = true
+            }
+        } else {
+            navController.navigate(targetRoute) {
+                launchSingleTop = true
+            }
+        }
+    }
+
+    val bannerItems by DependencyProvider.activeTransactionCoordinator.bannerItems.collectAsStateWithLifecycle()
+    val backStackEntry by navController.currentBackStackEntryAsState()
+    val currentProgressTransactionId = if (backStackEntry?.destination?.route == Screen.TransactionProgress.route) {
+        backStackEntry?.arguments?.getString("transactionId")
+    } else {
+        null
+    }
+    val visibleBannerItems = bannerItems.filter { it.transactionRequestId != currentProgressTransactionId }
+
+    Column(modifier = Modifier.fillMaxSize()) {
+        ActiveTransactionsBar(
+            items = bannerItems,
+            currentProgressTransactionId = currentProgressTransactionId,
+            onTransactionClick = { transactionId ->
+                navigateToProgress(transactionId)
+            },
+            onDismissCompleted = { transactionId ->
+                DependencyProvider.activeTransactionCoordinator.dismissCompleted(transactionId)
+            }
+        )
+
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .then(
+                    if (visibleBannerItems.isNotEmpty()) {
+                        Modifier.consumeWindowInsets(WindowInsets.statusBars)
+                    } else {
+                        Modifier
+                    }
+                )
+        ) {
+            NavHost(
+                navController = navController,
+                startDestination = startDestination,
+                modifier = Modifier.fillMaxSize(),
+                enterTransition = { fadeIn(tween(180)) + slideInHorizontally(tween(220)) { it / 24 } },
+                exitTransition = { fadeOut(tween(140)) },
+                popEnterTransition = { fadeIn(tween(180)) },
+                popExitTransition = { fadeOut(tween(140)) + slideOutHorizontally(tween(180)) { it / 24 } }
+            ) {
         // Main Screen - Product selection and order management
         composable(Screen.Main.route) {
             MainScreen(
@@ -71,7 +138,7 @@ fun NavGraph(
                     navigateOnce(Screen.Saf.route)
                 },
                 onNavigateToProgress = { transactionId ->
-                    navigateOnce(Screen.TransactionProgress.createRoute(transactionId))
+                    navigateToProgress(transactionId)
                 }
             )
         }
@@ -88,8 +155,12 @@ fun NavGraph(
             val transactionId = backStackEntry.arguments?.getString("transactionId") ?: ""
             TransactionProgressScreen(
                 transactionId = transactionId,
-                onNavigateBack = { 
-                    popBackStackOnce()
+                onNavigateBack = {
+                    if (navigationGate.accept("back", SystemClock.elapsedRealtime())) {
+                        if (!navController.popBackStack(Screen.Main.route, inclusive = false)) {
+                            navController.popBackStack()
+                        }
+                    }
                 },
                 onNavigateToDetail = { id ->
                     // Replace progress so back from detail returns to the previous list/main screen.
@@ -111,7 +182,7 @@ fun NavGraph(
                     popBackStackOnce()
                 },
                 onNavigateToProgress = { transactionId ->
-                    navigateOnce(Screen.TransactionProgress.createRoute(transactionId))
+                    navigateToProgress(transactionId)
                 }
             )
         }
@@ -132,7 +203,7 @@ fun NavGraph(
                     popBackStackOnce()
                 },
                 onNavigateToProgress = { id ->
-                    navigateOnce(Screen.TransactionProgress.createRoute(id))
+                    navigateToProgress(id)
                 }
             )
         }
@@ -155,6 +226,8 @@ fun NavGraph(
                     popBackStackOnce()
                 }
             )
+        }
+            }
         }
     }
 }

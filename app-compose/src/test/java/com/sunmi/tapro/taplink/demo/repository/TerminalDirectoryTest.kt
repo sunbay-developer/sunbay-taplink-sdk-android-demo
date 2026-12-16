@@ -139,4 +139,26 @@ class TerminalDirectoryTest {
         directory.refresh()
         assertEquals(listOf(setOf("A") to listOf("B"), setOf("B") to emptyList()), removedEvents)
     }
+
+    @Test fun beginCheckoutPrefersIdleAndNonBusyTerminal() {
+        val service = Proxy.newProxyInstance(PaymentService::class.java.classLoader, arrayOf(PaymentService::class.java)) { _, method, args ->
+            if (method.name == "getConnectedTerminals") {
+                @Suppress("UNCHECKED_CAST")
+                val success = args[0] as (List<DemoTerminal>) -> Unit
+                success(listOf(device("A"), device("B"), device("C").copy(availability = "BUSY")))
+            }
+            Unit
+        } as PaymentService
+        val directory = TerminalDirectory(service)
+        directory.refresh()
+
+        directory.beginCheckout(busyTerminalSns = setOf("A"))
+        assertEquals("B", directory.targetForNewTransaction())
+
+        directory.beginCheckout(busyTerminalSns = setOf("A", "B"))
+        assertEquals("C", directory.targetForNewTransaction())
+
+        directory.beginCheckout()
+        assertEquals("A", directory.targetForNewTransaction())
+    }
 }

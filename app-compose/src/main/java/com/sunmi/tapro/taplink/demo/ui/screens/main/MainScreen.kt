@@ -76,6 +76,7 @@ fun MainScreen(
     onNavigateToProgress: (String) -> Unit
 ) {
     val state by viewModel.state.collectAsState()
+    val busyTerminalSns by DependencyProvider.activeTransactionCoordinator.busyTerminalSns.collectAsState()
     val screenConfig = rememberScreenConfig()
     val secondaryDisplayManager = DependencyProvider.secondaryDisplayManager
 
@@ -187,6 +188,7 @@ fun MainScreen(
                 connectionState = state.connectionStatus,
                 connectedTerminals = state.connectedTerminals,
                 selectedTerminalSn = state.selectedTerminalSn,
+                busyTerminalSns = busyTerminalSns,
                 onSelectTerminal = { viewModel.handleIntent(MainIntent.SelectTerminal(it)) },
                 safOfflineModeEnabled = state.safOfflineModeEnabled,
                 onSettingsClick = { viewModel.handleIntent(MainIntent.NavigateToSettings) },
@@ -313,6 +315,7 @@ internal fun ModernTopBar(
     onSafClick: () -> Unit,
     connectedTerminals: List<DemoTerminal> = emptyList(),
     selectedTerminalSn: String? = null,
+    busyTerminalSns: Set<String> = emptySet(),
     onSelectTerminal: ((String) -> Unit)? = null
 ) {
     val fontScale = LocalDensity.current.fontScale
@@ -361,6 +364,7 @@ internal fun ModernTopBar(
                                 connectionState = connectionState,
                                 connectedTerminals = connectedTerminals,
                                 selectedTerminalSn = selectedTerminalSn,
+                                busyTerminalSns = busyTerminalSns,
                                 onSelectTerminal = onSelectTerminal,
                                 horizontalAlignment = Alignment.Start,
                                 compact = true,
@@ -383,6 +387,7 @@ internal fun ModernTopBar(
                                 connectionState = connectionState,
                                 connectedTerminals = connectedTerminals,
                                 selectedTerminalSn = selectedTerminalSn,
+                                busyTerminalSns = busyTerminalSns,
                                 onSelectTerminal = onSelectTerminal,
                                 horizontalAlignment = Alignment.End,
                                 compact = compact,
