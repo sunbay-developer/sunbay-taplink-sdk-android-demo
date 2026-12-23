@@ -770,6 +770,11 @@ class TaplinkPaymentService(
             Log.d(TAG, "USB screen player request skipped: secondary display is disabled")
             return
         }
+        // Sub-Screen 模式下 SDK 在建连时已自动打开副屏播放器,不应再单独调用。
+        if (sdkProvider().getConnectionMode() == ConnectionMode.SUB_SCREEN.name) {
+            Log.d(TAG, "USB screen player request skipped: Sub-Screen mode opens it during connect")
+            return
+        }
         val callback = object : SdkPaymentCallback {
             override fun onSuccess(result: SdkPaymentResult) {
                 Log.d(
